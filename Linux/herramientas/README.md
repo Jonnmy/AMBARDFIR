@@ -39,4 +39,4 @@ Las licencias indicadas son las que publica cada proyecto. Compruébelas en su f
 
 ## Probado
 
-En las pruebas reales del proyecto (`docs/INFORME_PRUEBAS.md`, apartado Linux) se usaron AVML 0.21.0, UAC 3.4.0 y los paquetes de Debian 13: dc3dd 7.3.1, dcfldd 1.9.2, ewf-tools 20140816, rsync 3.5.0, qemu-utils 10.0.13 y cryptsetup 2.7.5. También se probaron LiME (rama master, compilado para el kernel 6.18.58.1 de WSL), libvirt 11.3.0 con qemu-system-x86 10.0.13, podman 5.4.2 y adb 1.0.41 contra el emulador de Android. Cualquier otra versión no está probada.
+En las pruebas reales del proyecto (`docs/INFORME_PRUEBAS.md`, apartado Linux) se usaron AVML 0.21.0, UAC 3.4.0 y los paquetes de Debian 13: dc3dd 7.3.1, dcfldd 1.9.2, ewf-tools 20140816, rsync 3.5.0, qemu-utils 10.0.13 y cryptsetup 2.7.5. También se probaron LiME (rama master, compilado para el kernel 6.18.58.1 de WSL), libvirt 11.3.0 con qemu-system-x86 10.0.13, docker.io 26.1.5, podman 5.4.2 y adb 1.0.41 contra el emulador de Android. Cualquier otra versión no está probada.

@@ -29,7 +29,15 @@ equivalentes de Linux. Detalle en [docs/LINUX.md](docs/LINUX.md).
   sellos salían inválidos sin avisar, y ahora el framework comprueba sus utilidades imprescindibles y
   no arranca si falta alguna; `setsid -w` no existe en util-linux 2.23 (Oracle Linux 7.9), y ahora
   se recurre al control de trabajos de bash.
-- `.gitattributes`: `*.sh` con LF. `.gitignore`: `Linux/herramientas/*` salvo su README.
+- Defectos encontrados al probar en real libvirt/KVM, podman y adb (emulador):
+  - La copia de discos de libvirt no reconocía ningún disco, por el sangrado de `domblklist`.
+  - El módulo de contenedores terminaba con "id: unbound variable", porque una variable local tapaba la del llamador.
+  - Una segunda adquisición del mismo objetivo sobrescribía metadatos ya sellados de VMs, contenedores y Android. Se añade `prefijo_unico`.
+  - `adb shell` consumía la entrada del examinador.
+  - Un `adb pull` sin permiso (código 0, "0 files pulled") se daba por adquirido.
+- `acquire` da `</dev/null` a la herramienta en los dos modos (`setsid -w` y `set -m`).
+- Nueva prueba `Linux/Pruebas/test_interrupcion.py`: CTRL+C real desde un terminal.
+- `.gitattributes`: `*.sh` y `*.py` con LF. `.gitignore`: `Linux/herramientas/*` salvo su README.
 
 ## v3.1 — 29/11/2026 (fusión con el repositorio del autor)
 

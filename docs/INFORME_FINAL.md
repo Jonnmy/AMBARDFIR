@@ -38,14 +38,17 @@ está en el CHANGELOG.
 El mismo día se añadió la **versión para Linux** (`Linux/`, [LINUX.md](LINUX.md)), que sigue el mismo
 procedimiento con las herramientas equivalentes de Linux (AVML/LiME, UAC, dc3dd/dcfldd/ewfacquire,
 rsync, blockdev…) y cuyos sellos son compatibles con los de Windows. Se probó en WSL 2 con
-dispositivos loop de prueba:
+dispositivos loop, un disco SCSI (VHDX de prueba), una VM KVM, un contenedor podman y el emulador
+de Android, todos de prueba:
 - pruebas estáticas y funcionales en 24 de las 25 distribuciones del catálogo de WSL (32/32 en 22;
   en Fedora, que no trae `awk`, se comprobó que el framework se niega a arrancar);
 - 7/7 de compatibilidad de sellos con Windows;
-- 45 pruebas reales en Debian 13 y una tanda en Oracle Linux 7.9.
+- 4/4 de CTRL+C real desde un terminal en las 17 distribuciones que traen python3;
+- 92 pruebas reales en Debian 13 (RAM con AVML y LiME, triaje, discos, cifrado, VMs, contenedores,
+  Android y write blocker) y una tanda en Oracle Linux 7.9.
 
-Esas pruebas encontraron cinco defectos, que se corrigieron (INFORME_PRUEBAS §6). LiME, KVM, Docker/Podman y ADB no se
-probaron en real, y tampoco Linux sobre hardware físico.
+Esas pruebas encontraron diez defectos, que se corrigieron (INFORME_PRUEBAS §6). No se probaron
+VBoxManage, el motor docker (sí podman), un teléfono físico ni Linux sobre hardware físico.
 
 ## 2. Arquitectura original
 
@@ -240,7 +243,7 @@ Lista completa en [LIMITACIONES.md](LIMITACIONES.md) (29 puntos). Las principale
 Proyecto **apto para la defensa**, con estas condiciones:
 
 1. Usar las copias corregidas de las diapositivas (o corregir las originales según la fe de erratas) y revisar la redacción de los objetivos frente al anteproyecto aprobado.
-2. Demostrar ante el jurado solo lo probado: RAM, USB (dc3dd/E01), bloqueo de escritura, copia lógica y sellado tienen ejecución real registrada; VMs, Docker y ADB no. En Linux, lo probado en WSL con dispositivos loop (INFORME_PRUEBAS §6), no en hardware físico.
+2. Demostrar ante el jurado solo lo probado: RAM, USB (dc3dd/E01), bloqueo de escritura, copia lógica y sellado tienen ejecución real registrada; VMs, Docker y ADB no. En Linux, lo probado en WSL (INFORME_PRUEBAS §6), incluidos LiME, KVM, podman y el emulador de Android, no en hardware físico.
 3. Exponer las limitaciones antes de que las pregunten.
 
 No se otorga una puntuación: la aceptación se basa en las pruebas registradas.

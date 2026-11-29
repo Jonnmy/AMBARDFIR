@@ -34,9 +34,9 @@ Las licencias indicadas son las que publica cada proyecto. Compruébelas en su f
 
 1. Descargue cada herramienta en un equipo de confianza, compruebe el hash que publica el proyecto (por ejemplo, UAC publica `uac-X.Y.Z.tar.gz.sha256`) y anote la versión.
 2. Para AVML, use el binario `avml`, que es estático y funciona en cualquier distribución x86_64.
-3. Para LiME, compile el módulo para el kernel **exacto** del equipo que va a examinar (`uname -r`). Un módulo de otro kernel no carga.
+3. Para LiME, compile el módulo para el kernel **exacto** del equipo que va a examinar (`uname -r`). Un módulo de otro kernel no carga. Use las cabeceras de la distribución (`linux-headers-$(uname -r)` o `kernel-devel`), que traen el `Module.symvers` del kernel. Si el kernel usa `CONFIG_MODVERSIONS` y el árbol de compilación no trae ese archivo, o se compila con otro GCC, las CRC de los símbolos no coinciden y el kernel rechaza el módulo (`disagrees about version of symbol module_layout`). AMBARDFIR lo registra como ERROR, sin archivo.
 4. Al arrancar, AMBARDFIR genera `Logs/Herramientas_SHA256_<UTC>.txt` con la ruta, el origen, la versión y el SHA-256 de cada herramienta y del propio código. Compárelo con lo anotado en el paso 1.
 
 ## Probado
 
-En las pruebas reales del proyecto (`docs/INFORME_PRUEBAS.md`, apartado Linux) se usaron AVML 0.21.0, UAC 3.4.0 y los paquetes de Debian 13: dc3dd 7.3.1, dcfldd 1.9.2, ewf-tools 20140816, rsync 3.5.0, qemu-utils 10.0.13 y cryptsetup 2.7.5. Cualquier otra versión no está probada.
+En las pruebas reales del proyecto (`docs/INFORME_PRUEBAS.md`, apartado Linux) se usaron AVML 0.21.0, UAC 3.4.0 y los paquetes de Debian 13: dc3dd 7.3.1, dcfldd 1.9.2, ewf-tools 20140816, rsync 3.5.0, qemu-utils 10.0.13 y cryptsetup 2.7.5. También se probaron LiME (rama master, compilado para el kernel 6.18.58.1 de WSL), libvirt 11.3.0 con qemu-system-x86 10.0.13, podman 5.4.2 y adb 1.0.41 contra el emulador de Android. Cualquier otra versión no está probada.

@@ -43,7 +43,7 @@ de Android, todos de prueba:
 - pruebas estáticas y funcionales en 24 de las 25 distribuciones del catálogo de WSL (32/32 en 22;
   en Fedora, que no trae `awk`, se comprobó que el framework se niega a arrancar);
 - 7/7 de compatibilidad de sellos con Windows;
-- 4/4 de CTRL+C real desde un terminal en las 17 distribuciones que traen python3;
+- 4/4 de CTRL+C real desde un terminal en las 24 distribuciones (y 0/4 con una copia sin aislamiento, como control);
 - 92 pruebas reales en Debian 13 (RAM con AVML y LiME, triaje, discos, cifrado, VMs, contenedores,
   Android y write blocker) y una tanda en Oracle Linux 7.9.
 

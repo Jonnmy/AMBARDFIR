@@ -36,7 +36,7 @@ equivalentes de Linux. Detalle en [docs/LINUX.md](docs/LINUX.md).
   - `adb shell` consumía la entrada del examinador.
   - Un `adb pull` sin permiso (código 0, "0 files pulled") se daba por adquirido.
 - `acquire` da `</dev/null` a la herramienta en los dos modos (`setsid -w` y `set -m`).
-- Nueva prueba `Linux/Pruebas/test_interrupcion.py`: CTRL+C real desde un terminal.
+- Nueva prueba `Linux/Pruebas/test_interrupcion.sh`: CTRL+C real desde un terminal. El pty lo crea `script` (util-linux) o, si no existe, python3; la herramienta simulada restablece SIGINT con `env --default-signal=INT` o, en coreutils antiguo, con `timeout --foreground`. Sustituye a una primera versión en Python, que no funcionaba en las distribuciones sin python3 y no detectaba un fallo de aislamiento (validado con una copia sin aislamiento: falla 4/4).
 - `.gitattributes`: `*.sh` y `*.py` con LF. `.gitignore`: `Linux/herramientas/*` salvo su README.
 
 ## v3.1 — 29/11/2026 (fusión con el repositorio del autor)

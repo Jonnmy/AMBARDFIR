@@ -23,3 +23,7 @@ desktop.ini
 
 # Restos de wrangler (despliegue del sitio)
 .wrangler/
+
+# AMBARDFIR Linux: binarios de terceros (ver Linux/herramientas/README.md)
+/Linux/herramientas/*
+!/Linux/herramientas/README.md

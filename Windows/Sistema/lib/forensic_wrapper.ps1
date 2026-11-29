@@ -263,10 +263,12 @@ public static class ForensicCtrl {
     /// </summary>
     public static IntPtr StartIsolated(string fullCommandLine, out int pid) {
         pid = -1;
-        var si  = new STARTUPINFO();
+        // [v3.1 - AUD W-17] Tipos explicitos en vez de "var" (C# 3): el compilador
+        // que usa Add-Type en PowerShell 2.0 (Windows 7) es C# 2 y no lo acepta.
+        STARTUPINFO si = new STARTUPINFO();
         si.cb   = System.Runtime.InteropServices.Marshal.SizeOf(typeof(STARTUPINFO));
         PROCESS_INFORMATION pi;
-        var buf = new StringBuilder(fullCommandLine.Length + 4);
+        StringBuilder buf = new StringBuilder(fullCommandLine.Length + 4);
         buf.Append(fullCommandLine);
         bool ok = CreateProcessW(
             null, buf,
@@ -342,10 +344,11 @@ Write-Host "${CYAN}[i] $(T "Modo DFIR: proceso aislado de CTRL+C. Confirmacion r
 Write-Host ""
 
 $procPid  = 0
-# /d: sin /d, cmd ejecuta el comando de HKCU/HKLM\Software\Microsoft\Command Processor\AutoRun
-# antes de la herramienta. En un equipo comprometido eso es codigo del host corriendo
-# dentro de cada adquisicion, justo lo que el framework evita en el resto de su diseno.
-$hProcess = [ForensicCtrl]::StartIsolated("cmd.exe /d /s /c `"$cmdLine`"", [ref]$procPid)
+# [v3.1 - AUD S-14] cmd.exe por ruta ABSOLUTA: CreateProcess sin nombre de
+# aplicacion busca tambien en el directorio actual, donde podria haber uno plantado.
+$cmdExe = Join-Path $env:SystemRoot 'System32\cmd.exe'
+if (-not (Test-Path -LiteralPath $cmdExe)) { $cmdExe = 'cmd.exe' }
+$hProcess = [ForensicCtrl]::StartIsolated("`"$cmdExe`" /d /s /c `"$cmdLine`"", [ref]$procPid)
 
 if ($hProcess -eq [IntPtr]::Zero -or $procPid -le 0) {
     $win32err = [System.Runtime.InteropServices.Marshal]::GetLastWin32Error()

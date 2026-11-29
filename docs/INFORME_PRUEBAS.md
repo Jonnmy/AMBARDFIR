@@ -1,0 +1,321 @@
+# Informe de pruebas — AMBARDFIR v3.1
+
+Fecha: 15/11/2026; cuarto lote, 23/11/2026. Entorno: Windows 11 Pro build 26300, PowerShell 5.1, **sin elevación**, sin
+VMware/VirtualBox/Hyper-V/Docker/adb instalados. Las pruebas de las secciones 1 a 4 no ejecutan
+ninguna herramienta de adquisición, no piden elevación ni tocan un disco: todo ocurre en una carpeta
+temporal aislada. Las adquisiciones **reales** (RAM, USB, discos virtuales), ejecutadas con
+elevación y autorización del autor, están en la sección 5.
+
+Reproducir:
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Estatico.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Funcional.ps1 [-OutDir <carpeta>]
+powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1
+```
+Las salidas reales de la última ejecución están en `Pruebas\resultados\`.
+
+## 1. Pruebas automatizadas (ejecutadas)
+
+Columna "Original": la misma prueba ejecutada contra el código v3.0 (línea base) para demostrar que
+la prueba detecta el defecto. "—" = la funcionalidad no existía en v3.0.
+
+| ID | Objetivo | Preparación / procedimiento | Resultado esperado | v3.1 | Original |
+|---|---|---|---|---|---|
+| P-01 | Sintaxis de todos los .ps1/.psm1 propios | Parser de PowerShell 5.1 | 0 errores | APROBADO (7 scripts) | APROBADO |
+| P-02 | Integridad del flujo Batch | Cruce de destinos `goto/call` con etiquetas definidas | 0 inexistentes, 0 duplicadas | APROBADO (585 etiquetas) | APROBADO |
+| P-03 | Finales de línea coherentes | Búsqueda de LF sin CR | 0 | APROBADO | — |
+| P-04 | Sin variables sin escapar en literales `'…'` de PowerShell | Barrido genérico con lista blanca de valores validados | 0 | APROBADO | FALLIDO (S-01/S-02) |
+| P-05 | Scripts declarados para PowerShell 2.0 sin construcciones de PS 3.0+ (análisis estático; PS 2.0 no se puede instalar en Windows 11) | Sellado, wrapper y lanzador: `-Raw`, CIM, `[pscustomobject]`, `-in`, JSON, `Get-FileHash`, `::new`, `var` de C#… | 0 | APROBADO | FALLIDO (4 `var` de C#, W-17) |
+| F-01 | Arranque sin admin y cierre ordenado con sello | Sandbox; 30 líneas vacías por stdin | rc=0, "Sin respuesta tras 25", sello creado | APROBADO | FALLIDO (sin sello) |
+| F-02 | Verificación de 3 sesiones selladas | 3 ejecuciones + `Verify` | 3 sellos, rc=0 | APROBADO | FALLIDO |
+| F-03 | Anexar tras el sello no da falso positivo | Añadir línea al diario | rc=0 | APROBADO | FALLIDO |
+| F-04 | Detectar modificación de 1 byte sellado | Alterar byte 5 del diario | rc=1, "CAMBIADO" | APROBADO | FALLIDO |
+| F-05 | Detectar sello intermedio eliminado | Borrar sello 2 de 3 | rc=1, "no se encadena" | APROBADO | FALLIDO |
+| F-06 | Detectar sello editado | Cambiar el motivo del sello 2 | rc=1, "sello modificado" | APROBADO | FALLIDO |
+| F-07 | Sellado con `'`, `&`, `ñ`, `( )` y verificación tras mover (-Remap) | Carpeta "Caso O'Brien & Ñandú (2026)" | rc=0 en ambos | APROBADO | n/a (usa el script nuevo) |
+| F-08 | Ruta de instalación con `!` | Sandbox en `sb!bang` | rc=1, mensaje claro, sin Logs desviados | APROBADO | FALLIDO (rc=0, evidencia desviada) |
+| F-09 | Secuestro de binarios por directorio actual | `reg/chcp/find/...bat` plantados en el CWD, entorno sin `NoDefaultCurrentDirectoryInExePath` | Marcador no creado | APROBADO | **FALLIDO (marcador creado)** |
+| F-10 | Entradas maliciosas en el menú | `1&echo PWN>pwn1.txt`, `"`, `!PATH!`, `%PATH%` | Ningún `pwn*.txt` | APROBADO | APROBADO |
+| F-11 | Inyección por nombre de VMDK | Archivo `x'+(New-Item …)+'-s001.vmdk`; rutina literal del .bat | 0 inyecciones, sonda funcional | APROBADO | **FALLIDO (código ejecutado)** |
+| F-12 | `TIMEDIFF` | Medianoche, 25 h, 48 h, fin de mes, bisiesto, fin de año, orden inverso, 08/09 | Duraciones exactas | APROBADO | FALLIDO (25 h→01:00:00) |
+| F-13 | `ACQ_DUR` cruzando medianoche | 23:00→01:00 | 02:00:00 | APROBADO | FALLIDO (00:00:00) |
+| F-14 | `SANITIZE_SEG` | `..`, `...`, `CON`, `nul`, `a/b:c`… | Neutralizados | APROBADO | FALLIDO (`..` escapa de Evidencias) |
+| F-15 | Aviso destino = origen (y UNC al propio equipo, R-F11) | N / S / otro volumen / UNC remoto / `\\localhost\C$` / `\\?\C:\` / `\\<equipo>\C$` con origen E: | 0 / 1 / 1 sin aviso / 1 sin aviso / 0 / 0 / 1 sin aviso | APROBADO | — |
+| F-16 | No sobrescribir volcado de RAM | `memdump.raw` y `caso2.bin` previos; entrada redirigida desde archivo | 2 rechazos; Enter → `memdump_<fecha>.raw`; archivo previo intacto | APROBADO | — |
+| F-18 | Ruta con `( ) & ^` y bloque de relanzamiento analizado (regresión R-01) | Sandbox `sb (1) & ^x` sin FORENSIC_READY | rc=0 | APROBADO | — (fallaba en una versión intermedia de v3.1, rc=255) |
+| F-19 | Verificador: carpeta `ubead` (`\u`), barra final, remapeo `X:\=Y:\` | `Verificar-Sellos.bat` real | rc=0 en los 3 | APROBADO | — |
+| F-20 | Sello tras una línea dañada | Línea basura al final del .jsonl | Se emite el sello y Verify marca la rotura | APROBADO | — |
+| F-21 | Destino dentro de la carpeta de origen (R-F05) | Rutina literal; subcarpeta, misma carpeta, `Caso2` vs `Caso`, raíz | Detecta 1/1/0/0/1 | APROBADO | — |
+| F-22 | Carpeta de VM ya ocupada (R-F09, R3-15) | Carpeta con un .vmdk previo, vacía, solo con subcarpetas vacías e inexistente; `DEST` de otra evidencia | Solo la ocupada recibe sufijo UTC; `DEST` intacto | APROBADO | — |
+| F-23 | Completitud del informe de hash (W-18) | 3 archivos (uno en subcarpeta) y un informe con 2 hashes | INCOMPLETO, código 1, nota en el informe | APROBADO | — |
+| F-24 | RAM con error de la herramienta (R-F08) | Bloque literal con código 1 y con 0 | Error: "CON ERROR", sin marca de hecho; éxito: "completado" | APROBADO | — |
+| F-25 | Saneado de nombres de salida (R-F10, R3-07) | `..\x`, `CON.raw`, `nul`, `img...`, `a b&c.raw`, `...`, 70 letras + `.raw`, `caso.2026.raw` | Nombres válidos; base de 64 + `.raw` | APROBADO | — |
+| F-26 | Salida parcial renombrada (S-05, R3-05) | `disco_caliente.raw` con su log de errores y su T_inicio | `_PARCIAL.raw` con el contenido intacto; log y T_inicio también `_PARCIAL` | APROBADO | — |
+| F-27 | Espacio libre frente al tamaño virtual (S-06) | `qemu-img` real sobre un vmdk sintético de 64 MiB | Lee 67 108 864 bytes (no los 64 KB de la capa de archivo). Sin `qemu-img` (paquete de código) queda NO EJECUTADA | APROBADO | — |
+| F-28 | Espacio libre para el volcado de RAM (S-06) | Cabe / no cabe (responde N) / destino de red | 1 / 0 / continúa | APROBADO | — |
+| F-29 | Sello con 120 diarios, 26 760 caracteres de rutas (R3-03) | Lista en archivo | 121 archivos sellados (120 + la lista) | APROBADO | — |
+| F-30 | Salida parcial bloqueada (R3-04) | Archivo abierto sin compartir | No afirma el renombrado; deja testigo `.PARCIAL.txt` | APROBADO | — |
+| F-31 | Nombres tecleados con `^ % !` y diario fiel (R3-07) | Entrada real por `set /p` (`a^b.raw`, `x%y.raw`, `x!y!z.raw`); `LOG_EVENT` real con mensaje por variable | `a_b.raw`, `x_y.raw`, `x_y_z.raw`; el diario guarda el original sin alterar | APROBADO | — |
+| F-32 | Completitud con tamaño de origen aproximado (RR-02, hallado en prueba real) | Rutina literal `CHECK_ADQ_COMPLETENESS`; archivo de 3 000 000 000 bytes (>2³¹); origen 2 999 990 000 aprox./exacto, 3 000 010 000, igual | "MAYOR… no es truncado" / "TAMAÑO DISTINTO" / "TRUNCADA" / "idéntico" | APROBADO | — (v3.1 previa: falso "TRUNCADA") |
+| F-33 | Espacio libre y tamaños sin wmic dentro de `for /f` (RR-01/RR-02, hallado en prueba real) | Líneas literales del .bat ejecutadas en un arnés; disco y volumen del sistema | Libre > 0; volumen = `DriveInfo.TotalSize`; disco = `Get-Disk.Size` | APROBADO | — (v3.1 previa: libre = 0) |
+| F-34 | Veredicto del triaje KAPE (RR-05, hallado en prueba real) | Rutina literal `KAPE_COPY_VERDICT`; ConsoleLog **sintético** con la línea medida, en carpeta con `( ) &`: 0 de 1,319 / 1,200 de 1,319 con 119 errores / 1.319 de 1.319 / sin línea | FALLIDO / PARCIAL / COMPLETADO / NO verificado | APROBADO | — (v3.1 previa: "completada exitosamente" con 0 copiados) |
+| F-35 | Comparación SHA-256 de los logs EWF (RR-05b) | Rutina literal `EWF_SHA_COMPARE`; logs con el formato medido de ewfacquire/ewfverify 20230405: iguales (mayúsc./minúsc.), distintos, falta la línea | COINCIDENTE / DISTINTO / NO comparado | APROBADO | — |
+| F-36 | Destino con barra final (RR-06, hallado en prueba real) | Rutina literal `TRIM_DEST_SLASH` con `S:\`, `C:\Casos\x\\`, `\\srv\rec\`, ruta sin barra; línea literal de W-01 sobre una carpeta con imagen previa y destino tecleado con barra | `S:`, `C:\Casos\x`, `\\srv\rec`, sin cambios; carpeta detectada como ocupada | APROBADO | — (v3.1 previa: protección omitida) |
+| F-37 | Testigo de imagen incompleta (RR-08) | Rutina literal `ADQ_MARK_PARTIAL`; `img.dd` de 200 bytes y su log en carpeta con `( ) &`; segundo nombre sin archivos | Testigo con nombres y tamaños; hash de la imagen sin cambios; sin testigo si no hay archivos | APROBADO | — |
+| F-38 | KAPE no escribe en el volumen que lee (fusión con el repositorio) | Líneas literales del módulo KAPE y `ADQ_CHECK_DEST_NOT_SOURCE`; origen `C:`, destinos `C:\…`, `E:\…` y `\\srv\…` | `C:` bloqueado; otro volumen y red permitidos; `DRV_LETTER`/`DRV_PATH` restaurados | APROBADO | — |
+| F-39 | ConsoleLog de KAPE junto a la evidencia (fusión con el repositorio) | Líneas literales con `:ACQUIRE` sustituido por un stub que crea un ConsoleLog; carpeta con `( ) &` y un ConsoleLog previo de otro caso | Solo el nuevo se mueve al destino; el previo no se toca | APROBADO | — |
+| F-17 | Las pruebas no modifican el proyecto | Hash del .bat al inicio y al final | Iguales | APROBADO | APROBADO |
+| H-01 | Manifiesto de herramientas | `Verificar-Herramientas.ps1` | 2 584 coinciden, 0 incidencias | APROBADO | — |
+
+Resultado final v3.1: **5/5 estáticas y 39/39 funcionales aprobadas** (29/11/2026, tras la fusión con el repositorio del autor; antes, 28/11/2026, tras el lote de
+correcciones de las pruebas reales, RR-05…RR-08 incluidos). P-02 cuenta 585 etiquetas: la fusión añade `SANITIZE_NAME_IN` y `VBOX_PARSE_VM_LINE_IN` y retira `TIH_HMF`, `TIH_PS` y `TIH_CHECK` (el inventario ya no tiene respaldo con PowerShell).
+
+## 2. Pruebas de los especialistas (primera auditoría, código v3.0)
+
+| ID | Objetivo | Estado | Observación |
+|---|---|---|---|
+| T-01 | Parseo de .ps1 | APROBADO | 0 errores |
+| T-02 | `Listar-DiscosVM.ps1` con VirtualBox/VMware sintéticos (nombre `VM Ñandú & test`) | APROBADO | Base, diferencial, ausente y .vmx inexistente correctos |
+| T-03 | `Listar-DiscosVM.ps1` no modifica las entradas | APROBADO | Hash de 10 archivos idéntico antes/después |
+| T-07 | Caso `..` | FALLIDO | Corregido en v3.1 (F-14) |
+| T-10 | Inyección por nombre de VMDK | FALLIDO | Corregido en v3.1 (F-11) |
+| T-11 | Apóstrofo en el destino de consolidación Hyper-V | FALLIDO | Corregido en v3.1 por inspección; sin Hyper-V para probarlo |
+| T-12 | Codificación de `.raw.info.txt`/`.sha256` | FALLIDO | Corregido en v3.1 (UTF-8; `.sha256` sin BOM) |
+| T-13 | `qemu-img` con los parámetros del .bat sobre vmdk/vhdx/vdi sintéticos | APROBADO | rc=0, RAW de 67 108 864 bytes, origen intacto; errores → rc=1 |
+| T-14 | Firmas Authenticode | INFORMATIVO | 184 válidas, 56 sin firma, 1 error (qemu-img) |
+| T-16 | Bloqueo de escritura, adquisiciones reales, hipervisores, disco lleno, cierre a mitad | **BLOQUEADO** | Prohibido sobre equipos reales / sin hardware ni software |
+
+## 3. Verificaciones de la segunda auditoría (código v3.1)
+
+Con arneses propios: `docker.exe` y `adb.exe` simulados (verificación de argv de S-20/S-21),
+`robocopy` real con un archivo bloqueado (`/R:1 /W:1`: 1 s, ERROR 32, código 9), ACL de denegación
+sobre `Logs` (W-07), `UTCNOW` con base de un día antes (W-10), 8 escenarios de ataque al sellado.
+Detectaron la regresión R-01 y los defectos R-02…R-09, R-F01…R-F04, corregidos y cubiertos por
+F-18…F-20.
+
+## 3b. Tercera revisión independiente (lote de correcciones de adquisición)
+
+Un tercer revisor examinó el lote posterior a tu autorización (S-05, S-06, F-10, W-16, F-16, R-F10, R-03, R-10, R-13, R-14, R-16, W-19) sin darlo por bueno. No halló errores de sintaxis; halló 15 defectos (R3-01…R3-15). Se corrigieron R3-01…R3-04, R3-06, R3-08…R3-12 y R3-14, y parte de R3-13 (pruebas F-29 y F-30); R3-05, R3-07, R3-15 y el resto de R3-13 quedan documentados en LIMITACIONES.md. Informe: `anexos/A6_revision3_lote_adquisicion.md`.
+
+## 4. No probado (declarado)
+
+- VMs (VMware, VirtualBox, Hyper-V, QEMU), Docker y ADB: aplazado por decisión del autor / sin
+  software ni dispositivo.
+- PowerShell 2.0 / Windows 7 (no instalable en Windows 11; solo el análisis estático P-05).
+- Interrupción por cierre de ventana a mitad de una adquisición real (ver §5 para lo que se hizo
+  sobre discos virtuales).
+
+## 5. Pruebas reales en el equipo del autor (25–28/11/2026)
+
+Entorno: Windows 11 Pro build 26300, PowerShell 5.1, **consola elevada** (el autor aprobó cada
+UAC), 32 GB de RAM, USB Kingston DataTraveler 3.0 de 61 991 813 120 bytes (sin datos del autor
+relevantes; el autor autorizó crear y borrar un archivo de prueba). Copia de trabajo en
+`C:\Pruebas_AMBARDFIR_Reales\AMBARDFIR`; las evidencias generadas **no** forman parte de la
+entrega. Las respuestas a los menús las envió un controlador que espera cada pregunta en pantalla
+(`expect.ps1`); cada sesión tiene transcripción completa. Cada resultado se contrastó con una
+medida **independiente** de la herramienta (lectura cruda .NET del disco, `Get-FileHash`,
+`ewfinfo`), no solo con lo que AMBARDFIR dice de sí mismo.
+
+| ID | Qué se probó | Resultado medido | Veredicto |
+|---|---|---|---|
+| L-01 | Volcado de RAM (DumpIt) | 35 420 372 992 bytes; SHA-256 de AMBARDFIR = `Get-FileHash` = tercera herramienta | APROBADO |
+| L-02 | No sobrescribir un volcado previo | Rechazado; nombre único propuesto | APROBADO |
+| L-07 | Aviso de destino en el mismo volumen | Aparece y la respuesta queda en el diario | APROBADO |
+| WB-1 | Bloqueo de escritura (menú 7) | Escritura permitida antes; rechazada después ("protegido contra escritura"); el atributo **sobrevivió a un reinicio** | APROBADO (ver LIMITACIONES 13) |
+| L-03 | Imagen dc3dd del USB | SHA-256 de la imagen = lectura cruda independiente `65629636…43B6`; repetida 4 días después, igual | APROBADO |
+| L-04 | Imagen E01 + ewfverify | ewfverify OK; SHA-256 recalculado = el del origen | APROBADO; halló **RR-04** |
+| R-F05 | Destino dentro del origen (copia lógica) | Bloqueado | APROBADO |
+| L-09 | Evaluación de cifrado | Informe correcto; declara lo no evaluable | APROBADO; halló un informe de hash sobrescrito (corregido) |
+| L-12 | Menús 8, 5 y 6 | Funcionan sin errores | APROBADO |
+| SE-1 | Sellado de registros reales | 18+ sellos verificados; 1 byte cambiado y 1 sello borrado → rc=1 (sobre una **copia**) | APROBADO |
+| RR-03 | Examinador en la cabecera del diario | Visible en los diarios reales | APROBADO tras corregir RR-03 |
+| L-13 | Triaje KAPE (KapeTriage, zip) | KAPE 1.3.0.2 copió **0 de 1 319** archivos ("Solicitud no compatible", RawDiskLib) y salió 0; AMBARDFIR decía "completada exitosamente" | **FALLIDO → corregido (RR-05)** |
+
+Hallazgos que solo aparecieron con hardware real (todos corregidos con autorización, CHANGELOG
+"lote de las pruebas reales"): **RR-01** espacio libre = 0 sin wmic; **RR-02** falso "TRUNCADA" por
+el redondeo CHS de `Win32_DiskDrive.Size` (61 985 710 080 frente a 61 991 813 120 bytes);
+**RR-03** examinador ausente de la cabecera; **RR-04** textos que prometían un SHA-256 dentro del
+E01; **RR-05** falso éxito de KAPE y comparación manual del SHA-256 de los logs EWF; **RR-06**
+protección contra sobrescritura omitida con un destino en la raíz de una unidad; **RR-07** disco
+lleno informado como "no comprobable"; **RR-08** imagen truncada sin marcar.
+
+### 5.1 Repeticiones y pruebas sobre discos virtuales (28/11/2026)
+
+Para no repetir lecturas de 62 GB a ~25 MB/s y poder llenar un disco sin riesgo, se crearon dos
+discos virtuales VHDX en el SSD del autor (origen de 2 GiB con 22 archivos conocidos y 400 MB
+pseudoaleatorios; destino de 300 MB). Ningún disco real se escribió.
+
+| ID | Qué se probó | Resultado medido | Veredicto |
+|---|---|---|---|
+| RR-02 real | dc3dd del USB con el código corregido | "Tamaño idéntico al origen: 61991813120 bytes"; SHA-256 `65629636…43B6`, igual que 4 días antes | APROBADO |
+| V-01 | dc3dd del disco virtual (declarado estático, con volumen montado) | La sonda lo trató como VIVO y lo registró; "TRANSFERENCIA VERIFICADA"; tamaño idéntico (2 147 483 648); SHA-256 = lectura cruda independiente `76BF27A6…DE7C3` | APROBADO |
+| V-02 | E01 del disco virtual (2 segmentos) | ewfverify OK; **RR-05b en real**: "SHA-256 COINCIDENTE" entre los dos logs (`76bf27a6…`), igual a V-01 | APROBADO |
+| V-03 | Disco lleno: origen de 2 GiB a destino de 300 MB | Aviso de espacio; dc3dd "No space left on device"; AMBARDFIR informa error (código 1), sin declarar éxito | APROBADO; halló **RR-06, RR-07, RR-08** |
+| V-04 | Destino `S:\` con un nombre ya usado | **Antes de RR-06: la protección contra sobrescritura NO saltó** (doble barra); tras RR-06: "ya existe y no esta vacia" | FALLIDO → corregido y repetido: APROBADO |
+| V-05 | Destino lleno (0 bytes) y fallo de dc3dd tras RR-07/RR-08 | Aviso "menos espacio libre"; testigo `_PARCIAL_<fecha>.txt` con archivos y tamaños; imagen sin tocar | APROBADO |
+| WB-2 | Desbloqueo por el menú 7 | `IsReadOnly=False`; escritura permitida; archivo de prueba borrado | APROBADO |
+| L-08 | Copia lógica con archivo bloqueado (`/R:1 /W:1`) | 21 de 22 copiados (ERROR 32 en `bloqueado.db`); marcada PARCIAL con testigo y hashes `_PARCIAL` | APROBADO |
+| L-09b | Evaluación de cifrado (repetición) | "Informe generado… no ha habido adquisición"; hash en `<informe>.sha256.txt` | APROBADO |
+
+No probado en real: interrupción de una imagen cerrando la ventana o con CTRL+C (la entrada
+redirigida del controlador no puede enviar CTRL+C). La ruta de error de la herramienta sí se
+ejercitó con el disco lleno (V-03/V-05).
+
+### 5.2 Tras la fusión con el repositorio del autor (29/11/2026)
+
+Código fusionado (ver CHANGELOG, "fusión con el repositorio del autor"), con elevación. El destino
+de KAPE fue un disco virtual nuevo de 200 MB (`destino_kape_200MB.vhdx`, letra K:); ningún disco
+real se escribió.
+
+| ID | Qué se probó | Resultado medido | Veredicto |
+|---|---|---|---|
+| FU-01 | KAPE con origen `C:` y destino `C:\Pruebas_AMBARDFIR_Reales\Evidencias\KAPE_fusion` | "El destino está en el MISMO disco que el origen. No se permite."; asiento "BLOQUEADO" en el diario; vuelve a pedir el destino; KAPE no se ejecuta | APROBADO |
+| FU-02 | KAPE con destino `K:\` (raíz con barra final), a través del wrapper con `-Lang` y `cmd /d` | `--tdest K:\KAPE\<equipo>_…` sin doble barra; KAPE copió 0 de 1 178 ("Solicitud no compatible", como en L-13); su ConsoleLog quedó **junto a la evidencia** en K: y ninguno en la carpeta de KAPE; veredicto "Triaje KAPE FALLIDO: copiados 0 de 1178"; contenedor hasheado (SHA-256 `faa19a33…7bbf`) | APROBADO |
+| FU-03 | Inventario de herramientas tras retirar el respaldo con PowerShell | "motor de hash: HashMyFiles SHA256" en el diario | APROBADO |
+| FU-04 | Volcado de RAM con destino en `C:` (unidad del sistema), respuesta N | **Un único** aviso ("mismo volumen"); el de `:RAM_DEST_SYSDRIVE` no se incorporó y no aparece; asiento "El operador NO lo acepto"; vuelve a pedir el destino; no se crea ninguna carpeta ni volcado | APROBADO |
+
+## 6. Versión para Linux (29/11/2026)
+
+Entorno: WSL 2 en el mismo equipo (kernel `6.18.58.1-microsoft-standard-WSL2`), como root dentro de
+cada distribución. **Ningún disco real se leyó ni se escribió.** Los orígenes y destinos fueron
+dispositivos loop sobre archivos de prueba creados por el propio guion. La memoria volcada es la de
+la VM de WSL; el volcado se borró tras hashearlo. Las sesiones se condujeron por el menú real,
+con las respuestas por la entrada estándar.
+
+### 6.1 Pruebas estáticas y funcionales por distribución
+
+`test_estatico.sh` (8 pruebas; E-08 es shellcheck: el de la distribución en Debian, 0.10.0, y en las demás el binario estático oficial v0.11.0, con su SHA-256 comprobado) y `test_funcional.sh` (32 pruebas):
+
+Se instalaron **24 de las 25** distribuciones del catálogo de WSL (`wsl --list --online`, 29/11/2026). **RLCPlus-9** no terminó de instalarse: la descarga quedó bloqueada más de 40 minutos y se detuvo, así que no está probada. Columna «Faltan»: utilidades que la imagen de WSL no trae.
+
+| Nombre WSL | Sistema | bash | Faltan | Estática · funcional |
+|---|---|---|---|---|
+| `AlmaLinux-10` | AlmaLinux 10.3 (Mauve Lion) | 5.2.26 | — | 8/8 · 32/32 |
+| `AlmaLinux-8` | AlmaLinux 8.10 (Cerulean Leopard) | 4.4.20 | — | 8/8 · 32/32 |
+| `AlmaLinux-9` | AlmaLinux 9.9 (Chartreuse Bobcat) | 5.1.8 | — | 8/8 · 32/32 |
+| `AlmaLinux-Kitten-10` | AlmaLinux Kitten 10 (Lion Cub) | 5.2.26 | — | 8/8 · 32/32 |
+| `archlinux` | Arch Linux | 5.3.20 | hostname | 8/8 · 32/32 |
+| `AzureLinux-4` | Azure Linux 4.0 (WSL) | 5.3.9 | hostname | 8/8 · 32/32 |
+| `Debian` | Debian GNU/Linux 13 (trixie) | 5.2.37 | — | 8/8 · 32/32 |
+| `eLxr` | eLxr 12 (aria) | 5.2.15 | — | 8/8 · 32/32 |
+| `FedoraLinux-44` | Fedora Linux 44 (WSL) | 5.3.9 | hostname awk | 8/8 · 32/32 con `gawk` instalado. Sin él: no arranca (código 1) y lo dice (F-33) |
+| `FedoraLinux-45` | Fedora Linux 45 (WSL) | 5.3.15 | hostname awk | 8/8 · 32/32 con `gawk` instalado. Sin él: no arranca (código 1) y lo dice (F-33) |
+| `kali-linux` | Kali GNU/Linux Rolling | 5.3.9 | — | 8/8 · 32/32 |
+| `openSUSE-Leap-16.1` | openSUSE Leap 16.1 | 5.2.37 | lsblk findmnt hostname | 8/8 · 32/32 |
+| `openSUSE-Tumbleweed` | openSUSE Tumbleweed | 5.3.20 | lsblk findmnt hostname | 8/8 · 32/32 |
+| `OracleLinux_7_9` | Oracle Linux Server 7.9 | 4.2.46 | — | 8/8 · 32/32 |
+| `OracleLinux_8_10` | Oracle Linux Server 8.10 | 4.4.20 | hostname | 8/8 · 32/32 |
+| `OracleLinux_9_5` | Oracle Linux Server 9.5 | 5.1.8 | hostname | 8/8 · 32/32 |
+| `RLCPlus-10` | Rocky Linux from CIQ Plus 10.2 (Red Quartz) | 5.2.26 | — | 8/8 · 32/32 |
+| `SUSE-Linux-Enterprise-15-SP6` | SUSE Linux Enterprise Server 15 SP6 | 4.4.23 | — | 8/8 · 32/32 |
+| `SUSE-Linux-Enterprise-15-SP7` | SUSE Linux Enterprise Server 15 SP7 | 4.4.23 | hostname | 8/8 · 32/32 |
+| `SUSE-Linux-Enterprise-16.1` | SUSE Linux Enterprise Server 16.1 | 5.2.37 | lsblk findmnt hostname | 8/8 · 32/32 |
+| `Ubuntu` | Ubuntu 26.04.1 LTS | 5.3.9 | — | 8/8 · 32/32 |
+| `Ubuntu-22.04` | Ubuntu 22.04.5 LTS | 5.1.16 | — | 8/8 · 32/32 |
+| `Ubuntu-24.04` | Ubuntu 24.04.5 LTS | 5.2.21 | — | 8/8 · 32/32 |
+| `Ubuntu-26.04` | Ubuntu 26.04.1 LTS | 5.3.9 | — | 8/8 · 32/32 |
+
+La primera pasada destapó dos defectos, ya corregidos y repetidos en las 24 distribuciones. En Fedora, sin `awk`, los sellos salían inválidos **sin avisar** (12 pruebas fallaban); ahora el framework comprueba sus utilidades imprescindibles y no arranca. En Oracle Linux 7.9, util-linux 2.23 no tiene `setsid -w` (fallaban F-07 y F-08); ahora se recurre al control de trabajos de bash. Primero se comprobó en Fedora la negativa a arrancar sin `awk`. Después se instaló `gawk` (5.3.2 en Fedora 44, 5.4.1 en Fedora 45, con `dnf`), y las 32 funcionales pasan.
+
+Tras las correcciones de §6.3 (tandas 3 y 4), el barrido se repitió en las 24 distribuciones con el resultado de la tabla, más `test_interrupcion.sh` (CTRL+C real).
+
+**CTRL+C (`test_interrupcion.sh`): 4/4 en las 24 distribuciones**, Fedora 44 y 45 incluidas (la prueba no usa `awk`).
+- **Terminal:** `script` de util-linux en 21. En Azure Linux 4 y Fedora 44 y 45, que no traen `script`, se usó el módulo `pty` de python3.
+- **Herramienta simulada:** `env --default-signal=INT` en 21. En AlmaLinux 8, Oracle Linux 7.9 y 8.10 (coreutils sin esa opción) se usó `timeout --foreground`.
+- En Oracle Linux 7.9 (util-linux 2.23, sin `setsid -w`) el modo detectado es `set -m`, probado con su propio bash 4.2.
+- **Control negativo:** con una copia del framework sin el aislamiento del grupo de procesos, la prueba falla 4/4 en Debian (con `script` y con python3), Fedora 44 y Oracle Linux 7.9. Comprueba así las tres combinaciones de terminal y herramienta.
+
+Una primera versión en Python (`test_interrupcion.py`) se retiró: no funcionaba sin python3 y, con la copia sin aislamiento, seguía pasando.
+
+### 6.2 Compatibilidad de sellos con Windows
+
+`Linux/Pruebas/Test-SellosCruzados.ps1` (Windows + Debian en WSL): **7/7**.
+- X-01: cadena mixta Windows → Linux → Windows.
+- X-02 y X-03: cada sistema la verifica, con remapeo `/mnt/c/=C:\` y `C:\=/mnt/c/`.
+- X-04: los dos informan el mismo hash del último sello.
+- X-05 y X-06: los dos detectan un registro modificado y un sello de Linux editado.
+- X-07: restaurado el original, vuelve a verificar.
+
+### 6.3 Pruebas reales (Debian 13 en WSL)
+
+Herramientas: dc3dd 7.3.1, dcfldd 1.9.2, ewf-tools 20140816, rsync 3.5.0, qemu-utils 10.0.13 y
+cryptsetup 2.7.5, todas de los paquetes de Debian. AVML 0.21.0 (SHA-256 `e75597dc…4460`) y UAC 3.4.0
+(SHA-256 `d333b729…87db`, igual al publicado) se colocaron en `herramientas/`, el medio del examinador.
+
+| ID | Qué se probó | Resultado medido | Veredicto |
+|---|---|---|---|
+| R-01 | Módulo 7 sobre un loop de 64 MiB | `--getro=1`; una escritura `dd oflag=direct` falla; el SHA-256 del origen no cambia | APROBADO |
+| R-02 | Imagen de un origen con una partición montada; respuesta N | "particiones MONTADAS (adquisición en VIVO)"; asiento "El operador NO continuo" | APROBADO tras corrección (1) |
+| R-03 | Imagen con dd + relectura | SHA-256 de la imagen = SHA-256 independiente del origen; tamaño idéntico; "relectura… COINCIDE" | APROBADO |
+| R-04 | Imagen sobre un destino de 16 MiB (disco lleno); respuesta S al aviso de espacio | Aviso y decisión en el diario; testigo `_PARCIAL_`; informe de hash "ADQUISICION PARCIAL" | APROBADO |
+| R-05 | Copia lógica de una carpeta de Windows (`/mnt/c`) con un archivo bloqueado en exclusiva por un proceso de Windows | rsync código 23 → PARCIAL; se copia lo legible; el bloqueado consta en el log de errores; listado previo de metadatos. Con tar (antes de instalar rsync): código 2 → PARCIAL | APROBADO |
+| R-06 | Desbloqueo (módulo 7) | `--getro=0` verificado | APROBADO |
+| R-10/11/12 | dc3dd y dcfldd + relectura | Imagen = origen; el SHA-256 del origen que calcula la herramienta al leer coincide con la imagen; las dos relecturas coinciden | APROBADO |
+| R-13 | ewfacquire (E01) | `ewfverify` correcto; contenido exportado con `ewfexport` = origen; caso/examinador en `ewfinfo` | APROBADO |
+| R-15 | Cifrado con un contenedor LUKS2 de prueba abierto | "LUKS version 2"; el mapeo `amb_luks` aparece como volumen cifrado ABIERTO | APROBADO |
+| R-16 | qcow2 → RAW (módulo 4.3) | RAW = origen; el hash del qcow2 no cambió antes y después | APROBADO |
+| R-17 | AVML sobre la VM de WSL | 16 452 840 128 bytes; cabecera LiME; el hash del framework coincide con un SHA-256 independiente; metadatos `_sistema.txt` | APROBADO tras corrección (2) |
+| R-18 | UAC, perfil `ir_triage` | Contenedor de 6 005 587 bytes con `live_response`; veredicto EXITO leído del log de UAC | APROBADO tras corrección (3) |
+| R-19 | Sesiones completas | Código de salida 0; sellos verificados (10 y 11 sellos); inventario con AVML desde el medio del examinador | APROBADO |
+| R-20 | Integridad del origen | El SHA-256 del loop de origen no cambió en ninguna tanda | APROBADO |
+| R-21 | Tanda 1 en **Oracle Linux 7.9** (bash 4.2, util-linux 2.23 sin `setsid -w`, es decir, la vía de control de trabajos) | 11/15: pasan write blocker, imagen dd = origen con relectura, desbloqueo, sesión con código 0 y sellos. Los 4 restantes (origen montado y disco lleno) **no se pudieron montar**: la imagen de WSL no trae `mkfs.ext4`, así que el guion no creó los sistemas de archivos de prueba. Es un fallo del entorno de prueba, no del framework | PARCIAL (entorno) |
+
+Defectos que encontraron estas pruebas y que se corrigieron (las tandas se repitieron completas tras cada corrección):
+
+1. El aviso de origen montado no se mostraba: `lsblk` recibía `loop0` en lugar de `/dev/loop0`. Además, el rechazo no quedaba en el diario.
+2. AVML 0.21.0 exige el subcomando `acquire`. La primera ejecución terminó con código 2 y 0 bytes, y el framework lo declaró ERROR sin dejar archivo. Ahora detecta qué interfaz usa la herramienta.
+3. UAC 3.4.0 solo funciona ejecutado desde su carpeta ("Required files not found"). Sin contenedor de salida, el framework lo declaró FALLIDO.
+
+Tras los cambios de §6.1 (comprobación de requisitos y alternativa a `setsid -w`) se repitieron en Debian la tanda 1 (15/15, sin la carpeta del archivo bloqueado), las 32 funcionales y la compatibilidad cruzada (7/7). La tanda 2 no se repitió tras esos cambios: en Debian no tocan la ruta de ejecución, porque `setsid -w` existe.
+
+Observación: en una repetición, el archivo de la prueba R-05 dejó de estar bloqueado aunque el proceso que lo bloqueaba seguía vivo. No se averiguó la causa. Se repitió la prueba con un archivo bloqueado nuevo y pasó. Los resultados finales están en `Pruebas/resultados/RESULTADOS_linux_v31.txt`.
+
+#### Tandas 3 y 4: módulos restantes, CTRL+C y disco SCSI (Debian 13 en WSL)
+
+Entorno de prueba, creado solo para estas pruebas:
+- **VM KVM:** `amb_vm`, 128 MiB, dos discos qcow2 de datos aleatorios, uno con espacios en la ruta.
+- **libvirt y QEMU:** libvirt 11.3.0 y qemu 10.0.13, de los paquetes de Debian.
+- **Contenedor:** `amb_ct`, alpine, en podman 5.4.2.
+- **Android:** emulador 16970787 con la imagen AOSP ATD de Android 11 (x86_64-30_r02), descargados de dl.google.com y comprobados con el SHA-1 del índice oficial. No contiene datos personales.
+- **Disco:** VHDX de prueba de 256 MiB (MBR, partición ext4 `AMB_PRUEBA`) montado con `wsl --mount --vhd --bare`; aparece como disco SCSI `/dev/sde`.
+- **LiME:** rama master (`lime.tar.gz` SHA-256 `fea42a27…39ca`), compilado contra el código del kernel de Microsoft `linux-msft-wsl-6.18.58.1` con la configuración de `/proc/config.gz`.
+
+| ID | Qué se probó | Resultado medido | Veredicto |
+|---|---|---|---|
+| I-01…I-04 | CTRL+C real desde un terminal (`test_interrupcion.sh`, pty de `script` o python3), modos `setsid -w` y `set -m` | N: la herramienta sigue y acaba con código 0. S: herramienta y nieto terminados, código 2, ABORTADO en el diario. **Control negativo:** con una copia sin aislamiento del grupo de procesos, la prueba falla 4/4 | APROBADO |
+| R-22 | Copia verificada de una carpeta tipo VMware (`.vmx`, `.vmdk`, `.nvram`, `.vmem`) | 4/4 copias con SHA-256 = origen; diario "4 archivos, 0 con hash distinto" | APROBADO |
+| R-23 | `virsh dump --live --memory-only` de la VM en ejecución | ELF de 134 480 867 bytes con segmentos LOAD (`readelf`); hash = SHA-256 independiente; `dominfo` guardado | APROBADO |
+| R-24 | Discos de la VM en ejecución | Aviso confirmado y registrado; XML guardado; los dos discos (también el de la ruta con espacios) copiados = origen | APROBADO tras corrección (4) |
+| R-25 | `.vmdk` → RAW | RAW = disco original; el `.vmdk` no cambió | APROBADO |
+| R-26 | VM apagada | Se niega a volcar memoria. Discos copiados sin aviso y **sin sobrescribir** la adquisición anterior | APROBADO tras corrección (5) |
+| R-27…R-31 | podman: metadatos, `export` con pausa, `cp -a`, ruta inexistente, `exec ls`, hash final | inspect/logs/diff/top/imagen guardados; el tar contiene los archivos; pausa y reanudación registradas; el contenedor sigue en ejecución; nombres con espacios; ERROR sin evidencia vacía | APROBADO tras corrección (6) |
+| R-32…R-35 | adb contra el emulador | getprop/paquetes/batería/fecha/logcat; `pull -a` = original y nombres con espacios; `/data/system` (sin permiso) → AVISO "0 archivos copiados", sin carpeta vacía; bugreport zip válido | APROBADO tras correcciones (7) y (8) |
+| R-36 | Sellos de todas las sesiones de la tanda 3 | Cadena verificada (15 sellos) | APROBADO |
+| R-37 | LiME (módulo 1.2) | 17 138 577 504 bytes; cabecera EMiL; el primer rango coincide con la primera zona "System RAM" de `/proc/iomem`; hash = SHA-256 independiente; módulo descargado y registrado. El volcado se borró tras hashearlo | APROBADO (ver nota) |
+| R-38 | Write blocker sobre el disco SCSI `/dev/sde` | `--getro=1` en disco y partición; una escritura sobre la partición es rechazada; el SHA-256 del disco no cambia | APROBADO |
+| R-39 | dc3dd del disco bloqueado | Imagen = disco; el hash de dc3dd al leer coincide | APROBADO |
+| R-40 | Partición del disco montada; respuesta N | Detectado "particiones MONTADAS"; "El operador NO continuo" en el diario | APROBADO |
+| R-41/R-42 | Desbloqueo y sellos | `--getro=0` verificado; cadena verificada | APROBADO |
+| R-43a…R-43l | **Motor docker** (docker.io 26.1.5 de Debian, contenedor alpine de prueba), con podman también instalado | Pregunta el motor; con docker los comandos registrados son `/usr/bin/docker`: inspect/logs/diff/top/imagen, `export` con pausa y reanudación (el contenedor sigue en ejecución), tar con los archivos y hash = SHA-256 independiente, `cp -a` con espacios, ruta inexistente → ERROR, `exec ls` con aviso. Eligiendo podman en la misma instalación se usa `/usr/bin/podman`. Sellos verificados (6). 12/12 | APROBADO |
+
+Defectos que encontraron estas pruebas y que se corrigieron:
+
+4. **La copia de discos de libvirt nunca funcionaba.** `virsh domblklist --details` sangra cada fila con un espacio y el `awk` no quitaba las tres primeras columnas, así que ningún disco se reconocía como archivo local.
+5. **Una segunda adquisición del mismo objetivo sobrescribía evidencia ya sellada** (`definicion.xml`, `dominfo.txt`, `discos.txt`; también los metadatos de contenedores y de Android). La verificación de sellos lo detectó como "truncado". Ahora usan `nombre_unico` o el nuevo `prefijo_unico`.
+6. **El módulo de contenedores nunca funcionaba.** En `docker_elegir`, una variable local `id` tapaba la del llamador y la sesión terminaba con "id: unbound variable".
+7. **`adb shell` consumía la entrada del examinador.** El listado previo al `pull` se ejecutaba en primer plano y se tragaba las respuestas siguientes. Ahora recibe `</dev/null`. Además, `acquire` da `</dev/null` a toda herramienta, para que el modo `set -m` (util-linux antiguo) se comporte igual que `setsid -w`.
+8. **Un `adb pull` sin permiso se declaraba EXITO.** Termina con código 0 y "0 files pulled", y el framework lo registraba como adquirido con un hash de carpeta vacía.
+
+Tras las correcciones se repitieron completas las tandas 1 (19/19, con el archivo bloqueado), 2 (26/26) y 3 (32/32), las pruebas I-01…I-04 y el barrido por distribución.
+
+**Nota sobre LiME en WSL.** El kernel de WSL usa `CONFIG_MODVERSIONS` y no trae `Module.symvers`. Compilado con GCC 14 (Microsoft usó GCC 13.2.0), el kernel rechazó el módulo (`disagrees about version of symbol module_layout`), y AMBARDFIR lo registró como ERROR sin dejar archivo. Las CRC correctas se tomaron del kernel en ejecución, de dos fuentes:
+- la tabla `__kcrctab`, leída por `/proc/kcore`;
+- los módulos oficiales de `/lib/modules`.
+
+Las 50 CRC presentes en ambas fuentes coinciden sin ninguna discrepancia, incluidas `module_layout` y `_printk`. LiME compila con un aviso de tipos en `tcp.c` (modo de red, que AMBARDFIR no usa), que se rebajó a aviso con `KCFLAGS`. El código de LiME no se modificó. En un Linux con las cabeceras de su distribución este procedimiento no hace falta.
+
+### 6.4 No probado en Linux
+
+- **VBoxManage:** VirtualBox no funciona dentro de WSL.
+- **Un teléfono Android físico o con root:** se usó el emulador.
+- **Linux sobre hardware físico y discos físicos:** el disco probado es un VHDX montado en la VM de WSL (ver [LINUX.md](LINUX.md) §5).

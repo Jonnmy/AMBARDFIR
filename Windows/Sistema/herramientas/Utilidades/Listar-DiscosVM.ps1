@@ -1,3 +1,5 @@
+#Requires -Version 5.0
+# [v3.1 - AUD R3-12] Version minima real de PowerShell (antes no se declaraba).
 <#
 ===============================================================================
  AMBARDFIR - Enumeracion y CLASIFICACION de discos virtuales (Evaluacion Previa)
@@ -523,7 +525,7 @@ $vbRegistradas = @{}   # ruta .vbox en minusculas -> uuid
 $vbMediosGlobales = New-Object System.Collections.Generic.List[string]
 if (Test-Path -LiteralPath $vbGlobalXml) {
     $gx = $null
-    try { [xml]$gx = Get-Content -LiteralPath $vbGlobalXml -Raw } catch { }
+    try { [xml]$gx = [System.IO.File]::ReadAllText($vbGlobalXml) } catch { }  # [v3.1 - AUD W-19] sin -Raw (PS 3.0)
     if ($gx) {
         $sp = $gx.SelectSingleNode("//*[local-name()='SystemProperties']")
         if ($sp) {
@@ -581,7 +583,7 @@ foreach ($vbRaw in $vboxFiles) {
     }
 
     $vx = $null
-    try { [xml]$vx = Get-Content -LiteralPath $vbPath -Raw } catch { continue }
+    try { [xml]$vx = [System.IO.File]::ReadAllText($vbPath) } catch { continue }  # [v3.1 - AUD W-19]
     $mNode = $vx.SelectSingleNode("//*[local-name()='Machine']")
     if (-not $mNode) { continue }
     $vbNom = $mNode.GetAttribute('name')

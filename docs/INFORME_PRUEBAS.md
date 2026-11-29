@@ -217,13 +217,15 @@ Se instalaron **24 de las 25** distribuciones del catálogo de WSL (`wsl --list 
 
 La primera pasada destapó dos defectos, ya corregidos y repetidos en las 24 distribuciones. En Fedora, sin `awk`, los sellos salían inválidos **sin avisar** (12 pruebas fallaban); ahora el framework comprueba sus utilidades imprescindibles y no arranca. En Oracle Linux 7.9, util-linux 2.23 no tiene `setsid -w` (fallaban F-07 y F-08); ahora se recurre al control de trabajos de bash. En la imagen de Fedora no se instaló `gawk`, porque esa descarga no estaba en la lista autorizada, así que Fedora solo queda probado en su negativa a arrancar.
 
-Tras las correcciones de §6.3 (tandas 3 y 4), el barrido se repitió en las 24 distribuciones con el mismo resultado, más `test_interrupcion.py` (CTRL+C real).
+Tras las correcciones de §6.3 (tandas 3 y 4), el barrido se repitió en las 24 distribuciones con el mismo resultado, más `test_interrupcion.sh` (CTRL+C real).
 
-**CTRL+C (`test_interrupcion.py`):**
-- **4/4 en 17 distribuciones:** AlmaLinux 9, 10 y Kitten 10, Azure Linux 4, Debian, Fedora 44 y 45, Kali, Oracle Linux 8.10 y 9.5, RLCPlus-10, SLES 15 SP6 y SP7, y Ubuntu (`Ubuntu`, 22.04, 24.04 y 26.04).
-- **Omitida en 7:** AlmaLinux 8, Arch, eLxr, openSUSE Leap 16.1 y Tumbleweed, Oracle Linux 7.9 y SLES 16.1. Sus imágenes no traen python3.
+**CTRL+C (`test_interrupcion.sh`): 4/4 en las 24 distribuciones**, Fedora 44 y 45 incluidas (la prueba no usa `awk`).
+- **Terminal:** `script` de util-linux en 21. En Azure Linux 4 y Fedora 44 y 45, que no traen `script`, se usó el módulo `pty` de python3.
+- **Herramienta simulada:** `env --default-signal=INT` en 21. En AlmaLinux 8, Oracle Linux 7.9 y 8.10 (coreutils sin esa opción) se usó `timeout --foreground`.
+- En Oracle Linux 7.9 (util-linux 2.23, sin `setsid -w`) el modo detectado es `set -m`, probado con su propio bash 4.2.
+- **Control negativo:** con una copia del framework sin el aislamiento del grupo de procesos, la prueba falla 4/4 en Debian (con `script` y con python3), Fedora 44 y Oracle Linux 7.9. Comprueba así las tres combinaciones de terminal y herramienta.
 
-En Oracle Linux 7.9 la vía `set -m` no se probó con su propio bash 4.2. Sí se probó forzándola (I-03 e I-04) en las demás distribuciones.
+Una primera versión en Python (`test_interrupcion.py`) se retiró: no funcionaba sin python3 y, con la copia sin aislamiento, seguía pasando.
 
 ### 6.2 Compatibilidad de sellos con Windows
 
@@ -280,7 +282,7 @@ Entorno de prueba, creado solo para estas pruebas:
 
 | ID | Qué se probó | Resultado medido | Veredicto |
 |---|---|---|---|
-| I-01…I-04 | CTRL+C real desde un terminal (`test_interrupcion.py`), modos `setsid -w` y `set -m` | N: la herramienta sigue y acaba con código 0. S: herramienta y nieto terminados, código 2, ABORTADO en el diario. **Control negativo:** con una copia sin aislamiento del grupo de procesos, la prueba falla 4/4 | APROBADO |
+| I-01…I-04 | CTRL+C real desde un terminal (`test_interrupcion.sh`, pty de `script` o python3), modos `setsid -w` y `set -m` | N: la herramienta sigue y acaba con código 0. S: herramienta y nieto terminados, código 2, ABORTADO en el diario. **Control negativo:** con una copia sin aislamiento del grupo de procesos, la prueba falla 4/4 | APROBADO |
 | R-22 | Copia verificada de una carpeta tipo VMware (`.vmx`, `.vmdk`, `.nvram`, `.vmem`) | 4/4 copias con SHA-256 = origen; diario "4 archivos, 0 con hash distinto" | APROBADO |
 | R-23 | `virsh dump --live --memory-only` de la VM en ejecución | ELF de 134 480 867 bytes con segmentos LOAD (`readelf`); hash = SHA-256 independiente; `dominfo` guardado | APROBADO |
 | R-24 | Discos de la VM en ejecución | Aviso confirmado y registrado; XML guardado; los dos discos (también el de la ruta con espacios) copiados = origen | APROBADO tras corrección (4) |

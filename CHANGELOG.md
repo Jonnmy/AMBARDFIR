@@ -1,5 +1,36 @@
 # Registro de cambios — AMBARDFIR
 
+## v3.1 — 29/11/2026 (versión para Linux)
+
+Nueva carpeta `Linux/`: AMBARDFIR para cualquier distribución (bash 4+, coreutils o busybox,
+util-linux), con los mismos menús y garantías que la versión de Windows y las herramientas
+equivalentes de Linux. Detalle en [docs/LINUX.md](docs/LINUX.md).
+
+- Diario UTC con examinador y registro de comandos con el código de salida real, en el mismo formato
+  que Windows. Inventario SHA-256 de herramientas y del propio código; cada herramienta declara si
+  viene del medio del examinador o del sistema analizado.
+- Sellado encadenado **compatible byte a byte** con `journal_seal.ps1`: una cadena puede mezclar
+  sellos de los dos sistemas y cada uno verifica los del otro (prueba `Test-SellosCruzados.ps1`).
+- Las mismas protecciones: CTRL+C con confirmación (la herramienta corre en su propio grupo de
+  procesos), nunca se sobrescribe una evidencia, destino en el disco de origen bloqueado (imagen,
+  triaje) o avisado (RAM, copia lógica), espacio libre, testigo de adquisición parcial y hash
+  excluyente con SHA-256 por defecto.
+- Módulos: RAM (AVML, que detecta su interfaz antigua o nueva, o LiME), triaje (UAC, con veredicto
+  leído de su log), imagen (dc3dd/dcfldd/dd/ewfacquire, con comprobación de tamaño, `ewfverify`,
+  contraste con el hash del origen leído por la herramienta y relectura opcional), copia lógica
+  (rsync/tar con listado previo de metadatos), cifrado (LUKS/BitLocker/APFS y mapeos abiertos),
+  VMs (virsh, qemu-img, VBoxManage, copia verificada), contenedores (docker/podman), Android (adb)
+  y write blocker (`blockdev --setro` verificado).
+- Defectos encontrados y corregidos en las pruebas reales: el aviso de origen montado no se
+  disparaba (`lsblk` recibía `loop0` en lugar de `/dev/loop0`); AVML 0.21 exige el subcomando
+  `acquire`; UAC 3.4.0 solo funciona ejecutado desde su carpeta; el rechazo de una adquisición en
+  vivo no quedaba en el diario.
+- Defectos encontrados al probar en 24 distribuciones: sin `awk` (imagen de Fedora para WSL) los
+  sellos salían inválidos sin avisar, y ahora el framework comprueba sus utilidades imprescindibles y
+  no arranca si falta alguna; `setsid -w` no existe en util-linux 2.23 (Oracle Linux 7.9), y ahora
+  se recurre al control de trabajos de bash.
+- `.gitattributes`: `*.sh` con LF. `.gitignore`: `Linux/herramientas/*` salvo su README.
+
 ## v3.1 — 29/11/2026 (fusión con el repositorio del autor)
 
 El repositorio del autor (https://github.com/Jonnmy/AMBARDFIR, 3 commits del 16/10/2026) contenía

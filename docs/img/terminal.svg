@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="790" height="707" viewBox="0 0 790 707">
+  <rect x="0.5" y="0.5" width="789" height="706" rx="10" fill="#14110f" stroke="#3a302a"/>
+  <path d="M0.5 10.5a10 10 0 0 1 10-10h769a10 10 0 0 1 10 10v24h-789z" fill="#241d19"/>
+  <circle cx="22" cy="18" r="6" fill="#ff5f57"/><circle cx="42" cy="18" r="6" fill="#febc2e"/><circle cx="62" cy="18" r="6" fill="#28c840"/>
+  <text x="395" y="22" fill="#a8988c" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" text-anchor="middle">root@debian: AMBARDFIR v3.1 (WSL 2)</text>
+  <g font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-size="12.5" xml:space="preserve" style="white-space:pre">
+    <text x="18" y="58" fill="#e8e0d8"><tspan fill="#f0a830">$</tspan> sudo bash Linux/ambardfir.sh</text>
+    <text x="18" y="77" fill="#e8e0d8">===&#160;VERIFICACIÓN&#160;DEL&#160;ENTORNO&#160;===</text>
+    <text x="18" y="96" fill="#e8e0d8">&#160;&#160;Sistema&#160;&#160;&#160;&#160;&#160;&#160;Debian&#160;GNU/Linux&#160;13&#160;(trixie)&#160;-&#160;6.18.58.1-microsoft-standard-WSL2&#160;-&#160;x86_64</text>
+    <text x="18" y="115" fill="#6cc4d4">[i]&#160;Entorno&#160;WSL&#160;detectado:&#160;la&#160;RAM&#160;y&#160;los&#160;discos&#160;son&#160;los&#160;de&#160;la&#160;máquina&#160;virtual&#160;de&#160;WSL,&#160;no&#160;los&#160;de&#160;Windows.</text>
+    <text x="18" y="134" fill="#7d7068">&#160;&#160;[&#160;--&#160;]&#160;avml&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;no&#160;disponible</text>
+    <text x="18" y="153" fill="#7fd17f">&#160;&#160;[&#160;OK&#160;]&#160;dc3dd&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;/usr/bin/dc3dd&#160;(SISTEMA&#160;ANALIZADO)</text>
+    <text x="18" y="172" fill="#7fd17f">&#160;&#160;[&#160;OK&#160;]&#160;ewfacquire&#160;&#160;&#160;/usr/bin/ewfacquire&#160;(SISTEMA&#160;ANALIZADO)</text>
+    <text x="18" y="191" fill="#7fd17f">&#160;&#160;[&#160;OK&#160;]&#160;rsync&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;/usr/bin/rsync&#160;(SISTEMA&#160;ANALIZADO)</text>
+    <text x="18" y="210" fill="#7fd17f">&#160;&#160;[&#160;OK&#160;]&#160;virsh&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;/usr/bin/virsh&#160;(SISTEMA&#160;ANALIZADO)</text>
+    <text x="18" y="229" fill="#7fd17f">&#160;&#160;[&#160;OK&#160;]&#160;podman&#160;&#160;&#160;&#160;&#160;&#160;&#160;/usr/bin/podman&#160;(SISTEMA&#160;ANALIZADO)</text>
+    <text x="18" y="248" fill="#7fd17f">&#160;&#160;[&#160;OK&#160;]&#160;adb&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;/usr/bin/adb&#160;(SISTEMA&#160;ANALIZADO)</text>
+    <text x="18" y="267" fill="#7d7068">&#160;&#160;...</text>
+    <text x="18" y="286" fill="#e8e0d8">&#160;&#160;Herramientas:&#160;22&#160;OK,&#160;5&#160;no&#160;disponibles&#160;(sus&#160;módulos&#160;lo&#160;dirán&#160;al&#160;usarlos)</text>
+    <text x="18" y="305" fill="#6cc4d4">[i]&#160;Sello&#160;de&#160;registros&#160;n.&#160;1:&#160;c18d6c0d32b727182e358a184649497d5c58a8b2994e687d47d6a127c6e6edf8</text>
+    <text x="18" y="324" fill="#e8e0d8"></text>
+    <text x="18" y="343" fill="#f0a830">==========================================================================</text>
+    <text x="18" y="362" fill="#f0a830">&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;A&#160;M&#160;B&#160;A&#160;R&#160;D&#160;F&#160;I&#160;R</text>
+    <text x="18" y="381" fill="#f0a830">&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;Framework&#160;de&#160;Adquisición&#160;Forense&#160;&#160;v3.1&#160;-&#160;Linux</text>
+    <text x="18" y="400" fill="#f0a830">&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;(c)&#160;2026&#160;Euclides&#160;Junior&#160;Ángeles&#160;Alcántara</text>
+    <text x="18" y="419" fill="#f0a830">==========================================================================</text>
+    <text x="18" y="438" fill="#e8e0d8">1.&#160;Volcado&#160;de&#160;Memoria&#160;RAM</text>
+    <text x="18" y="457" fill="#e8e0d8">2.&#160;Triaje&#160;(UAC)</text>
+    <text x="18" y="476" fill="#e8e0d8">3.&#160;Adquisición&#160;(Discos/Particiones/Copia&#160;lógica/Cifrado)</text>
+    <text x="18" y="495" fill="#e8e0d8">4.&#160;Máquinas&#160;Virtuales&#160;(KVM/QEMU,&#160;VirtualBox,&#160;VMware)</text>
+    <text x="18" y="514" fill="#e8e0d8">5.&#160;Docker&#160;/&#160;Podman</text>
+    <text x="18" y="533" fill="#e8e0d8">6.&#160;Dispositivos&#160;Android&#160;(ADB)</text>
+    <text x="18" y="552" fill="#e8e0d8">7.&#160;Write&#160;Blocker&#160;(Bloqueo/Desbloqueo&#160;de&#160;Escritura)</text>
+    <text x="18" y="571" fill="#e8e0d8">8.&#160;Ver&#160;Registro&#160;de&#160;Comandos&#160;Ejecutados</text>
+    <text x="18" y="590" fill="#e8e0d8">9.&#160;Idioma&#160;/&#160;Language</text>
+    <text x="18" y="609" fill="#e8e0d8">0.&#160;Salir</text>
+    <text x="18" y="628" fill="#d9c27a">&#160;&#160;Orden&#160;de&#160;volatilidad:&#160;primero&#160;RAM&#160;(1),&#160;luego&#160;triaje&#160;(2),&#160;después&#160;discos&#160;(3).</text>
+    <text x="18" y="647" fill="#d9c27a">&#160;&#160;Bloquee&#160;la&#160;escritura&#160;(7)&#160;ANTES&#160;de&#160;imagenar&#160;un&#160;disco.</text>
+    <text x="18" y="666" fill="#e8e0d8">Selecciona&#160;una&#160;opción:&#160;█</text>
+  </g>
+</svg>

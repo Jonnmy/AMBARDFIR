@@ -1,9 +1,22 @@
-# AMBARDFIR
+<p align="center">
+  <img src="docs/img/banner.svg" alt="AMBARDFIR: adquisición forense para Windows y Linux" width="100%">
+</p>
 
-![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue)
-![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
-![Linux bash 4+](https://img.shields.io/badge/Linux-bash%204%2B-FCC624)
-![Idiomas](https://img.shields.io/badge/idioma-espa%C3%B1ol%20%7C%20english-lightgrey)
+<p align="center">
+  <img src="https://img.shields.io/badge/versión-3.1-f0a830" alt="Versión 3.1">
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6" alt="Windows 10 y 11">
+  <img src="https://img.shields.io/badge/Linux-bash%204%2B-FCC624" alt="Linux con bash 4+">
+  <img src="https://img.shields.io/badge/idioma-español%20%7C%20english-lightgrey" alt="Español e inglés">
+  <img src="https://img.shields.io/badge/licencia-MIT-blue" alt="Licencia MIT">
+</p>
+
+<p align="center">
+  <a href="#inicio-rápido">Inicio rápido</a> ·
+  <a href="#módulos">Módulos</a> ·
+  <a href="#cómo-se-probó">Cómo se probó</a> ·
+  <a href="docs/LINUX.md">Versión Linux</a> ·
+  <a href="https://euclides-angeles.pages.dev/ambar-forensics/">Sitio del proyecto</a>
+</p>
 
 Framework de adquisición forense para **Windows** y **Linux**, de consola y en español o inglés.
 Desde un solo menú se adquiere la RAM, los discos, archivos sueltos, máquinas virtuales,
@@ -16,39 +29,13 @@ Es mi proyecto final de grado del Tecnólogo en Informática Forense del ITLA.
 > área (DumpIt, dc3dd, ewfacquire, KAPE, AVML, UAC…). Lo que aporta es el **procedimiento**:
 > el mismo orden, las mismas comprobaciones y el mismo registro en cualquier equipo.
 
-Sitio del proyecto: https://euclides-angeles.pages.dev/ambar-forensics/
-
 ## Así se ve
 
-Arranque en Linux (Debian 13 en WSL), recortado:
+<p align="center">
+  <img src="docs/img/terminal.svg" alt="Arranque de AMBARDFIR en Debian 13: verificación de herramientas y menú principal" width="760">
+</p>
 
-```text
-=== VERIFICACIÓN DEL ENTORNO ===
-  Sistema      Debian GNU/Linux 13 (trixie) - 6.18.58.1-microsoft-standard-WSL2 - x86_64
-[i] Entorno WSL detectado: la RAM y los discos son los de la máquina virtual de WSL, no los de Windows.
-  [ -- ] avml         no disponible
-  [ OK ] dc3dd        /usr/bin/dc3dd (SISTEMA ANALIZADO)
-  [ OK ] ewfacquire   /usr/bin/ewfacquire (SISTEMA ANALIZADO)
-  ...
-  Herramientas: 22 OK, 5 no disponibles (sus módulos lo dirán al usarlos)
-
-==========================================================================
-                            A M B A R D F I R
-           Framework de Adquisición Forense  v3.1 - Linux
-==========================================================================
-1. Volcado de Memoria RAM
-2. Triaje (UAC)
-3. Adquisición (Discos/Particiones/Copia lógica/Cifrado)
-4. Máquinas Virtuales (KVM/QEMU, VirtualBox, VMware)
-5. Docker / Podman
-6. Dispositivos Android (ADB)
-7. Write Blocker (Bloqueo/Desbloqueo de Escritura)
-8. Ver Registro de Comandos Ejecutados
-9. Idioma / Language
-0. Salir
-  Orden de volatilidad: primero RAM (1), luego triaje (2), después discos (3).
-  Bloquee la escritura (7) ANTES de imagenar un disco.
-```
+<p align="center"><sub>Salida real del arranque en Linux (Debian 13 en WSL), recortada.</sub></p>
 
 Al salir muestra el hash del último sello de los registros, que se anota en el
 [formulario de cadena de custodia](docs/FORMULARIO_CADENA_CUSTODIA.md).

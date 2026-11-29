@@ -286,5 +286,17 @@ nombre_unico() {
     fi
 }
 
+# prefijo_unico <dir> <prefijo>: prefijo libre para un GRUPO de archivos (<prefijo>_x.txt...).
+# Si ya hay archivos con ese prefijo (otra adquisicion del mismo objetivo) se anade la hora
+# UTC y, si aun coincide, un contador: nunca se sobrescribe evidencia ya sellada.
+prefijo_unico() {
+    local dir="$1" p="$2" c i=1
+    _pu_usado() { compgen -G "$dir/${1}_*" >/dev/null 2>&1 || compgen -G "$dir/$1.*" >/dev/null 2>&1 || [ -e "$dir/$1" ]; }
+    _pu_usado "$p" || { printf '%s' "$p"; return 0; }
+    c="${p}_$(utcnow COMPACT)"
+    while _pu_usado "$c"; do i=$((i + 1)); c="${p}_$(utcnow COMPACT)_$i"; done
+    printf '%s' "$c"
+}
+
 # Bytes de un dispositivo de bloque (exacto, desde el kernel).
 dev_bytes() { blockdev --getsize64 "$1" 2>/dev/null || cat "/sys/class/block/$(basename "$1")/size" 2>/dev/null | awk '{print $1*512}'; }

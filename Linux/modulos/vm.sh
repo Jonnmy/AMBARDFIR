@@ -42,7 +42,8 @@ vm_libvirt_memoria() {
     pedir_destino dest "$DEFAULT_DEST" "Memoria de VM" "-" "" || return 0
     abrir_evidencia "$dest" "VM_$(sanitize_name "$dom")" || return 0
     out="$EVID_DIR/$(nombre_unico "$EVID_DIR" "$(sanitize_name "$dom")_memoria.elf")"
-    "$vs" dominfo -- "$dom" > "$EVID_DIR/dominfo.txt" 2>&1; seal_track "$EVID_DIR/dominfo.txt"
+    local inf; inf="$EVID_DIR/$(nombre_unico "$EVID_DIR" dominfo.txt)"
+    "$vs" dominfo -- "$dom" > "$inf" 2>&1; seal_track "$inf"
     # --live: la VM sigue en ejecucion (sin --live libvirt la pausa durante el volcado).
     acquire "Memoria_VM_virsh" "$(tool_version "$vs")" "$EVID_DIR/memoria_errores.log" -- "$vs" dump --live --memory-only --format elf -- "$dom" "$out"; rc=$?
     if [ "$rc" -ne 0 ] || [ ! -s "$out" ]; then
@@ -66,12 +67,16 @@ vm_libvirt_discos() {
     fi
     pedir_destino dest "$DEFAULT_DEST" "Discos de VM" "-" "" || return 0
     abrir_evidencia "$dest" "VM_$(sanitize_name "$dom")" || return 0
-    "$vs" dumpxml -- "$dom" > "$EVID_DIR/definicion.xml" 2>&1; seal_track "$EVID_DIR/definicion.xml"
-    "$vs" domblklist --details -- "$dom" > "$EVID_DIR/discos.txt" 2>&1; seal_track "$EVID_DIR/discos.txt"
+    local xml lst
+    xml="$EVID_DIR/$(nombre_unico "$EVID_DIR" definicion.xml)"; lst="$EVID_DIR/$(nombre_unico "$EVID_DIR" discos.txt)"
+    "$vs" dumpxml -- "$dom" > "$xml" 2>&1; seal_track "$xml"
+    "$vs" domblklist --details -- "$dom" > "$lst" 2>&1; seal_track "$lst"
+    # Filas " file   disk   vda   /ruta con espacios.qcow2": se quitan el sangrado y las tres
+    # primeras columnas; la ruta se conserva entera (puede tener espacios).
     while IFS= read -r f; do
         [ -f "$f" ] || { log_event "Disco de $dom no es un archivo local ($f): no se copia."; continue; }
         vm_copia_verificada "$f" "$EVID_DIR" "Disco_VM"
-    done < <(awk '$1=="file" && $2=="disk" {sub(/^[^ ]+ +[^ ]+ +[^ ]+ +/, ""); print}' "$EVID_DIR/discos.txt")
+    done < <(awk '$1=="file" && $2=="disk" {sub(/^[ \t]+/, ""); sub(/^[^ \t]+[ \t]+[^ \t]+[ \t]+[^ \t]+[ \t]+/, ""); sub(/[ \t\r]+$/, ""); print}' "$lst")
     pausa; cerrar_evidencia "Discos de VM $dom"
 }
 

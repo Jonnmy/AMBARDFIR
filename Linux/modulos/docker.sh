@@ -19,18 +19,20 @@ docker_motor() {
 }
 
 docker_elegir() {
-    local __v="$1" c id
+    # Locales con prefijo __: una local llamada como la variable del llamador (p. ej. "id")
+    # la taparia y printf -v escribiria en la local.
+    local __v="$1" __c __id
     "$DK" ps -a --format '{{.ID}}  {{.Names}}  {{.Image}}  {{.Status}}' 2>&1
-    preguntar c "ID o nombre del contenedor (0=volver): " "Container ID or name (0=back): "
-    [ "$c" = 0 ] || [ -z "$c" ] && return 1
-    id="$("$DK" inspect --format '{{.Id}}' -- "$c" 2>/dev/null)"
-    [ -z "$id" ] && { msg_err "No existe el contenedor $c." "Container $c does not exist."; pausa; return 1; }
-    printf -v "$__v" '%s' "$id"
+    preguntar __c "ID o nombre del contenedor (0=volver): " "Container ID or name (0=back): "
+    [ "$__c" = 0 ] || [ -z "$__c" ] && return 1
+    __id="$("$DK" inspect --format '{{.Id}}' -- "$__c" 2>/dev/null)"
+    [ -z "$__id" ] && { msg_err "No existe el contenedor $__c." "Container $__c does not exist."; pausa; return 1; }
+    printf -v "$__v" '%s' "$__id"
 }
 
 docker_metadatos() {
     local id="$1" b
-    b="$EVID_DIR/${id:0:12}"
+    b="$EVID_DIR/$(prefijo_unico "$EVID_DIR" "${id:0:12}")"
     "$DK" inspect -- "$id" > "${b}_inspect.json" 2>&1
     "$DK" logs --timestamps -- "$id" > "${b}_logs.txt" 2>&1
     "$DK" diff -- "$id" > "${b}_diff.txt" 2>&1

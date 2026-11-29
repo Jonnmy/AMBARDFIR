@@ -7,3 +7,4 @@
 
 # bash necesita LF: con CRLF los scripts de Linux fallan ("$'\r': command not found").
 *.sh text eol=lf
+*.py text eol=lf

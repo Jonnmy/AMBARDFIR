@@ -76,15 +76,17 @@ acquire() {
     # si se confirma el aborto, se termina el grupo entero. "setsid -w" (util-linux 2.25 o
     # posterior); en util-linux antiguo (p. ej. 2.23 de Oracle Linux 7) se usa el control de
     # trabajos de bash (set -m), que tambien crea un grupo de procesos propio.
+    # Entrada </dev/null explicita: sin ella, en modo set -m una herramienta que lea la entrada
+    # (p. ej. "adb shell") se detendria por SIGTTIN o se comeria lo que teclea el examinador.
     if [ -z "${AMB_SETSID_W:-}" ]; then
         if setsid -w true >/dev/null 2>&1; then AMB_SETSID_W=1; else AMB_SETSID_W=0; fi
     fi
     local -a pre=()
     if [ "$AMB_SETSID_W" = 1 ]; then pre=(setsid -w); else set -m; fi
     if [ -n "$elog" ] && [ "$elog" != "-" ]; then
-        ${pre[@]+"${pre[@]}"} "$@" 2> >(tee -a "$elog" >&2) &
+        ${pre[@]+"${pre[@]}"} "$@" </dev/null 2> >(tee -a "$elog" >&2) &
     else
-        ${pre[@]+"${pre[@]}"} "$@" &
+        ${pre[@]+"${pre[@]}"} "$@" </dev/null &
     fi
     cpid=$!
     [ "$AMB_SETSID_W" = 1 ] || set +m

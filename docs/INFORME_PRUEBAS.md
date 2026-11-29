@@ -217,6 +217,14 @@ Se instalaron **24 de las 25** distribuciones del catálogo de WSL (`wsl --list 
 
 La primera pasada destapó dos defectos, ya corregidos y repetidos en las 24 distribuciones. En Fedora, sin `awk`, los sellos salían inválidos **sin avisar** (12 pruebas fallaban); ahora el framework comprueba sus utilidades imprescindibles y no arranca. En Oracle Linux 7.9, util-linux 2.23 no tiene `setsid -w` (fallaban F-07 y F-08); ahora se recurre al control de trabajos de bash. En la imagen de Fedora no se instaló `gawk`, porque esa descarga no estaba en la lista autorizada, así que Fedora solo queda probado en su negativa a arrancar.
 
+Tras las correcciones de §6.3 (tandas 3 y 4), el barrido se repitió en las 24 distribuciones con el mismo resultado, más `test_interrupcion.py` (CTRL+C real).
+
+**CTRL+C (`test_interrupcion.py`):**
+- **4/4 en 17 distribuciones:** AlmaLinux 9, 10 y Kitten 10, Azure Linux 4, Debian, Fedora 44 y 45, Kali, Oracle Linux 8.10 y 9.5, RLCPlus-10, SLES 15 SP6 y SP7, y Ubuntu (`Ubuntu`, 22.04, 24.04 y 26.04).
+- **Omitida en 7:** AlmaLinux 8, Arch, eLxr, openSUSE Leap 16.1 y Tumbleweed, Oracle Linux 7.9 y SLES 16.1. Sus imágenes no traen python3.
+
+En Oracle Linux 7.9 la vía `set -m` no se probó con su propio bash 4.2. Sí se probó forzándola (I-03 e I-04) en las demás distribuciones.
+
 ### 6.2 Compatibilidad de sellos con Windows
 
 `Linux/Pruebas/Test-SellosCruzados.ps1` (Windows + Debian en WSL): **7/7**.
@@ -260,6 +268,52 @@ Tras los cambios de §6.1 (comprobación de requisitos y alternativa a `setsid -
 
 Observación: en una repetición, el archivo de la prueba R-05 dejó de estar bloqueado aunque el proceso que lo bloqueaba seguía vivo. No se averiguó la causa. Se repitió la prueba con un archivo bloqueado nuevo y pasó. Los resultados finales están en `Pruebas/resultados/RESULTADOS_linux_v31.txt`.
 
+#### Tandas 3 y 4: módulos restantes, CTRL+C y disco SCSI (Debian 13 en WSL)
+
+Entorno de prueba, creado solo para estas pruebas:
+- **VM KVM:** `amb_vm`, 128 MiB, dos discos qcow2 de datos aleatorios, uno con espacios en la ruta.
+- **libvirt y QEMU:** libvirt 11.3.0 y qemu 10.0.13, de los paquetes de Debian.
+- **Contenedor:** `amb_ct`, alpine, en podman 5.4.2.
+- **Android:** emulador 16970787 con la imagen AOSP ATD de Android 11 (x86_64-30_r02), descargados de dl.google.com y comprobados con el SHA-1 del índice oficial. No contiene datos personales.
+- **Disco:** VHDX de prueba de 256 MiB (MBR, partición ext4 `AMB_PRUEBA`) montado con `wsl --mount --vhd --bare`; aparece como disco SCSI `/dev/sde`.
+- **LiME:** rama master (`lime.tar.gz` SHA-256 `fea42a27…39ca`), compilado contra el código del kernel de Microsoft `linux-msft-wsl-6.18.58.1` con la configuración de `/proc/config.gz`.
+
+| ID | Qué se probó | Resultado medido | Veredicto |
+|---|---|---|---|
+| I-01…I-04 | CTRL+C real desde un terminal (`test_interrupcion.py`), modos `setsid -w` y `set -m` | N: la herramienta sigue y acaba con código 0. S: herramienta y nieto terminados, código 2, ABORTADO en el diario. **Control negativo:** con una copia sin aislamiento del grupo de procesos, la prueba falla 4/4 | APROBADO |
+| R-22 | Copia verificada de una carpeta tipo VMware (`.vmx`, `.vmdk`, `.nvram`, `.vmem`) | 4/4 copias con SHA-256 = origen; diario "4 archivos, 0 con hash distinto" | APROBADO |
+| R-23 | `virsh dump --live --memory-only` de la VM en ejecución | ELF de 134 480 867 bytes con segmentos LOAD (`readelf`); hash = SHA-256 independiente; `dominfo` guardado | APROBADO |
+| R-24 | Discos de la VM en ejecución | Aviso confirmado y registrado; XML guardado; los dos discos (también el de la ruta con espacios) copiados = origen | APROBADO tras corrección (4) |
+| R-25 | `.vmdk` → RAW | RAW = disco original; el `.vmdk` no cambió | APROBADO |
+| R-26 | VM apagada | Se niega a volcar memoria. Discos copiados sin aviso y **sin sobrescribir** la adquisición anterior | APROBADO tras corrección (5) |
+| R-27…R-31 | podman: metadatos, `export` con pausa, `cp -a`, ruta inexistente, `exec ls`, hash final | inspect/logs/diff/top/imagen guardados; el tar contiene los archivos; pausa y reanudación registradas; el contenedor sigue en ejecución; nombres con espacios; ERROR sin evidencia vacía | APROBADO tras corrección (6) |
+| R-32…R-35 | adb contra el emulador | getprop/paquetes/batería/fecha/logcat; `pull -a` = original y nombres con espacios; `/data/system` (sin permiso) → AVISO "0 archivos copiados", sin carpeta vacía; bugreport zip válido | APROBADO tras correcciones (7) y (8) |
+| R-36 | Sellos de todas las sesiones de la tanda 3 | Cadena verificada (15 sellos) | APROBADO |
+| R-37 | LiME (módulo 1.2) | 17 138 577 504 bytes; cabecera EMiL; el primer rango coincide con la primera zona "System RAM" de `/proc/iomem`; hash = SHA-256 independiente; módulo descargado y registrado. El volcado se borró tras hashearlo | APROBADO (ver nota) |
+| R-38 | Write blocker sobre el disco SCSI `/dev/sde` | `--getro=1` en disco y partición; una escritura sobre la partición es rechazada; el SHA-256 del disco no cambia | APROBADO |
+| R-39 | dc3dd del disco bloqueado | Imagen = disco; el hash de dc3dd al leer coincide | APROBADO |
+| R-40 | Partición del disco montada; respuesta N | Detectado "particiones MONTADAS"; "El operador NO continuo" en el diario | APROBADO |
+| R-41/R-42 | Desbloqueo y sellos | `--getro=0` verificado; cadena verificada | APROBADO |
+
+Defectos que encontraron estas pruebas y que se corrigieron:
+
+4. **La copia de discos de libvirt nunca funcionaba.** `virsh domblklist --details` sangra cada fila con un espacio y el `awk` no quitaba las tres primeras columnas, así que ningún disco se reconocía como archivo local.
+5. **Una segunda adquisición del mismo objetivo sobrescribía evidencia ya sellada** (`definicion.xml`, `dominfo.txt`, `discos.txt`; también los metadatos de contenedores y de Android). La verificación de sellos lo detectó como "truncado". Ahora usan `nombre_unico` o el nuevo `prefijo_unico`.
+6. **El módulo de contenedores nunca funcionaba.** En `docker_elegir`, una variable local `id` tapaba la del llamador y la sesión terminaba con "id: unbound variable".
+7. **`adb shell` consumía la entrada del examinador.** El listado previo al `pull` se ejecutaba en primer plano y se tragaba las respuestas siguientes. Ahora recibe `</dev/null`. Además, `acquire` da `</dev/null` a toda herramienta, para que el modo `set -m` (util-linux antiguo) se comporte igual que `setsid -w`.
+8. **Un `adb pull` sin permiso se declaraba EXITO.** Termina con código 0 y "0 files pulled", y el framework lo registraba como adquirido con un hash de carpeta vacía.
+
+Tras las correcciones se repitieron completas las tandas 1 (19/19, con el archivo bloqueado), 2 (26/26) y 3 (32/32), las pruebas I-01…I-04 y el barrido por distribución.
+
+**Nota sobre LiME en WSL.** El kernel de WSL usa `CONFIG_MODVERSIONS` y no trae `Module.symvers`. Compilado con GCC 14 (Microsoft usó GCC 13.2.0), el kernel rechazó el módulo (`disagrees about version of symbol module_layout`), y AMBARDFIR lo registró como ERROR sin dejar archivo. Las CRC correctas se tomaron del kernel en ejecución, de dos fuentes:
+- la tabla `__kcrctab`, leída por `/proc/kcore`;
+- los módulos oficiales de `/lib/modules`.
+
+Las 50 CRC presentes en ambas fuentes coinciden sin ninguna discrepancia, incluidas `module_layout` y `_printk`. LiME compila con un aviso de tipos en `tcp.c` (modo de red, que AMBARDFIR no usa), que se rebajó a aviso con `KCFLAGS`. El código de LiME no se modificó. En un Linux con las cabeceras de su distribución este procedimiento no hace falta.
+
 ### 6.4 No probado en Linux
 
-LiME, virsh (memoria y discos de VMs KVM), VBoxManage, docker/podman y adb: no hay hipervisor KVM, motor de contenedores ni teléfono en el equipo de pruebas. Tampoco se ha probado sobre Linux en hardware físico (ver [LINUX.md](LINUX.md) §5).
+- **VBoxManage:** VirtualBox no funciona dentro de WSL.
+- **El motor docker:** se probó podman, que usa los mismos subcomandos.
+- **Un teléfono Android físico o con root:** se usó el emulador.
+- **Linux sobre hardware físico y discos físicos:** el disco probado es un VHDX montado en la VM de WSL (ver [LINUX.md](LINUX.md) §5).

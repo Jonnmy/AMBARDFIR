@@ -7,7 +7,8 @@
 adb_q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
 adb_info() {
-    local s="$1" b="$EVID_DIR/info"
+    local s="$1" b
+    b="$EVID_DIR/$(prefijo_unico "$EVID_DIR" info)"
     acquire "ADB_info" "$ADBV" "-" -- sh -c '
         "$1" -s "$2" shell getprop > "$3_getprop.txt" 2>&1
         "$1" -s "$2" shell pm list packages -f -U > "$3_paquetes.txt" 2>&1
@@ -23,11 +24,21 @@ adb_pull() {
     local s="$1" p out rc
     preguntar p "Ruta en el dispositivo [/sdcard]: " "Path on the device [/sdcard]: " /sdcard
     case "$p" in /*) ;; *) msg_err "La ruta debe ser absoluta." "The path must be absolute."; return 0 ;; esac
-    "$ADB" -s "$s" shell "ls -la $(adb_q "$p")" > "$EVID_DIR/listado_$(sanitize_name "${p//\//_}").txt" 2>&1
+    # </dev/null: "adb shell" lee la entrada estandar y se comeria lo que teclee el examinador.
+    "$ADB" -s "$s" shell "ls -la $(adb_q "$p")" </dev/null > "$EVID_DIR/$(nombre_unico "$EVID_DIR" "listado_$(sanitize_name "${p//\//_}").txt")" 2>&1
     out="$EVID_DIR/$(nombre_unico "$EVID_DIR" "pull$(sanitize_name "${p//\//_}")")"
     mkdir -p -- "$out"
     # adb pull -a conserva las fechas; la ruta va por el protocolo sync, no por una shell.
     acquire "ADB_pull" "$ADBV" "$EVID_DIR/pull_errores.log" -- "$ADB" -s "$s" pull -a -- "$p" "$out"; rc=$?
+    # adb pull de una carpeta que el usuario shell no puede leer termina con codigo 0 y
+    # "0 files pulled": no hay que darlo por adquirido.
+    if [ -z "$(find "$out" -type f -print -quit 2>/dev/null)" ]; then
+        msg_warn "adb pull no copió ningún archivo (código $rc): la ruta está vacía o el usuario shell de Android no puede leerla." "adb pull copied no files (code $rc): the path is empty or the Android shell user cannot read it."
+        log_event "ADB pull de $p: 0 archivos copiados (codigo $rc). Ruta vacia o sin permiso de lectura para el usuario shell: NO se ha obtenido contenido (vease el listado)." "ADB_pull" "AVISO"
+        # Solo carpetas VACIAS (adb crea la subcarpeta aunque no pueda leer nada); nunca archivos.
+        find "$out" -depth -type d -empty -delete 2>/dev/null
+        return 0
+    fi
     if [ "$rc" -ne 0 ]; then
         msg_warn "adb pull terminó con el código $rc: copia PARCIAL (archivos sin permiso de lectura)." "adb pull exited with code $rc: PARTIAL copy (unreadable files)."
         log_event "ADB pull de $p: codigo $rc, copia PARCIAL." "ADB_pull" "PARCIAL"

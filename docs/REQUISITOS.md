@@ -34,3 +34,7 @@ Ver [HERRAMIENTAS_TERCEROS.md](HERRAMIENTAS_TERCEROS.md) (versiones, origen, lic
 - Ruta **corta** (KAPE contiene rutas internas de ~150 caracteres: en esta auditoría 29 archivos superaban
   260 caracteres al colocar el proyecto en una carpeta profunda).
 - **Sin `!`** en la ruta (el framework se niega a arrancar desde v3.1). `&`, `^`, `'`, espacios, tildes y ñ están soportados.
+
+## Versión para Linux
+
+Requisitos, distribuciones probadas y herramientas de la versión para Linux: [LINUX.md](LINUX.md).

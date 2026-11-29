@@ -148,3 +148,8 @@ de la defensa: ninguna se oculta ni se presenta como resuelta.
 
 29. Los números de cláusula de normas se retiraron del código v3.1 por no poder contrastarse con el
     texto oficial. Citar las normas por su título, no por cláusula. (F-18, R-F16)
+
+## Versión para Linux
+
+Las limitaciones propias de `Linux/ambardfir.sh` (WSL, write blocker por software del kernel,
+motor de hash del sistema analizado, módulos sin prueba real) están en [LINUX.md](LINUX.md#limitaciones).

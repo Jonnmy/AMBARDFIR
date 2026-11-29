@@ -173,3 +173,93 @@ real se escribió.
 | FU-02 | KAPE con destino `K:\` (raíz con barra final), a través del wrapper con `-Lang` y `cmd /d` | `--tdest K:\KAPE\<equipo>_…` sin doble barra; KAPE copió 0 de 1 178 ("Solicitud no compatible", como en L-13); su ConsoleLog quedó **junto a la evidencia** en K: y ninguno en la carpeta de KAPE; veredicto "Triaje KAPE FALLIDO: copiados 0 de 1178"; contenedor hasheado (SHA-256 `faa19a33…7bbf`) | APROBADO |
 | FU-03 | Inventario de herramientas tras retirar el respaldo con PowerShell | "motor de hash: HashMyFiles SHA256" en el diario | APROBADO |
 | FU-04 | Volcado de RAM con destino en `C:` (unidad del sistema), respuesta N | **Un único** aviso ("mismo volumen"); el de `:RAM_DEST_SYSDRIVE` no se incorporó y no aparece; asiento "El operador NO lo acepto"; vuelve a pedir el destino; no se crea ninguna carpeta ni volcado | APROBADO |
+
+## 6. Versión para Linux (29/11/2026)
+
+Entorno: WSL 2 en el mismo equipo (kernel `6.18.58.1-microsoft-standard-WSL2`), como root dentro de
+cada distribución. **Ningún disco real se leyó ni se escribió.** Los orígenes y destinos fueron
+dispositivos loop sobre archivos de prueba creados por el propio guion. La memoria volcada es la de
+la VM de WSL; el volcado se borró tras hashearlo. Las sesiones se condujeron por el menú real,
+con las respuestas por la entrada estándar.
+
+### 6.1 Pruebas estáticas y funcionales por distribución
+
+`test_estatico.sh` (8 pruebas; E-08 shellcheck solo donde está instalado) y `test_funcional.sh` (32 pruebas):
+
+Se instalaron **24 de las 25** distribuciones del catálogo de WSL (`wsl --list --online`, 29/11/2026). **RLCPlus-9** no terminó de instalarse: la descarga quedó bloqueada más de 40 minutos y se detuvo, así que no está probada. Columna «Faltan»: utilidades que la imagen de WSL no trae.
+
+| Nombre WSL | Sistema | bash | Faltan | Estática · funcional |
+|---|---|---|---|---|
+| `AlmaLinux-10` | AlmaLinux 10.3 (Mauve Lion) | 5.2.26 | — | 7/7 · 32/32 |
+| `AlmaLinux-8` | AlmaLinux 8.10 (Cerulean Leopard) | 4.4.20 | — | 7/7 · 32/32 |
+| `AlmaLinux-9` | AlmaLinux 9.9 (Chartreuse Bobcat) | 5.1.8 | — | 7/7 · 32/32 |
+| `AlmaLinux-Kitten-10` | AlmaLinux Kitten 10 (Lion Cub) | 5.2.26 | — | 7/7 · 32/32 |
+| `archlinux` | Arch Linux | 5.3.20 | hostname | 7/7 · 32/32 |
+| `AzureLinux-4` | Azure Linux 4.0 (WSL) | 5.3.9 | hostname | 7/7 · 32/32 |
+| `Debian` | Debian GNU/Linux 13 (trixie) | 5.2.37 | — | 8/8 (con shellcheck) · 32/32 |
+| `eLxr` | eLxr 12 (aria) | 5.2.15 | — | 7/7 · 32/32 |
+| `FedoraLinux-44` | Fedora Linux 44 (WSL) | 5.3.9 | hostname awk | 7/7 · **NO APLICA**: falta `awk`; F-33: no arranca (código 1) y lo dice |
+| `FedoraLinux-45` | Fedora Linux 45 (WSL) | 5.3.15 | hostname awk | 7/7 · **NO APLICA**: falta `awk`; F-33: no arranca (código 1) y lo dice |
+| `kali-linux` | Kali GNU/Linux Rolling | 5.3.9 | — | 7/7 · 32/32 |
+| `openSUSE-Leap-16.1` | openSUSE Leap 16.1 | 5.2.37 | lsblk findmnt hostname | 7/7 · 32/32 |
+| `openSUSE-Tumbleweed` | openSUSE Tumbleweed | 5.3.20 | lsblk findmnt hostname | 7/7 · 32/32 |
+| `OracleLinux_7_9` | Oracle Linux Server 7.9 | 4.2.46 | — | 7/7 · 32/32 |
+| `OracleLinux_8_10` | Oracle Linux Server 8.10 | 4.4.20 | hostname | 7/7 · 32/32 |
+| `OracleLinux_9_5` | Oracle Linux Server 9.5 | 5.1.8 | hostname | 7/7 · 32/32 |
+| `RLCPlus-10` | Rocky Linux from CIQ Plus 10.2 (Red Quartz) | 5.2.26 | — | 7/7 · 32/32 |
+| `SUSE-Linux-Enterprise-15-SP6` | SUSE Linux Enterprise Server 15 SP6 | 4.4.23 | — | 7/7 · 32/32 |
+| `SUSE-Linux-Enterprise-15-SP7` | SUSE Linux Enterprise Server 15 SP7 | 4.4.23 | hostname | 7/7 · 32/32 |
+| `SUSE-Linux-Enterprise-16.1` | SUSE Linux Enterprise Server 16.1 | 5.2.37 | lsblk findmnt hostname | 7/7 · 32/32 |
+| `Ubuntu` | Ubuntu 26.04.1 LTS | 5.3.9 | — | 7/7 · 32/32 |
+| `Ubuntu-22.04` | Ubuntu 22.04.5 LTS | 5.1.16 | — | 7/7 · 32/32 |
+| `Ubuntu-24.04` | Ubuntu 24.04.5 LTS | 5.2.21 | — | 7/7 · 32/32 |
+| `Ubuntu-26.04` | Ubuntu 26.04.1 LTS | 5.3.9 | — | 7/7 · 32/32 |
+
+La primera pasada destapó dos defectos, ya corregidos y repetidos en las 24 distribuciones. En Fedora, sin `awk`, los sellos salían inválidos **sin avisar** (12 pruebas fallaban); ahora el framework comprueba sus utilidades imprescindibles y no arranca. En Oracle Linux 7.9, util-linux 2.23 no tiene `setsid -w` (fallaban F-07 y F-08); ahora se recurre al control de trabajos de bash. En la imagen de Fedora no se instaló `gawk`, porque esa descarga no estaba en la lista autorizada, así que Fedora solo queda probado en su negativa a arrancar.
+
+### 6.2 Compatibilidad de sellos con Windows
+
+`Linux/Pruebas/Test-SellosCruzados.ps1` (Windows + Debian en WSL): **7/7**.
+- X-01: cadena mixta Windows → Linux → Windows.
+- X-02 y X-03: cada sistema la verifica, con remapeo `/mnt/c/=C:\` y `C:\=/mnt/c/`.
+- X-04: los dos informan el mismo hash del último sello.
+- X-05 y X-06: los dos detectan un registro modificado y un sello de Linux editado.
+- X-07: restaurado el original, vuelve a verificar.
+
+### 6.3 Pruebas reales (Debian 13 en WSL)
+
+Herramientas: dc3dd 7.3.1, dcfldd 1.9.2, ewf-tools 20140816, rsync 3.5.0, qemu-utils 10.0.13 y
+cryptsetup 2.7.5, todas de los paquetes de Debian. AVML 0.21.0 (SHA-256 `e75597dc…4460`) y UAC 3.4.0
+(SHA-256 `d333b729…87db`, igual al publicado) se colocaron en `herramientas/`, el medio del examinador.
+
+| ID | Qué se probó | Resultado medido | Veredicto |
+|---|---|---|---|
+| R-01 | Módulo 7 sobre un loop de 64 MiB | `--getro=1`; una escritura `dd oflag=direct` falla; el SHA-256 del origen no cambia | APROBADO |
+| R-02 | Imagen de un origen con una partición montada; respuesta N | "particiones MONTADAS (adquisición en VIVO)"; asiento "El operador NO continuo" | APROBADO tras corrección (1) |
+| R-03 | Imagen con dd + relectura | SHA-256 de la imagen = SHA-256 independiente del origen; tamaño idéntico; "relectura… COINCIDE" | APROBADO |
+| R-04 | Imagen sobre un destino de 16 MiB (disco lleno); respuesta S al aviso de espacio | Aviso y decisión en el diario; testigo `_PARCIAL_`; informe de hash "ADQUISICION PARCIAL" | APROBADO |
+| R-05 | Copia lógica de una carpeta de Windows (`/mnt/c`) con un archivo bloqueado en exclusiva por un proceso de Windows | rsync código 23 → PARCIAL; se copia lo legible; el bloqueado consta en el log de errores; listado previo de metadatos. Con tar (antes de instalar rsync): código 2 → PARCIAL | APROBADO |
+| R-06 | Desbloqueo (módulo 7) | `--getro=0` verificado | APROBADO |
+| R-10/11/12 | dc3dd y dcfldd + relectura | Imagen = origen; el SHA-256 del origen que calcula la herramienta al leer coincide con la imagen; las dos relecturas coinciden | APROBADO |
+| R-13 | ewfacquire (E01) | `ewfverify` correcto; contenido exportado con `ewfexport` = origen; caso/examinador en `ewfinfo` | APROBADO |
+| R-15 | Cifrado con un contenedor LUKS2 de prueba abierto | "LUKS version 2"; el mapeo `amb_luks` aparece como volumen cifrado ABIERTO | APROBADO |
+| R-16 | qcow2 → RAW (módulo 4.3) | RAW = origen; el hash del qcow2 no cambió antes y después | APROBADO |
+| R-17 | AVML sobre la VM de WSL | 16 452 840 128 bytes; cabecera LiME; el hash del framework coincide con un SHA-256 independiente; metadatos `_sistema.txt` | APROBADO tras corrección (2) |
+| R-18 | UAC, perfil `ir_triage` | Contenedor de 6 005 587 bytes con `live_response`; veredicto EXITO leído del log de UAC | APROBADO tras corrección (3) |
+| R-19 | Sesiones completas | Código de salida 0; sellos verificados (10 y 11 sellos); inventario con AVML desde el medio del examinador | APROBADO |
+| R-20 | Integridad del origen | El SHA-256 del loop de origen no cambió en ninguna tanda | APROBADO |
+| R-21 | Tanda 1 en **Oracle Linux 7.9** (bash 4.2, util-linux 2.23 sin `setsid -w`, es decir, la vía de control de trabajos) | 11/15: pasan write blocker, imagen dd = origen con relectura, desbloqueo, sesión con código 0 y sellos. Los 4 restantes (origen montado y disco lleno) **no se pudieron montar**: la imagen de WSL no trae `mkfs.ext4`, así que el guion no creó los sistemas de archivos de prueba. Es un fallo del entorno de prueba, no del framework | PARCIAL (entorno) |
+
+Defectos que encontraron estas pruebas y que se corrigieron (las tandas se repitieron completas tras cada corrección):
+
+1. El aviso de origen montado no se mostraba: `lsblk` recibía `loop0` en lugar de `/dev/loop0`. Además, el rechazo no quedaba en el diario.
+2. AVML 0.21.0 exige el subcomando `acquire`. La primera ejecución terminó con código 2 y 0 bytes, y el framework lo declaró ERROR sin dejar archivo. Ahora detecta qué interfaz usa la herramienta.
+3. UAC 3.4.0 solo funciona ejecutado desde su carpeta ("Required files not found"). Sin contenedor de salida, el framework lo declaró FALLIDO.
+
+Tras los cambios de §6.1 (comprobación de requisitos y alternativa a `setsid -w`) se repitieron en Debian la tanda 1 (15/15, sin la carpeta del archivo bloqueado), las 32 funcionales y la compatibilidad cruzada (7/7). La tanda 2 no se repitió tras esos cambios: en Debian no tocan la ruta de ejecución, porque `setsid -w` existe.
+
+Observación: en una repetición, el archivo de la prueba R-05 dejó de estar bloqueado aunque el proceso que lo bloqueaba seguía vivo. No se averiguó la causa. Se repitió la prueba con un archivo bloqueado nuevo y pasó. Los resultados finales están en `Pruebas/resultados/RESULTADOS_linux_v31.txt`.
+
+### 6.4 No probado en Linux
+
+LiME, virsh (memoria y discos de VMs KVM), VBoxManage, docker/podman y adb: no hay hipervisor KVM, motor de contenedores ni teléfono en el equipo de pruebas. Tampoco se ha probado sobre Linux en hardware físico (ver [LINUX.md](LINUX.md) §5).

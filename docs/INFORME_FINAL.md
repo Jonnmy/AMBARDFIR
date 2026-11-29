@@ -1,6 +1,6 @@
 # Informe final — Auditoría integral de AMBARDFIR (v3.0 → v3.1)
 
-Fecha: 15/11/2026; pruebas reales y su lote de correcciones, 25–28/11/2026; fusión con el repositorio del autor, 29/11/2026 · Proyecto de grado, Tecnólogo en Informática Forense (ITLA) · Autor: Euclides Junior Ángeles Alcántara
+Fecha: 15/11/2026; pruebas reales y su lote de correcciones, 25–28/11/2026; fusión con el repositorio del autor y versión para Linux, 29/11/2026 · Proyecto de grado, Tecnólogo en Informática Forense (ITLA) · Autor: Euclides Junior Ángeles Alcántara
 
 Leyenda usada en todo el informe: **Inspeccionado** (leído y analizado) · **Probado** (prueba
 ejecutada con resultado registrado) · **Corregido** (cambio en el código con marca `[v3.1 - AUD <ID>]`)
@@ -34,6 +34,18 @@ Docker/ADB/VirtualBox y textos en inglés, entre otras. Se fusionaron con la v3.
 del autor; donde las dos versiones corregían lo mismo se conservó la de v3.1, ya probada. Tras la
 fusión: 5/5 estáticas, 39/39 funcionales y cuatro pruebas reales (INFORME_PRUEBAS §5.2). El detalle
 está en el CHANGELOG.
+
+El mismo día se añadió la **versión para Linux** (`Linux/`, [LINUX.md](LINUX.md)), que sigue el mismo
+procedimiento con las herramientas equivalentes de Linux (AVML/LiME, UAC, dc3dd/dcfldd/ewfacquire,
+rsync, blockdev…) y cuyos sellos son compatibles con los de Windows. Se probó en WSL 2 con
+dispositivos loop de prueba:
+- pruebas estáticas y funcionales en 24 de las 25 distribuciones del catálogo de WSL (32/32 en 22;
+  en Fedora, que no trae `awk`, se comprobó que el framework se niega a arrancar);
+- 7/7 de compatibilidad de sellos con Windows;
+- 45 pruebas reales en Debian 13 y una tanda en Oracle Linux 7.9.
+
+Esas pruebas encontraron cinco defectos, que se corrigieron (INFORME_PRUEBAS §6). LiME, KVM, Docker/Podman y ADB no se
+probaron en real, y tampoco Linux sobre hardware físico.
 
 ## 2. Arquitectura original
 
@@ -228,7 +240,7 @@ Lista completa en [LIMITACIONES.md](LIMITACIONES.md) (29 puntos). Las principale
 Proyecto **apto para la defensa**, con estas condiciones:
 
 1. Usar las copias corregidas de las diapositivas (o corregir las originales según la fe de erratas) y revisar la redacción de los objetivos frente al anteproyecto aprobado.
-2. Demostrar ante el jurado solo lo probado: RAM, USB (dc3dd/E01), bloqueo de escritura, copia lógica y sellado tienen ejecución real registrada; VMs, Docker y ADB no.
+2. Demostrar ante el jurado solo lo probado: RAM, USB (dc3dd/E01), bloqueo de escritura, copia lógica y sellado tienen ejecución real registrada; VMs, Docker y ADB no. En Linux, lo probado en WSL con dispositivos loop (INFORME_PRUEBAS §6), no en hardware físico.
 3. Exponer las limitaciones antes de que las pregunten.
 
 No se otorga una puntuación: la aceptación se basa en las pruebas registradas.
@@ -245,7 +257,9 @@ Entrega_AMBARDFIR_v3.1\
 
 ## 16. Ubicación y estado de la publicación
 
-**No publicado.** Por indicación del autor, la entrega queda solo en local, en
+La entrega completa queda en local, en
 `C:\Users\<usuario>\Desktop\Proyecto Final\Entrega_AMBARDFIR_v3.1\`. El original sigue intacto
-(`ProyectoFinal.rar`). Para publicar en GitHub, usar únicamente `1_Repositorio_codigo` y, antes,
-confirmar el destino y revisar las licencias de terceros.
+(`ProyectoFinal.rar`). Con autorización del autor, el código (el contenido de `1_Repositorio_codigo`,
+sin binarios de terceros) se subió a la rama `v3.1-fusion` de su repositorio
+https://github.com/Jonnmy/AMBARDFIR, con un pull request abierto contra `main` y **sin fusionar**:
+la fusión la decide el autor. El paquete 2 (con herramientas de terceros) no se publica.

@@ -1,6 +1,6 @@
 # AMBARDFIR
 
-**Ámbar** es un framework de adquisición forense para Windows, escrito en batch y PowerShell, con
+**Ámbar** es un framework de adquisición forense para Windows (batch y PowerShell) y, desde v3.1, también para Linux (bash), con
 interfaz de consola bilingüe (español / inglés). Reúne en un solo menú la adquisición de memoria,
 discos, archivos, máquinas virtuales, contenedores y dispositivos Android, y documenta cada paso
 para la cadena de custodia (ISO/IEC 27037, NIST SP 800-86, RFC 3227).
@@ -42,6 +42,29 @@ En todos los módulos:
   `Windows\Verificar-Sellos.bat` comprueba después que no se han modificado.
 - **Protección contra interrupciones:** un `CTRL+C` no mata una adquisición en curso. La congela y
   pregunta antes de abortar.
+
+## Versión para Linux (v3.1)
+
+`Linux/ambardfir.sh` es la versión para Linux. Tiene los mismos menús, el mismo procedimiento y las mismas garantías, con las herramientas equivalentes de Linux:
+
+| Menú | Linux | Herramientas |
+|---|---|---|
+| 1 | Volcado de RAM | AVML (sin módulo de kernel) o LiME |
+| 2 | Triaje | UAC (Unix-like Artifacts Collector) |
+| 3 | Imagen física, copia lógica, cifrado | dc3dd, dcfldd, dd, ewfacquire/ewfverify; rsync o tar; blkid/cryptsetup |
+| 4 | Máquinas virtuales | virsh (KVM/QEMU), qemu-img, VBoxManage; copia verificada para VMware/Hyper-V |
+| 5 | Contenedores | docker o podman |
+| 6 | Android | adb |
+| 7 | Write blocker por software | `blockdev --setro`, verificado con `--getro` |
+
+Funciona en cualquier distribución con bash 4+, coreutils y util-linux, y no depende de ningún gestor de paquetes. Los sellos de los registros usan **el mismo formato** que la versión de Windows: los de una se verifican con la otra (`Linux/verificar_sellos.sh` ↔ `Windows\Verificar-Sellos.bat`, con remapeo de rutas).
+
+```bash
+sudo bash Linux/ambardfir.sh
+bash Linux/verificar_sellos.sh <carpeta Logs> [PREFIJO_ANTIGUO=PREFIJO_NUEVO]
+```
+
+Instalación, uso, pruebas y limitaciones: [docs/LINUX.md](docs/LINUX.md). Herramientas: [Linux/herramientas/README.md](Linux/herramientas/README.md).
 
 ## Requisitos
 
@@ -111,6 +134,13 @@ Windows/
         Listar-DiscosVM.ps1              inventario de discos virtuales por VM
         PreAdquisicion-Cifrado.ps1       detección de cifrado antes de adquirir
       (resto de carpetas)                herramientas de terceros, NO incluidas
+Linux/
+  ambardfir.sh                           versión para Linux (cualquier distribución, bash 4+)
+  verificar_sellos.sh                    verificador de sellos (compatible con los de Windows)
+  lib/                                   comun.sh, sello.sh, adquirir.sh
+  modulos/                               ram, triaje, discos, vm, docker, adb, bloqueo
+  herramientas/README.md                 herramientas de terceros (NO incluidas)
+  Pruebas/                               test_estatico.sh, test_funcional.sh, Test-SellosCruzados.ps1
 Pruebas/                                 pruebas estáticas y funcionales reproducibles
 docs/                                    documentación, informes de auditoría y de pruebas
 CHANGELOG.md                             registro de cambios

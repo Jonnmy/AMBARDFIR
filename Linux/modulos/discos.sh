@@ -1,0 +1,284 @@
+# shellcheck shell=bash
+# AMBARDFIR Linux - Modulo 3: discos.
+#  1. Imagen fisica de un dispositivo de bloque: dc3dd / dcfldd / dd (RAW) o ewfacquire (E01).
+#     Equivalente de FTK Imager CLI / ewfacquire en Windows.
+#  2. Copia logica de una carpeta (rsync, o tar si no hay rsync).
+#  3. Comprobacion de cifrado (LUKS, BitLocker, FileVault/APFS) antes de apagar.
+# En WSL los /dev/sdX son los discos virtuales de la VM de WSL, no los discos del equipo:
+# un disco fisico del anfitrion solo es visible tras "wsl --mount" desde Windows.
+
+discos_listar() {
+    lsblk -po NAME,SIZE,TYPE,RO,FSTYPE,MOUNTPOINT,MODEL 2>/dev/null || ls -l /dev/sd* /dev/nvme* /dev/vd* 2>/dev/null
+}
+
+# Particiones montadas del disco que contiene <dev> (vacio = no hay ninguna).
+discos_montadas() {
+    local d
+    # disk_of_dev devuelve el NOMBRE de lsblk (loop0, sdb): lsblk necesita la ruta /dev/.
+    d="$(disk_of_dev "$1")"
+    if [ -n "$d" ] && [ -b "/dev/$d" ]; then d="/dev/$d"; else d="$1"; fi
+    lsblk -nrpo NAME,MOUNTPOINT "$d" 2>/dev/null | awk '$2 != "" {print $1" -> "$2}'
+}
+
+# Hash SHA-256 de 64 hex que una herramienta dejo en su log (dc3dd/dcfldd), o vacio.
+discos_hash_log() { [ -f "$1" ] && grep -oiE '\b[0-9a-f]{64}\b' -- "$1" | head -n1 | tr 'A-F' 'a-f'; }
+
+discos_imagen() {
+    local src op tool bin dest base out size mont vivo=0 rc tlog ver fmt img hsrc himg r
+    requiere_root || return 0
+    titulo "IMAGEN FISICA DE DISCO" "PHYSICAL DISK IMAGE"
+    if grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
+        msg_warn "WSL: /dev/sdX son los discos virtuales de WSL. Para un disco del equipo use antes 'wsl --mount <disco> --bare' en Windows." "WSL: /dev/sdX are WSL virtual disks. For a host disk run 'wsl --mount <disk> --bare' in Windows first."
+    fi
+    discos_listar; echo
+    while :; do
+        preguntar src "Dispositivo de origen (p. ej. /dev/sdb, /dev/loop0; 0=volver): " "Source device (e.g. /dev/sdb, /dev/loop0; 0=back): "
+        [ "$src" = 0 ] || [ -z "$src" ] && return 0
+        [ -b "$src" ] && break
+        msg_err "$src no es un dispositivo de bloque." "$src is not a block device."
+        [ -n "${AMB_EOF:-}" ] && return 0
+    done
+    size="$(dev_bytes "$src")"
+    mont="$(discos_montadas "$src")"
+    if [ -n "$mont" ]; then
+        vivo=1
+        msg_warn "El disco de $src tiene particiones MONTADAS (adquisición en VIVO):" "The disk of $src has MOUNTED partitions (LIVE acquisition):"
+        printf '%s\n' "$mont"
+        msg_warn "La imagen no será una instantánea consistente y no podrá reproducirse su hash." "The image will not be a consistent snapshot and its hash cannot be reproduced."
+        if ! confirmar "¿Continuar con una adquisición en vivo?" "Continue with a live acquisition?"; then
+            log_event "Imagen de $src: el disco tiene particiones montadas (adquisicion en VIVO) [$(printf '%s' "$mont" | tr '\n' ';')]. El operador NO continuo."
+            return 0
+        fi
+        log_event "Imagen de $src en VIVO: particiones montadas [$(printf '%s' "$mont" | tr '\n' ';')]. La imagen no es una instantanea consistente; su hash no podra reproducirse releyendo el origen."
+    fi
+    [ "$(blockdev --getro "$src" 2>/dev/null)" = 1 ] && log_event "Origen $src en SOLO LECTURA (blockdev --getro = 1) durante la adquisicion." || log_event "Origen $src NO esta en solo lectura por software (blockdev --getro = 0). Se recomienda bloqueador fisico o la opcion 7 antes de montar nada."
+    printf '1. dc3dd %s\n2. dcfldd\n3. dd %s\n4. ewfacquire (E01) %s\n0. %s\n' \
+        "$(T '(recomendado: hash al vuelo y registro de sectores defectuosos)' '(recommended: on-the-fly hash, bad-sector log)')" \
+        "$(T '(se detiene en el primer error de lectura)' '(stops at the first read error)')" \
+        "$(T '(formato EnCase con metadatos del caso)' '(EnCase format with case metadata)')" "$(T 'Volver' 'Back')"
+    preguntar op "Herramienta [1]: " "Tool [1]: " 1
+    case "$op" in 1) tool=dc3dd ;; 2) tool=dcfldd ;; 3) tool='dd' ;; 4) tool=ewfacquire ;; *) return 0 ;; esac
+    bin="$(tool_path "$tool")"
+    if [ -z "$bin" ]; then
+        msg_err "$tool no está disponible." "$tool is not available."
+        log_event "Imagen de disco: $tool no disponible."; pausa; return 0
+    fi
+    ver="$(tool_version "$bin")"
+    while :; do
+        pedir_destino dest "$DEFAULT_DEST" "Imagen de disco" BLOQUEAR "$src" || return 0
+        dest_inside_source "$dest" "$src" && { msg_err "Destino no válido." "Invalid destination."; continue; }
+        check_free_space "$dest" "$size" "Imagen de disco" && break
+        [ -n "${AMB_EOF:-}" ] && return 0
+    done
+    abrir_evidencia "$dest" "Discos" || return 0
+    if [ "$tool" = ewfacquire ]; then fmt=E01; else fmt='dd'; fi
+    base="$(sanitize_name "$(basename "$src")")"
+    while :; do
+        img="$(nombre_unico "$EVID_DIR" "$base.$fmt")"
+        preguntar img "Nombre de la imagen [$img]: " "Image name [$img]: " "$img"
+        img="$(sanitize_filename "$img")"
+        case "$img" in *.*) ;; *) img="$img.$fmt" ;; esac
+        if [ -e "$EVID_DIR/$img" ] || compgen -G "$EVID_DIR/${img%.*}.*" >/dev/null 2>&1; then
+            msg_err "Ya existe una imagen con ese nombre: no se sobrescribe." "An image with that name already exists: it is not overwritten."
+            [ -n "${AMB_EOF:-}" ] && return 0; continue
+        fi
+        break
+    done
+    base="${img%.*}"; out="$EVID_DIR/$img"; tlog="$EVID_DIR/${base}_${tool}.log"
+    {
+        printf 'Origen: %s\nTamano (blockdev --getsize64): %s bytes\n' "$src" "$size"
+        lsblk -po NAME,SIZE,TYPE,FSTYPE,UUID,MODEL,SERIAL -- "$src" 2>/dev/null
+        printf 'Solo lectura: %s\nEn vivo: %s\n' "$(blockdev --getro "$src" 2>/dev/null)" "$vivo"
+    } > "$EVID_DIR/${base}_origen.txt"; seal_track "$EVID_DIR/${base}_origen.txt"
+    case "$tool" in
+        dc3dd)  acquire "Imagen_dc3dd" "$ver" "-" -- "$bin" "if=$src" "of=$out" hash=sha256 "log=$tlog"; rc=$? ;;
+        dcfldd) acquire "Imagen_dcfldd" "$ver" "$tlog" -- "$bin" "if=$src" "of=$out" bs=1M hash=sha256 "hashlog=$tlog.hash"; rc=$?
+                [ -f "$tlog.hash" ] && cat -- "$tlog.hash" >> "$tlog" && rm -f -- "$tlog.hash" ;;
+        dd)     acquire "Imagen_dd" "$ver" "$tlog" -- "$bin" "if=$src" "of=$out" bs=1M conv=fsync status=progress; rc=$? ;;
+        ewfacquire)
+            out="$EVID_DIR/$base.E01"
+            acquire "Imagen_ewfacquire" "$ver" "-" -- "$bin" -u -t "$EVID_DIR/$base" -f encase6 -c deflate:fast -d sha256 \
+                -C "${FORENSIC_CASE:-SIN_DATO}" -E "${FORENSIC_EVID:-SIN_DATO}" -e "${FORENSIC_EXAMINER:-SIN_DATO}" \
+                -D "Imagen de $src" -N "AMBARDFIR Linux $(utcnow)" -l "$tlog" "$src"; rc=$? ;;
+    esac
+    [ -f "$tlog" ] && seal_track "$tlog"
+    if [ "$rc" -eq 2 ] && [ "${ACQ_ABORTED:-0}" = 1 ]; then
+        mark_partial "$EVID_DIR" "$base" "$tool" "$rc" "$src" "$size"
+        pausa; cerrar_evidencia "Imagen de disco abortada"; return 0
+    fi
+    if [ ! -s "$out" ]; then
+        msg_err "No se generó la imagen $out (código $rc)." "Image $out was not created (code $rc)."
+        log_event "Imagen de $src con $tool FALLIDA: no existe $out (codigo $rc)." "Imagen_disco" "ERROR"
+        pausa; cerrar_evidencia "Imagen de disco fallida"; return 0
+    fi
+    # Comprobacion de tamano (RAW) o verificacion interna (E01). El codigo 0 no basta.
+    if [ "$fmt" = dd ]; then
+        r="$(stat -c %s -- "$out")"
+        if [ "$r" != "$size" ]; then
+            msg_err "Tamaño de la imagen ($r) distinto del origen ($size)." "Image size ($r) differs from the source ($size)."
+            log_event "Imagen $out: $r bytes frente a $size del origen. Imagen INCOMPLETA o con relleno." "Imagen_disco" "PARCIAL"
+            [ "$rc" -eq 0 ] && rc=1
+        else
+            log_event "Imagen $out: tamano identico al origen ($size bytes)."
+        fi
+    else
+        r="$(tool_path ewfverify)"
+        if [ -n "$r" ]; then
+            acquire "Verificar_E01" "$(tool_version "$r")" "-" -- sh -c '"$1" -q "$2" > "$3" 2>&1' sh "$r" "$out" "$EVID_DIR/${base}_ewfverify.txt"
+            [ $? -ne 0 ] && { [ "$rc" -eq 0 ] && rc=1; log_event "ewfverify NO valida $out." "Imagen_disco" "ERROR"; }
+            seal_track "$EVID_DIR/${base}_ewfverify.txt"
+        fi
+        r="$(tool_path ewfinfo)"; [ -n "$r" ] && "$r" "$out" > "$EVID_DIR/${base}_ewfinfo.txt" 2>&1 && seal_track "$EVID_DIR/${base}_ewfinfo.txt"
+    fi
+    if [ "$tool" = dc3dd ] && [ -f "$tlog" ] && grep -qiE '\b[1-9][0-9]* bad sectors? replaced' -- "$tlog"; then
+        msg_warn "dc3dd sustituyó sectores ilegibles por ceros: revise $tlog." "dc3dd replaced unreadable sectors with zeros: check $tlog."
+        log_event "dc3dd: sectores defectuosos sustituidos por ceros en $out (ver $tlog)." "Imagen_disco" "PARCIAL"
+    fi
+    if [ "$rc" -ne 0 ]; then
+        mark_partial "$EVID_DIR" "$base" "$tool" "$rc" "$src" "$size"
+        hash_evidence "$out" FILE "$out.hash.txt" "Imagen_disco" PARCIAL
+        pausa; cerrar_evidencia "Imagen de disco incompleta"; return 0
+    fi
+    msg_ok "Imagen completada: $out" "Image completed: $out"
+    hash_evidence "$out" FILE "$out.hash.txt" "Imagen_disco"
+    # Contraste con el hash del ORIGEN calculado por la propia herramienta durante la lectura.
+    if [ "$fmt" = dd ] && [ "$tool" != dd ]; then
+        hsrc="$(discos_hash_log "$tlog")"
+        if [ -n "$hsrc" ]; then
+            himg="$(sha256sum -- "$out" | cut -d' ' -f1)"
+            if [ "$hsrc" = "$himg" ]; then
+                msg_ok "SHA-256 del origen (leído por $tool) = SHA-256 de la imagen." "Source SHA-256 (read by $tool) = image SHA-256."
+                log_event "Verificacion: SHA-256 del origen calculado por $tool durante la lectura COINCIDE con la imagen ($himg)." "Verificacion" "EXITO"
+            else
+                msg_err "El SHA-256 del origen ($hsrc) NO coincide con el de la imagen ($himg)." "Source SHA-256 ($hsrc) does NOT match the image ($himg)."
+                log_event "Verificacion: SHA-256 del origen ($hsrc, $tool) NO COINCIDE con la imagen ($himg)." "Verificacion" "ERROR"
+            fi
+        fi
+    fi
+    # Verificacion por relectura del origen: solo tiene sentido si el origen no esta en uso.
+    if [ "$fmt" = dd ] && [ "$vivo" = 0 ] && confirmar "¿Verificar releyendo el origen completo (SHA-256)? Tarda lo mismo que la adquisición." "Verify by re-reading the whole source (SHA-256)? Takes as long as the acquisition."; then
+        hsrc="$(sha256sum -- "$src" | cut -d' ' -f1)"; himg="${himg:-$(sha256sum -- "$out" | cut -d' ' -f1)}"
+        if [ -n "$hsrc" ] && [ "$hsrc" = "$himg" ]; then
+            msg_ok "Relectura del origen: COINCIDE ($hsrc)." "Source re-read: MATCH ($hsrc)."
+            log_event "Verificacion por relectura de $src: SHA-256 COINCIDE con la imagen ($hsrc)." "Verificacion" "EXITO"
+        else
+            msg_err "Relectura del origen: NO coincide (origen $hsrc, imagen $himg)." "Source re-read: NO match (source $hsrc, image $himg)."
+            log_event "Verificacion por relectura de $src: NO COINCIDE (origen $hsrc, imagen $himg)." "Verificacion" "ERROR"
+        fi
+    fi
+    pausa
+    cerrar_evidencia "Imagen de disco"
+}
+
+discos_copia_logica() {
+    local src dest name out rc rs tool listado
+    titulo "COPIA LÓGICA DE CARPETA" "LOGICAL FOLDER COPY"
+    while :; do
+        preguntar src "Carpeta de origen (0=volver): " "Source folder (0=back): "
+        [ "$src" = 0 ] || [ -z "$src" ] && return 0
+        [ -d "$src" ] && break
+        msg_err "$src no es una carpeta." "$src is not a folder."
+        [ -n "${AMB_EOF:-}" ] && return 0
+    done
+    src="$(realpath -- "$src")"
+    while :; do
+        pedir_destino dest "$DEFAULT_DEST" "Copia logica" AVISAR "$src" || return 0
+        if dest_inside_source "$dest" "$src"; then
+            msg_err "El destino está dentro del origen: la copia se copiaría a sí misma." "The destination is inside the source: the copy would copy itself."
+            log_event "Copia logica: destino $dest dentro del origen $src. Rechazado." ; [ -n "${AMB_EOF:-}" ] && return 0; continue
+        fi
+        check_free_space "$dest" "$(du -sb -- "$src" 2>/dev/null | cut -f1)" "Copia logica" && break
+        [ -n "${AMB_EOF:-}" ] && return 0
+    done
+    abrir_evidencia "$dest" "Copia_logica" || return 0
+    name="$(nombre_unico "$EVID_DIR" "$(sanitize_name "$(basename "$src")")")"
+    out="$EVID_DIR/$name"
+    # Listado de metadatos del ORIGEN antes de copiar (las fechas de acceso pueden cambiar al leer).
+    listado="$EVID_DIR/${name}_listado_origen.txt"
+    {
+        printf '# Listado del origen %s antes de copiar (UTC %s)\n' "$src" "$(utcnow)"
+        printf '# permisos usuario grupo bytes mtime(UTC) ctime(UTC) atime(UTC) ruta\n'
+        TZ=UTC find "$src" -printf '%M %u %g %s %TY-%Tm-%TdT%TT %CY-%Cm-%CdT%CT %AY-%Am-%AdT%AT %p\n' 2>&1
+    } > "$listado"; seal_track "$listado"
+    log_event "Copia logica de $src: leer los archivos puede actualizar su fecha de acceso (atime) segun las opciones de montaje (relatime/noatime). Las fechas previas quedan en $listado."
+    rs="$(tool_path rsync)"
+    if [ -n "$rs" ]; then
+        tool=rsync
+        acquire "Copia_logica_rsync" "$(tool_version "$rs")" "$EVID_DIR/${name}_errores.log" -- "$rs" -rlptgoDHAX --numeric-ids "--log-file=$EVID_DIR/${name}_rsync.log" -- "$src/" "$out/"; rc=$?
+        seal_track "$EVID_DIR/${name}_rsync.log"
+    else
+        tool=tar; out="$out.tar"
+        acquire "Copia_logica_tar" "$(tool_version "$(tool_path tar)")" "$EVID_DIR/${name}_errores.log" -- "$(tool_path tar)" --numeric-owner --xattrs --acls -cpf "$out" -C "$src" .; rc=$?
+    fi
+    [ -f "$EVID_DIR/${name}_errores.log" ] && seal_track "$EVID_DIR/${name}_errores.log"
+    if [ "$rc" -eq 2 ] && [ "${ACQ_ABORTED:-0}" = 1 ]; then
+        pausa; cerrar_evidencia "Copia logica abortada"; return 0
+    fi
+    if [ ! -e "$out" ]; then
+        log_event "Copia logica de $src FALLIDA: no existe $out (codigo $rc)." "Copia_logica" "ERROR"
+        pausa; cerrar_evidencia "Copia logica fallida"; return 0
+    fi
+    # rsync 23/24 (tar 1/2): copia PARCIAL, archivos no legibles o desaparecidos durante la copia.
+    if [ "$rc" -ne 0 ]; then
+        msg_warn "$tool terminó con el código $rc: copia PARCIAL. Revise ${name}_errores.log." "$tool exited with code $rc: PARTIAL copy. Check ${name}_errores.log."
+        log_event "Copia logica de $src con $tool: codigo $rc, copia PARCIAL (archivos ilegibles, bloqueados o desaparecidos)." "Copia_logica" "PARCIAL"
+        if [ -d "$out" ]; then hash_evidence "$out" DIR "$out.hash.txt" "Copia_logica" PARCIAL; else hash_evidence "$out" FILE "$out.hash.txt" "Copia_logica" PARCIAL; fi
+    else
+        msg_ok "Copia completada: $out" "Copy completed: $out"
+        if [ -d "$out" ]; then hash_evidence "$out" DIR "$out.hash.txt" "Copia_logica"; else hash_evidence "$out" FILE "$out.hash.txt" "Copia_logica"; fi
+    fi
+    pausa
+    cerrar_evidencia "Copia logica"
+}
+
+discos_cifrado() {
+    local dest rep d t blk cs
+    titulo "COMPROBACIÓN DE CIFRADO" "ENCRYPTION CHECK"
+    blk="$(tool_path blkid)"; cs="$(tool_path cryptsetup)"
+    [ -z "$blk" ] && { msg_err "blkid no disponible." "blkid not available."; pausa; return 0; }
+    pedir_destino dest "$DEFAULT_DEST" "Comprobacion de cifrado" "-" "" || return 0
+    abrir_evidencia "$dest" "Cifrado" || return 0
+    rep="$EVID_DIR/Cifrado_$(utcnow COMPACT).txt"
+    {
+        printf 'Comprobacion de cifrado de volumenes - UTC %s - equipo %s\n' "$(utcnow)" "$(amb_host)"
+        printf 'Detecta cabeceras conocidas (LUKS, BitLocker, APFS/FileVault). VeraCrypt/TrueCrypt NO\n'
+        printf 'tienen cabecera reconocible: un volumen sin sistema de archivos puede ser uno de ellos.\n\n'
+        while IFS= read -r d; do
+            t="$("$blk" -p -o value -s TYPE -- "$d" 2>/dev/null)"
+            case "$t" in
+                crypto_LUKS) printf '%s: LUKS%s\n' "$d" "$([ -n "$cs" ] && "$cs" luksDump -- "$d" 2>/dev/null | awk '/^Version:/{print " version "$2}')" ;;
+                BitLocker|bitlocker) printf '%s: BitLocker\n' "$d" ;;
+                apfs) printf '%s: APFS (puede estar cifrado con FileVault)\n' "$d" ;;
+                '') printf '%s: sin firma reconocible (vacio, desconocido o cifrado sin cabecera)\n' "$d" ;;
+                *) printf '%s: %s\n' "$d" "$t" ;;
+            esac
+        done < <(lsblk -nrpo NAME 2>/dev/null)
+        printf '\nVolumenes cifrados ABIERTOS ahora (mapeos dm-crypt; sus datos estan accesibles en claro):\n'
+        lsblk -nrpo NAME,TYPE,MOUNTPOINT 2>/dev/null | awk '$2=="crypt"{print "  "$0; f=1} END{if(!f) print "  ninguno"}'
+        printf '\nSi hay un volumen cifrado abierto, adquiera su contenido (copia logica o imagen del\n'
+        printf 'mapeo /dev/mapper/...) ANTES de apagar: tras apagar hara falta la clave.\n'
+    } > "$rep"
+    cat -- "$rep"
+    seal_track "$rep"
+    log_event "Comprobacion de cifrado registrada en $rep."
+    hash_evidence "$rep" FILE "$rep.hash.txt" "Cifrado"
+    pausa
+    cerrar_evidencia "Comprobacion de cifrado"
+}
+
+modulo_discos() {
+    local op
+    while :; do
+        titulo "DISCOS" "DISKS"
+        printf '1. %s\n2. %s\n3. %s\n0. %s\n' "$(T 'Imagen física de un disco o partición' 'Physical image of a disk or partition')" \
+            "$(T 'Copia lógica de una carpeta' 'Logical copy of a folder')" "$(T 'Comprobar cifrado de volúmenes' 'Check volume encryption')" "$(T 'Volver' 'Back')"
+        preguntar op "Selecciona una opción: " "Select an option: "
+        case "$op" in
+            1) discos_imagen ;;
+            2) discos_copia_logica ;;
+            3) discos_cifrado ;;
+            *) return 0 ;;
+        esac
+        [ -n "${AMB_EOF:-}" ] && return 0
+    done
+}

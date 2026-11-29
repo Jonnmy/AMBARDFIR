@@ -1,163 +1,169 @@
 # AMBARDFIR
 
-**Ámbar** es un framework de adquisición forense para Windows (batch y PowerShell) y, desde v3.1, también para Linux (bash), con
-interfaz de consola bilingüe (español / inglés). Reúne en un solo menú la adquisición de memoria,
-discos, archivos, máquinas virtuales, contenedores y dispositivos Android, y documenta cada paso
-para la cadena de custodia (ISO/IEC 27037, NIST SP 800-86, RFC 3227).
+![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue)
+![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
+![Linux bash 4+](https://img.shields.io/badge/Linux-bash%204%2B-FCC624)
+![Idiomas](https://img.shields.io/badge/idioma-espa%C3%B1ol%20%7C%20english-lightgrey)
 
-Proyecto final de grado — Tecnólogo en Informática Forense (ITLA). Autor: Euclides Junior Ángeles
-Alcántara. Versión **3.1** (auditoría integral, pruebas reales y fusión con las correcciones del
-autor; ver [CHANGELOG.md](CHANGELOG.md)).
+Framework de adquisición forense para **Windows** y **Linux**, de consola y en español o inglés.
+Desde un solo menú se adquiere la RAM, los discos, archivos sueltos, máquinas virtuales,
+contenedores y teléfonos Android. Cada paso queda registrado para la cadena de custodia
+(ISO/IEC 27037, NIST SP 800-86, RFC 3227).
 
-- Sitio del proyecto: https://euclides-angeles.pages.dev/ambar-forensics/
-- Documentación técnica completa: https://euclides-angeles.pages.dev/ambar-forensics/Documentacion_Tecnica.es
+Es mi proyecto final de grado del Tecnólogo en Informática Forense del ITLA.
 
-AMBARDFIR **no** implementa un motor de adquisición propio: invoca herramientas forenses de
-terceros. Su aporte es el **procedimiento**: el mismo flujo, las mismas comprobaciones y el mismo
-registro sea cual sea la plataforma.
+> AMBARDFIR no trae un motor de adquisición propio. Llama a herramientas que ya se usan en el
+> área (DumpIt, dc3dd, ewfacquire, KAPE, AVML, UAC…). Lo que aporta es el **procedimiento**:
+> el mismo orden, las mismas comprobaciones y el mismo registro en cualquier equipo.
 
-## Qué hace
+Sitio del proyecto: https://euclides-angeles.pages.dev/ambar-forensics/
 
-| Menú | Módulo | Herramientas que usa | Estado en las pruebas de v3.1 |
-|---|---|---|---|
-| 1 | Volcado de RAM del equipo | DumpIt, WinPmem | Probado en real (32 GB con DumpIt) |
-| 2 | Triaje de artefactos | KAPE | Probado en real; KAPE 1.3.0.2 no copia nada en Windows 11 build 26300 y el framework lo declara FALLIDO |
-| 3 | Discos físicos, particiones lógicas, copia lógica y evaluación previa de cifrado | dc3dd, dd, ewfacquire, FTK Imager, robocopy, qemu-img | Probado en real (USB de 62 GB y discos virtuales: dc3dd, E01, copia lógica, disco lleno) |
-| 4 | Máquinas virtuales: VMware, VirtualBox, Hyper-V y conversión QEMU | vmrun, vmware-vdiskmanager, VBoxManage, cmdlets de Hyper-V, qemu-img | Sin probar en real (no hay hipervisores en el equipo de pruebas) |
-| 5 | Contenedores Docker | docker, 7zr | Sin probar en real en v3.1 |
-| 6 | Android por ADB | adb, 7zr | Sin probar en real |
-| 7 | Write blocker por software | `Set-Disk -IsReadOnly` | Probado en real (USB de prueba: bloqueo y desbloqueo) |
-| 8 | Registro de comandos ejecutados | — | Probado |
-| 9 | Idioma de la interfaz | — | Probado |
+## Así se ve
 
-En todos los módulos:
+Arranque en Linux (Debian 13 en WSL), recortado:
 
-- **Integridad:** el hash SHA-256 (o MD5 / SHA1, a elección del operador) lo calcula HashMyFiles,
-  instalado dentro de la carpeta del framework. No se usa ningún hasher del equipo analizado. Si no
-  se puede calcular, queda escrito el motivo.
-- **Cadena de custodia:** cada comando externo queda en `Forensic_Commands.log`, con su versión,
-  hora UTC, duración y código de salida. Cada caso tiene su diario y su inventario de herramientas
-  (`Herramientas_SHA256.txt`).
-- **Sellado de los registros (v3.1):** los diarios se sellan en cadena en `Forensic_Seals.jsonl`;
-  `Windows\Verificar-Sellos.bat` comprueba después que no se han modificado.
-- **Protección contra interrupciones:** un `CTRL+C` no mata una adquisición en curso. La congela y
-  pregunta antes de abortar.
+```text
+=== VERIFICACIÓN DEL ENTORNO ===
+  Sistema      Debian GNU/Linux 13 (trixie) - 6.18.58.1-microsoft-standard-WSL2 - x86_64
+[i] Entorno WSL detectado: la RAM y los discos son los de la máquina virtual de WSL, no los de Windows.
+  [ -- ] avml         no disponible
+  [ OK ] dc3dd        /usr/bin/dc3dd (SISTEMA ANALIZADO)
+  [ OK ] ewfacquire   /usr/bin/ewfacquire (SISTEMA ANALIZADO)
+  ...
+  Herramientas: 22 OK, 5 no disponibles (sus módulos lo dirán al usarlos)
 
-## Versión para Linux (v3.1)
+==========================================================================
+                            A M B A R D F I R
+           Framework de Adquisición Forense  v3.1 - Linux
+==========================================================================
+1. Volcado de Memoria RAM
+2. Triaje (UAC)
+3. Adquisición (Discos/Particiones/Copia lógica/Cifrado)
+4. Máquinas Virtuales (KVM/QEMU, VirtualBox, VMware)
+5. Docker / Podman
+6. Dispositivos Android (ADB)
+7. Write Blocker (Bloqueo/Desbloqueo de Escritura)
+8. Ver Registro de Comandos Ejecutados
+9. Idioma / Language
+0. Salir
+  Orden de volatilidad: primero RAM (1), luego triaje (2), después discos (3).
+  Bloquee la escritura (7) ANTES de imagenar un disco.
+```
 
-`Linux/ambardfir.sh` es la versión para Linux. Tiene los mismos menús, el mismo procedimiento y las mismas garantías, con las herramientas equivalentes de Linux:
+Al salir muestra el hash del último sello de los registros, que se anota en el
+[formulario de cadena de custodia](docs/FORMULARIO_CADENA_CUSTODIA.md).
 
-| Menú | Linux | Herramientas |
-|---|---|---|
-| 1 | Volcado de RAM | AVML (sin módulo de kernel) o LiME |
-| 2 | Triaje | UAC (Unix-like Artifacts Collector) |
-| 3 | Imagen física, copia lógica, cifrado | dc3dd, dcfldd, dd, ewfacquire/ewfverify; rsync o tar; blkid/cryptsetup |
-| 4 | Máquinas virtuales | virsh (KVM/QEMU), qemu-img, VBoxManage; copia verificada para VMware/Hyper-V |
-| 5 | Contenedores | docker o podman |
-| 6 | Android | adb |
-| 7 | Write blocker por software | `blockdev --setro`, verificado con `--getro` |
+## Qué cuida
 
-Funciona en cualquier distribución con bash 4+, coreutils y util-linux, y no depende de ningún gestor de paquetes. Los sellos de los registros usan **el mismo formato** que la versión de Windows: los de una se verifican con la otra (`Linux/verificar_sellos.sh` ↔ `Windows\Verificar-Sellos.bat`, con remapeo de rutas).
+- **Integridad.** Hash SHA-256 de todo lo adquirido (o MD5/SHA-1, si el examinador lo elige). En
+  Windows lo calcula HashMyFiles desde la carpeta del framework, no un programa del equipo
+  analizado. Si no se puede calcular, se escribe el motivo.
+- **Registro.** Cada comando externo va a `Forensic_Commands.log` con su versión, hora UTC,
+  duración y código de salida real. Cada caso tiene su diario y el SHA-256 de las herramientas
+  usadas.
+- **Registros sellados.** Los diarios se sellan en cadena (`Forensic_Seals.jsonl`). Si alguien
+  edita, trunca o borra una línea, el verificador lo detecta. Los sellos de Windows y de Linux
+  tienen el mismo formato y cada sistema verifica los del otro.
+- **CTRL+C.** Pulsarlo no mata una adquisición a medias: la herramienta sigue y se pregunta antes
+  de abortar. Si se aborta, la evidencia queda marcada como incompleta.
+- **Destino.** Avisa o bloquea (según el módulo) si se intenta guardar la evidencia en el mismo
+  disco que se está analizando, y avisa si el origen tiene particiones montadas.
+
+## Inicio rápido
+
+**Windows** (como administrador):
+
+```bat
+Windows\AMBARDFIR.bat
+```
+
+**Linux** (cualquier distribución con bash 4+, coreutils y util-linux):
 
 ```bash
 sudo bash Linux/ambardfir.sh
-bash Linux/verificar_sellos.sh <carpeta Logs> [PREFIJO_ANTIGUO=PREFIJO_NUEVO]
 ```
 
-Instalación, uso, pruebas y limitaciones: [docs/LINUX.md](docs/LINUX.md). Herramientas: [Linux/herramientas/README.md](Linux/herramientas/README.md).
+Antes hay que poner las herramientas de terceros en su carpeta (ver más abajo) y copiar el
+proyecto a un **medio externo**, nunca al equipo analizado. La pantalla de arranque dice qué
+encontró y qué falta. Si falta una herramienta, el framework arranca igual y solo ese módulo
+deja de estar disponible.
 
-## Requisitos
+Para verificar los sellos de un caso:
 
-- Windows 10 u 11, x64, probado en Windows 11 Pro build 26300 con PowerShell 5.1. El código tiene
-  ramas para Windows 7/8.1 y PowerShell 2.0, pero esa compatibilidad **no está probada**. En ARM64
-  solo el volcado de RAM con DumpIt tiene binario nativo.
-- Algunas funciones piden más: el write blocker y la detección de discos usan el módulo Storage
-  (Windows 8 o posterior), y Hyper-V usa su propio módulo.
-- Permisos de administrador. El script pide elevación al arrancar; sin ella avisa y limita lo que
-  ofrece.
-- Opcional, según el módulo: Docker Desktop, VMware Workstation, VirtualBox o el rol Hyper-V
-  instalados en el equipo.
-
-Detalle en [docs/REQUISITOS.md](docs/REQUISITOS.md).
-
-## Instalación
-
-1. Descarga este repositorio (botón **Code → Download ZIP**, o `git clone`).
-2. Consigue las herramientas de terceros de sus fuentes oficiales (tabla de abajo) y colócalas en
-   `Windows/Sistema/herramientas/`, en la ruta indicada para cada una. Los nombres de carpeta
-   importan: el framework las busca ahí. `MANIFIESTO_HERRAMIENTAS_SHA256.txt` recoge el SHA-256 de
-   las versiones probadas y `Pruebas\Verificar-Herramientas.ps1` compara contra él.
-3. Copia la carpeta a un **medio externo** (no al equipo analizado), en una ruta corta y **sin `!`**.
-4. Ejecuta `Windows\AMBARDFIR.bat`. La pantalla de verificación del arranque muestra qué
-   herramientas encontró y cuáles faltan. Si falta alguna, el framework arranca igual y solo deja
-   de ofrecer el módulo que la necesita.
-
-Detalle en [docs/INSTALACION.md](docs/INSTALACION.md).
-
-## Uso
-
-Al arrancar se elige el idioma y se introducen el caso, la evidencia y el examinador. Por defecto
-la evidencia se guarda dentro de la carpeta del proyecto:
-
-```
-Evidencias/<CASO>/
-  Caso.txt                  ficha del caso
-  Logs/                     diario, registro de comandos y sellos del caso
-  <EVIDENCIA>/              lo adquirido para ese elemento
-Logs/                       registro global de la sesión
+```bat
+Windows\Verificar-Sellos.bat "F:\Evidencias\CASO-01\Logs"
 ```
 
-En cada adquisición se puede elegir otro destino; lo recomendable es un disco externo distinto del
-que se analiza. El framework bloquea o avisa (según el módulo) si el destino está en el volumen de
-origen. `Evidencias/` y `Logs/` están excluidas en `.gitignore`: una evidencia no debe acabar nunca
-en un repositorio.
-
-Al terminar, anota en el formulario de custodia el hash del último sello que muestra la pantalla y
-verifica con `Windows\Verificar-Sellos.bat "<carpeta Logs del caso>"`. Detalle en
-[docs/USO.md](docs/USO.md).
-
-## Estructura del repositorio
-
+```bash
+bash Linux/verificar_sellos.sh /media/usb/Evidencias/CASO-01/Logs
 ```
-Windows/
-  AMBARDFIR.bat                          punto de entrada y todos los módulos
-  Verificar-Sellos.bat                   verificador de los sellos encadenados (solo lectura)
-  Sistema/
-    lib/
-      launch_noctrlc.ps1                 relanzador que aísla la consola de CTRL+C
-      forensic_wrapper.ps1               ejecuta cada herramienta y gestiona CTRL+C
-      journal_seal.ps1                   sellado encadenado (Seal / Verify) de los registros
-      hv_savedstate_to_raw.ps1           convierte un estado guardado de Hyper-V a RAW
-      console_font.ps1                   tamaño de letra y maximizado de la consola
-    herramientas/
-      Utilidades/
-        Listar-DiscosVM.ps1              inventario de discos virtuales por VM
-        PreAdquisicion-Cifrado.ps1       detección de cifrado antes de adquirir
-      (resto de carpetas)                herramientas de terceros, NO incluidas
-Linux/
-  ambardfir.sh                           versión para Linux (cualquier distribución, bash 4+)
-  verificar_sellos.sh                    verificador de sellos (compatible con los de Windows)
-  lib/                                   comun.sh, sello.sh, adquirir.sh
-  modulos/                               ram, triaje, discos, vm, docker, adb, bloqueo
-  herramientas/README.md                 herramientas de terceros (NO incluidas)
-  Pruebas/                               test_estatico.sh, test_funcional.sh, Test-SellosCruzados.ps1
-Pruebas/                                 pruebas estáticas y funcionales reproducibles
-docs/                                    documentación, informes de auditoría y de pruebas
-CHANGELOG.md                             registro de cambios
-MANIFIESTO_HERRAMIENTAS_SHA256.txt       SHA-256 de las herramientas de terceros probadas
+
+Guías: [instalación](docs/INSTALACION.md) · [uso](docs/USO.md) · [requisitos](docs/REQUISITOS.md)
+· [versión Linux](docs/LINUX.md)
+
+## Módulos
+
+| Menú | Qué adquiere | Windows | Linux |
+|---|---|---|---|
+| 1 | Memoria RAM | DumpIt, WinPmem | AVML, LiME |
+| 2 | Triaje de artefactos | KAPE | UAC |
+| 3 | Discos, particiones, copia lógica, cifrado | dc3dd, dd, ewfacquire, FTK Imager, robocopy | dc3dd, dcfldd, dd, ewfacquire, rsync/tar, cryptsetup |
+| 4 | Máquinas virtuales | VMware, VirtualBox, Hyper-V, qemu-img | virsh (KVM), qemu-img, VBoxManage, copia verificada |
+| 5 | Contenedores | docker | docker, podman |
+| 6 | Android | adb | adb |
+| 7 | Write blocker por software | `Set-Disk -IsReadOnly` | `blockdev --setro` |
+| 8 / 9 | Registro de comandos, idioma | | |
+
+## Cómo se probó
+
+Las pruebas usaron siempre material de prueba (USB y discos virtuales de prueba, dispositivos
+loop, una VM y contenedores creados para eso, el emulador de Android). Nunca discos ni evidencia
+reales.
+
+**Windows 11** (build 26300, PowerShell 5.1)
+- `Pruebas\Test-Estatico.ps1` 5/5 y `Pruebas\Test-Funcional.ps1` 39/39. Las funcionales ejecutan
+  las subrutinas tal cual están en el `.bat`.
+- En real, con elevación: RAM (32 GB con DumpIt), un USB de 62 GB, bloqueo de escritura, E01,
+  copia lógica, disco lleno, KAPE y discos virtuales.
+
+**Linux** (WSL 2)
+- Estáticas (8/8, con shellcheck), funcionales (32/32) y CTRL+C real desde un terminal (4/4) en
+  **24 distribuciones**: Debian, Ubuntu 22.04 a 26.04, Kali, Arch, Fedora 44/45, openSUSE,
+  SLES 15/16, AlmaLinux 8 a 10, Oracle Linux 7.9 a 9.5, Azure Linux, Rocky (CIQ) y eLxr.
+- 104 pruebas reales en Debian 13: AVML y LiME, UAC, dc3dd/dcfldd/dd/E01, LUKS, una VM KVM,
+  docker y podman, adb con el emulador, write blocker sobre un disco SCSI.
+- Sellos cruzados Windows ↔ Linux: 7/7.
+
+**Sin probar todavía:** en Windows, los módulos de VMs, Docker y Android, y CTRL+C. En Linux,
+VBoxManage, un teléfono físico y Linux instalado en hardware físico.
+
+Todo el detalle, con los defectos que encontraron las pruebas y cómo se corrigieron, está en
+[docs/INFORME_PRUEBAS.md](docs/INFORME_PRUEBAS.md).
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Pruebas\Test-Funcional.ps1
+```
+
+```bash
+bash Linux/Pruebas/test_funcional.sh
+bash Linux/Pruebas/test_interrupcion.sh
 ```
 
 ## Herramientas de terceros
 
-Este repositorio contiene solo código propio. Las herramientas de terceros no se incluyen. Algunas
-tienen licencias que no permiten redistribuirlas; para otras no se ha podido confirmar si se
-permite. Además, así cada usuario obtiene la versión vigente desde la fuente oficial y acepta él
-mismo la licencia correspondiente. Versiones probadas y detalle en
-[docs/HERRAMIENTAS_TERCEROS.md](docs/HERRAMIENTAS_TERCEROS.md).
+El repositorio solo trae código propio. Las herramientas de terceros hay que descargarlas de su
+fuente oficial: varias no permiten redistribuirlas, y así cada uno acepta su licencia y usa la
+versión vigente. `MANIFIESTO_HERRAMIENTAS_SHA256.txt` guarda el SHA-256 de las versiones con las
+que se probó, y `Pruebas\Verificar-Herramientas.ps1` las compara.
 
-Todas las rutas son relativas a `Windows/Sistema/herramientas/`.
+En Linux, la lista está en [Linux/herramientas/README.md](Linux/herramientas/README.md).
 
-| Herramienta | Ruta en el proyecto | Fuente oficial | Licencia | Restricciones y notas |
+<details>
+<summary>Herramientas de Windows: ruta, fuente y licencia</summary>
+
+Rutas relativas a `Windows/Sistema/herramientas/`.
+
+| Herramienta | Ruta en el proyecto | Fuente oficial | Licencia | Notas |
 |---|---|---|---|---|
 | dc3dd | `Adquisicion/Discos/dc3dd/dc3dd.exe` + DLL de Cygwin (`cygwin1.dll`, `cygiconv-2.dll`, `cygintl-8.dll`, `cyggcc_s-seh-1.dll`) | https://sourceforge.net/projects/dc3dd/ | GPL-3.0 | Las DLL de Cygwin tienen su propia licencia. Los empaquetadores difieren entre "only" y "or later". |
 | dd for Windows | `Adquisicion/Discos/dd/dd.exe` | http://www.chrysocome.net/dd | GPL-2.0 | Según el `Copying.txt` que la acompaña. |
@@ -179,54 +185,79 @@ Todas las rutas son relativas a `Windows/Sistema/herramientas/`.
 Componentes de Windows que se usan y no se distribuyen: robocopy, los módulos de PowerShell
 Hyper-V, Storage y SecureBoot, y WMI. Docker y Hyper-V se usan solo si están instalados.
 
-## Limitaciones conocidas
+Más detalle en [docs/HERRAMIENTAS_TERCEROS.md](docs/HERRAMIENTAS_TERCEROS.md).
 
-Lista completa en [docs/LIMITACIONES.md](docs/LIMITACIONES.md). Las principales:
+</details>
 
-- El write blocker por software (`Set-Disk -IsReadOnly`) actúa cuando Windows ya montó el disco.
-  No sustituye a un bloqueador por hardware.
-- `dd` no lleva `conv=noerror,sync`: ante un sector ilegible se detiene. Para discos dañados usa
-  dc3dd o ewfacquire.
-- Un volcado de memoria de una VM en marcha es inconsistente por construcción (*smear*), y la
-  conversión de Hyper-V a RAW lee la memoria como un bloque contiguo. Las dos cosas quedan
-  declaradas junto a la evidencia.
-- En KAPE y en la imagen de una partición lógica, la comprobación de que el destino no está en el
-  origen compara letras de unidad: no detecta otra partición del mismo disco físico.
-- Los `for /f` de cmd abren un `cmd` interno sin `/d`, así que el `AutoRun` del registro aún puede
-  ejecutarse ahí. No se puede evitar desde un script.
-- Los módulos de máquinas virtuales, Docker y Android no se han probado en real en v3.1.
+## Dónde queda la evidencia
 
-## Validación
-
-- `Pruebas\Test-Estatico.ps1`: etiquetas y saltos del `.bat`, finales de línea CRLF, sintaxis de
-  todos los `.ps1`, interpolaciones sin escapar y construcciones de PowerShell 3.0+ donde se declara
-  2.0.
-- `Pruebas\Test-Funcional.ps1`: 39 pruebas en un directorio temporal, sin elevación ni discos, que
-  ejecutan las subrutinas **literales** del `.bat` (saneado de nombres, protección contra
-  sobrescritura, destino en el origen, espacio libre, veredictos de KAPE y E01, sellado…).
-- Pruebas reales con elevación en el equipo del autor (RAM, USB, bloqueo de escritura, E01, copia
-  lógica, KAPE y discos virtuales), descritas en [docs/INFORME_PRUEBAS.md](docs/INFORME_PRUEBAS.md) §5.
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Pruebas\Test-Estatico.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Pruebas\Test-Funcional.ps1
 ```
+Evidencias/<CASO>/
+  Caso.txt                  ficha del caso
+  Logs/                     diario, registro de comandos y sellos del caso
+  <EVIDENCIA>/              lo adquirido para ese elemento
+Logs/                       registro global de la sesión
+```
+
+Por defecto se guarda dentro de la carpeta del proyecto (que debería estar en el medio externo).
+En cada adquisición se puede elegir otro destino. `Evidencias/` y `Logs/` están en `.gitignore`:
+una evidencia no debería acabar nunca en un repositorio.
+
+<details>
+<summary>Estructura del repositorio</summary>
+
+```
+Windows/
+  AMBARDFIR.bat                          punto de entrada y todos los módulos
+  Verificar-Sellos.bat                   verificador de los sellos (solo lectura)
+  Sistema/lib/
+    launch_noctrlc.ps1                   relanzador que aísla la consola de CTRL+C
+    forensic_wrapper.ps1                 ejecuta cada herramienta y gestiona CTRL+C
+    journal_seal.ps1                     sellado encadenado de los registros
+    hv_savedstate_to_raw.ps1             estado guardado de Hyper-V a RAW
+    console_font.ps1                     letra y tamaño de la consola
+  Sistema/herramientas/Utilidades/
+    Listar-DiscosVM.ps1                  discos virtuales por VM
+    PreAdquisicion-Cifrado.ps1           detección de cifrado antes de adquirir
+Linux/
+  ambardfir.sh                           punto de entrada (bash 4+)
+  verificar_sellos.sh                    verificador de sellos, compatible con Windows
+  lib/                                   comun.sh, sello.sh, adquirir.sh
+  modulos/                               ram, triaje, discos, vm, docker, adb, bloqueo
+  Pruebas/                               estáticas, funcionales, CTRL+C y sellos cruzados
+Pruebas/                                 pruebas de Windows
+docs/                                    documentación, auditoría e informes de pruebas
+MANIFIESTO_HERRAMIENTAS_SHA256.txt       SHA-256 de las herramientas probadas
+```
+
+</details>
+
+## Limitaciones
+
+Las más importantes (la lista completa está en [docs/LIMITACIONES.md](docs/LIMITACIONES.md) y
+[docs/LINUX.md](docs/LINUX.md#5-limitaciones)):
+
+- El write blocker por software no sustituye a uno por hardware. En Windows actúa cuando el disco
+  ya está montado; en Linux hay que aplicarlo antes de montar.
+- `dd` se detiene en el primer sector ilegible. Para discos dañados conviene dc3dd o ewfacquire.
+- Un volcado de memoria en vivo no es atómico (*smear*). Queda declarado junto a la evidencia.
+- En Windows, KAPE y la imagen de una partición comparan letras de unidad para saber si el destino
+  está en el origen: otra partición del mismo disco físico no se detecta.
+- El código de Windows tiene ramas para Windows 7/8.1 y PowerShell 2.0, pero no se han probado.
 
 ## Seguridad
 
-- No subas evidencias, volcados ni registros de casos. `.gitignore` excluye `Evidencias/`,
-  `Logs/` y los registros que generan las herramientas.
-- Si encuentras un problema de seguridad, escribe a EuclidesJ.Angeles@protonmail.com en lugar de
-  abrir un issue público.
+No subas evidencias, volcados ni registros de casos. Si encuentras un problema de seguridad,
+escríbeme a EuclidesJ.Angeles@protonmail.com en vez de abrir un issue público.
 
-## Advertencia
+## Aviso
 
-Herramienta académica. Las afirmaciones de este repositorio se limitan a lo que el código
-implementa y a lo que se probó. Valida el procedimiento en tu laboratorio antes de usarlo sobre
-evidencia real.
+Es una herramienta académica. Lo que dice este repositorio se limita a lo que el código hace y a
+lo que se probó. Valida el procedimiento en tu laboratorio antes de usarlo con evidencia real.
 
 ## Licencia
 
-El código de este repositorio se publica bajo licencia MIT (ver [LICENSE](LICENSE)), © 2026
-Euclides Junior Ángeles Alcántara. La licencia cubre solo el código propio. Cada herramienta de
-terceros se rige por la suya, indicada en la tabla anterior.
+MIT ([LICENSE](LICENSE)), © 2026 Euclides Junior Ángeles Alcántara. Cubre solo el código propio;
+cada herramienta de terceros tiene su propia licencia.
+
+Historial de versiones en [CHANGELOG.md](CHANGELOG.md).

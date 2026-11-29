@@ -184,40 +184,40 @@ con las respuestas por la entrada estándar.
 
 ### 6.1 Pruebas estáticas y funcionales por distribución
 
-`test_estatico.sh` (8 pruebas; E-08 shellcheck solo donde está instalado) y `test_funcional.sh` (32 pruebas):
+`test_estatico.sh` (8 pruebas; E-08 es shellcheck: el de la distribución en Debian, 0.10.0, y en las demás el binario estático oficial v0.11.0, con su SHA-256 comprobado) y `test_funcional.sh` (32 pruebas):
 
 Se instalaron **24 de las 25** distribuciones del catálogo de WSL (`wsl --list --online`, 29/11/2026). **RLCPlus-9** no terminó de instalarse: la descarga quedó bloqueada más de 40 minutos y se detuvo, así que no está probada. Columna «Faltan»: utilidades que la imagen de WSL no trae.
 
 | Nombre WSL | Sistema | bash | Faltan | Estática · funcional |
 |---|---|---|---|---|
-| `AlmaLinux-10` | AlmaLinux 10.3 (Mauve Lion) | 5.2.26 | — | 7/7 · 32/32 |
-| `AlmaLinux-8` | AlmaLinux 8.10 (Cerulean Leopard) | 4.4.20 | — | 7/7 · 32/32 |
-| `AlmaLinux-9` | AlmaLinux 9.9 (Chartreuse Bobcat) | 5.1.8 | — | 7/7 · 32/32 |
-| `AlmaLinux-Kitten-10` | AlmaLinux Kitten 10 (Lion Cub) | 5.2.26 | — | 7/7 · 32/32 |
-| `archlinux` | Arch Linux | 5.3.20 | hostname | 7/7 · 32/32 |
-| `AzureLinux-4` | Azure Linux 4.0 (WSL) | 5.3.9 | hostname | 7/7 · 32/32 |
-| `Debian` | Debian GNU/Linux 13 (trixie) | 5.2.37 | — | 8/8 (con shellcheck) · 32/32 |
-| `eLxr` | eLxr 12 (aria) | 5.2.15 | — | 7/7 · 32/32 |
-| `FedoraLinux-44` | Fedora Linux 44 (WSL) | 5.3.9 | hostname awk | 7/7 · **NO APLICA**: falta `awk`; F-33: no arranca (código 1) y lo dice |
-| `FedoraLinux-45` | Fedora Linux 45 (WSL) | 5.3.15 | hostname awk | 7/7 · **NO APLICA**: falta `awk`; F-33: no arranca (código 1) y lo dice |
-| `kali-linux` | Kali GNU/Linux Rolling | 5.3.9 | — | 7/7 · 32/32 |
-| `openSUSE-Leap-16.1` | openSUSE Leap 16.1 | 5.2.37 | lsblk findmnt hostname | 7/7 · 32/32 |
-| `openSUSE-Tumbleweed` | openSUSE Tumbleweed | 5.3.20 | lsblk findmnt hostname | 7/7 · 32/32 |
-| `OracleLinux_7_9` | Oracle Linux Server 7.9 | 4.2.46 | — | 7/7 · 32/32 |
-| `OracleLinux_8_10` | Oracle Linux Server 8.10 | 4.4.20 | hostname | 7/7 · 32/32 |
-| `OracleLinux_9_5` | Oracle Linux Server 9.5 | 5.1.8 | hostname | 7/7 · 32/32 |
-| `RLCPlus-10` | Rocky Linux from CIQ Plus 10.2 (Red Quartz) | 5.2.26 | — | 7/7 · 32/32 |
-| `SUSE-Linux-Enterprise-15-SP6` | SUSE Linux Enterprise Server 15 SP6 | 4.4.23 | — | 7/7 · 32/32 |
-| `SUSE-Linux-Enterprise-15-SP7` | SUSE Linux Enterprise Server 15 SP7 | 4.4.23 | hostname | 7/7 · 32/32 |
-| `SUSE-Linux-Enterprise-16.1` | SUSE Linux Enterprise Server 16.1 | 5.2.37 | lsblk findmnt hostname | 7/7 · 32/32 |
-| `Ubuntu` | Ubuntu 26.04.1 LTS | 5.3.9 | — | 7/7 · 32/32 |
-| `Ubuntu-22.04` | Ubuntu 22.04.5 LTS | 5.1.16 | — | 7/7 · 32/32 |
-| `Ubuntu-24.04` | Ubuntu 24.04.5 LTS | 5.2.21 | — | 7/7 · 32/32 |
-| `Ubuntu-26.04` | Ubuntu 26.04.1 LTS | 5.3.9 | — | 7/7 · 32/32 |
+| `AlmaLinux-10` | AlmaLinux 10.3 (Mauve Lion) | 5.2.26 | — | 8/8 · 32/32 |
+| `AlmaLinux-8` | AlmaLinux 8.10 (Cerulean Leopard) | 4.4.20 | — | 8/8 · 32/32 |
+| `AlmaLinux-9` | AlmaLinux 9.9 (Chartreuse Bobcat) | 5.1.8 | — | 8/8 · 32/32 |
+| `AlmaLinux-Kitten-10` | AlmaLinux Kitten 10 (Lion Cub) | 5.2.26 | — | 8/8 · 32/32 |
+| `archlinux` | Arch Linux | 5.3.20 | hostname | 8/8 · 32/32 |
+| `AzureLinux-4` | Azure Linux 4.0 (WSL) | 5.3.9 | hostname | 8/8 · 32/32 |
+| `Debian` | Debian GNU/Linux 13 (trixie) | 5.2.37 | — | 8/8 · 32/32 |
+| `eLxr` | eLxr 12 (aria) | 5.2.15 | — | 8/8 · 32/32 |
+| `FedoraLinux-44` | Fedora Linux 44 (WSL) | 5.3.9 | hostname awk | 8/8 · 32/32 con `gawk` instalado. Sin él: no arranca (código 1) y lo dice (F-33) |
+| `FedoraLinux-45` | Fedora Linux 45 (WSL) | 5.3.15 | hostname awk | 8/8 · 32/32 con `gawk` instalado. Sin él: no arranca (código 1) y lo dice (F-33) |
+| `kali-linux` | Kali GNU/Linux Rolling | 5.3.9 | — | 8/8 · 32/32 |
+| `openSUSE-Leap-16.1` | openSUSE Leap 16.1 | 5.2.37 | lsblk findmnt hostname | 8/8 · 32/32 |
+| `openSUSE-Tumbleweed` | openSUSE Tumbleweed | 5.3.20 | lsblk findmnt hostname | 8/8 · 32/32 |
+| `OracleLinux_7_9` | Oracle Linux Server 7.9 | 4.2.46 | — | 8/8 · 32/32 |
+| `OracleLinux_8_10` | Oracle Linux Server 8.10 | 4.4.20 | hostname | 8/8 · 32/32 |
+| `OracleLinux_9_5` | Oracle Linux Server 9.5 | 5.1.8 | hostname | 8/8 · 32/32 |
+| `RLCPlus-10` | Rocky Linux from CIQ Plus 10.2 (Red Quartz) | 5.2.26 | — | 8/8 · 32/32 |
+| `SUSE-Linux-Enterprise-15-SP6` | SUSE Linux Enterprise Server 15 SP6 | 4.4.23 | — | 8/8 · 32/32 |
+| `SUSE-Linux-Enterprise-15-SP7` | SUSE Linux Enterprise Server 15 SP7 | 4.4.23 | hostname | 8/8 · 32/32 |
+| `SUSE-Linux-Enterprise-16.1` | SUSE Linux Enterprise Server 16.1 | 5.2.37 | lsblk findmnt hostname | 8/8 · 32/32 |
+| `Ubuntu` | Ubuntu 26.04.1 LTS | 5.3.9 | — | 8/8 · 32/32 |
+| `Ubuntu-22.04` | Ubuntu 22.04.5 LTS | 5.1.16 | — | 8/8 · 32/32 |
+| `Ubuntu-24.04` | Ubuntu 24.04.5 LTS | 5.2.21 | — | 8/8 · 32/32 |
+| `Ubuntu-26.04` | Ubuntu 26.04.1 LTS | 5.3.9 | — | 8/8 · 32/32 |
 
-La primera pasada destapó dos defectos, ya corregidos y repetidos en las 24 distribuciones. En Fedora, sin `awk`, los sellos salían inválidos **sin avisar** (12 pruebas fallaban); ahora el framework comprueba sus utilidades imprescindibles y no arranca. En Oracle Linux 7.9, util-linux 2.23 no tiene `setsid -w` (fallaban F-07 y F-08); ahora se recurre al control de trabajos de bash. En la imagen de Fedora no se instaló `gawk`, porque esa descarga no estaba en la lista autorizada, así que Fedora solo queda probado en su negativa a arrancar.
+La primera pasada destapó dos defectos, ya corregidos y repetidos en las 24 distribuciones. En Fedora, sin `awk`, los sellos salían inválidos **sin avisar** (12 pruebas fallaban); ahora el framework comprueba sus utilidades imprescindibles y no arranca. En Oracle Linux 7.9, util-linux 2.23 no tiene `setsid -w` (fallaban F-07 y F-08); ahora se recurre al control de trabajos de bash. Primero se comprobó en Fedora la negativa a arrancar sin `awk`. Después se instaló `gawk` (5.3.2 en Fedora 44, 5.4.1 en Fedora 45, con `dnf`), y las 32 funcionales pasan.
 
-Tras las correcciones de §6.3 (tandas 3 y 4), el barrido se repitió en las 24 distribuciones con el mismo resultado, más `test_interrupcion.sh` (CTRL+C real).
+Tras las correcciones de §6.3 (tandas 3 y 4), el barrido se repitió en las 24 distribuciones con el resultado de la tabla, más `test_interrupcion.sh` (CTRL+C real).
 
 **CTRL+C (`test_interrupcion.sh`): 4/4 en las 24 distribuciones**, Fedora 44 y 45 incluidas (la prueba no usa `awk`).
 - **Terminal:** `script` de util-linux en 21. En Azure Linux 4 y Fedora 44 y 45, que no traen `script`, se usó el módulo `pty` de python3.
@@ -296,6 +296,7 @@ Entorno de prueba, creado solo para estas pruebas:
 | R-39 | dc3dd del disco bloqueado | Imagen = disco; el hash de dc3dd al leer coincide | APROBADO |
 | R-40 | Partición del disco montada; respuesta N | Detectado "particiones MONTADAS"; "El operador NO continuo" en el diario | APROBADO |
 | R-41/R-42 | Desbloqueo y sellos | `--getro=0` verificado; cadena verificada | APROBADO |
+| R-43a…R-43l | **Motor docker** (docker.io 26.1.5 de Debian, contenedor alpine de prueba), con podman también instalado | Pregunta el motor; con docker los comandos registrados son `/usr/bin/docker`: inspect/logs/diff/top/imagen, `export` con pausa y reanudación (el contenedor sigue en ejecución), tar con los archivos y hash = SHA-256 independiente, `cp -a` con espacios, ruta inexistente → ERROR, `exec ls` con aviso. Eligiendo podman en la misma instalación se usa `/usr/bin/podman`. Sellos verificados (6). 12/12 | APROBADO |
 
 Defectos que encontraron estas pruebas y que se corrigieron:
 
@@ -316,6 +317,5 @@ Las 50 CRC presentes en ambas fuentes coinciden sin ninguna discrepancia, inclui
 ### 6.4 No probado en Linux
 
 - **VBoxManage:** VirtualBox no funciona dentro de WSL.
-- **El motor docker:** se probó podman, que usa los mismos subcomandos.
 - **Un teléfono Android físico o con root:** se usó el emulador.
 - **Linux sobre hardware físico y discos físicos:** el disco probado es un VHDX montado en la VM de WSL (ver [LINUX.md](LINUX.md) §5).

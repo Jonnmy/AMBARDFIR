@@ -1,4 +1,4 @@
-#Requires -Version 2.0
+﻿#Requires -Version 2.0
 <#
 .SYNOPSIS
     Convierte un estado guardado de Hyper-V (.vmrs, o .bin + .vsv) a una imagen
@@ -435,7 +435,7 @@ try {
                 Write-Host "${DIM}    SHA-256: $sha${RESET}"
                 $rutaHash = [System.IO.Path]::ChangeExtension($OutputRaw, ".raw.sha256")
                 try {
-                    Set-Content -LiteralPath $rutaHash -Value "$sha  $([System.IO.Path]::GetFileName($OutputRaw))" -Encoding ASCII
+                    [System.IO.File]::WriteAllText($rutaHash, "$sha  $([System.IO.Path]::GetFileName($OutputRaw))`r`n", (New-Object System.Text.UTF8Encoding($false)))  # [v3.1 - AUD S-09/R-09] UTF-8 SIN BOM: compatible con sha256sum -c y conserva tildes/ene
                     Write-Host "${DIM}    Huella escrita en: $rutaHash${RESET}"
                 } catch {
                     Write-Host "${DIM}[i] No se pudo escribir el archivo de huella: $($_.Exception.Message)${RESET}"
@@ -476,7 +476,7 @@ try {
                 $info += "  ejecutar un analizador, por ejemplo:"
                 $info += "     vol.py -f ""$OutputRaw"" windows.info"
                 $info += "  Ni este script ni el framework ejecutan Volatility: solo lo sugieren."
-                Set-Content -LiteralPath $rutaInfo -Value $info -Encoding ASCII
+                Set-Content -LiteralPath $rutaInfo -Value $info -Encoding UTF8  # [v3.1 - AUD S-09]
                 Write-Host "${DIM}    Supuestos y alcance en: $rutaInfo${RESET}"
             } catch {
                 Write-Host "${DIM}[i] No se pudo escribir el archivo de supuestos: $($_.Exception.Message)${RESET}"

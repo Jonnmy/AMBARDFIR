@@ -101,10 +101,11 @@ public static class NoCtrlCLauncher {
         // NULL + add=true => este proceso IGNORA CTRL+C; se hereda por el cmd hijo.
         SetConsoleCtrlHandler(IntPtr.Zero, true);
 
-        var si = new STARTUPINFO();
+        // [v3.1 - AUD W-17] Tipos explicitos (C# 2 de Add-Type en PowerShell 2.0).
+        STARTUPINFO si = new STARTUPINFO();
         si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
         PROCESS_INFORMATION pi;
-        var buf = new StringBuilder(fullCommandLine.Length + 4);
+        StringBuilder buf = new StringBuilder(fullCommandLine.Length + 4);
         buf.Append(fullCommandLine);
 
         bool ok = CreateProcessW(
@@ -133,12 +134,12 @@ catch {
 
 # Ejecutar el .bat dentro de un cmd hijo que hereda el "ignorar CTRL+C".
 # /c: el cmd termina cuando el .bat sale (cierre limpio del menu via opcion Salir).
-# /d: no ejecuta el AutoRun del registro (Command Processor), que en un equipo
-#     comprometido seria codigo del host corriendo dentro del framework.
-# /s + comillas dobles exteriores: cmd quita solo el par exterior y conserva el
-#     interior. Sin /s, una carpeta con ( ) & o ^ en el nombre hacia que cmd
-#     descartara las comillas de la ruta y el .bat no arrancaba.
-$cmd = 'cmd.exe /d /s /c ""' + $Bat + '""'
+# [v3.1 - AUD W-11/S-14] Ruta ABSOLUTA de cmd.exe (CreateProcess sin nombre de
+# aplicacion busca tambien en el directorio actual) y comillas DOBLES externas:
+# cmd /c "ruta" partia las rutas con & o ^ y el framework salia en silencio.
+$cmdExe = Join-Path $env:SystemRoot 'System32\cmd.exe'
+if (-not (Test-Path -LiteralPath $cmdExe)) { $cmdExe = 'cmd.exe' }
+$cmd = '"' + $cmdExe + '" /d /s /c ""' + $Bat + '""'
 try {
     $rc = [NoCtrlCLauncher]::Run($cmd)
 }

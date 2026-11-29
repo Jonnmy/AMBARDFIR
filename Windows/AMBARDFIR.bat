@@ -1,6 +1,25 @@
 @echo off
+:: [v3.1 - AUD S-03] Un "!" en la ruta de instalacion no sobrevive a la expansion
+:: retardada: SYS_DIR y EVID_ROOT apuntaban a otra carpeta SIN AVISO (evidencia y
+:: logs desviados). Se detecta ANTES de activarla, cuando el "!" aun es literal.
+set "_AMB_BANG="
+echo("%~dp0"| "%SystemRoot%\System32\find.exe" "!" >nul 2>&1 && set "_AMB_BANG=1"
+:: [v3.1 - AUD W-02] cmd.exe busca ejecutables en el DIRECTORIO ACTUAL antes que
+:: en el PATH: un reg.bat o find.exe plantado ahi se ejecutaba como administrador
+:: aunque System32 vaya primero en el PATH. Esta variable lo desactiva para este
+:: proceso y sus hijos (soportada por cmd.exe desde Windows Vista).
 setlocal enabledelayedexpansion
+:: (tras setlocal: no queda definida en la consola del operador al salir, R-12)
+set "NoDefaultCurrentDirectoryInExePath=1"
 break off
+if defined _AMB_BANG (
+    echo [-] ERROR: la ruta de instalacion contiene un signo de exclamacion.
+    echo     Con ese caracter cmd.exe altera las rutas internas y la evidencia y los
+    echo     logs se escribirian en otra carpeta. Mueva AMBARDFIR a una ruta sin el.
+    echo [-] ERROR: the installation path contains an exclamation mark. Move it.
+    pause
+    exit /b 1
+)
 
 :: --- Entorno de ejecucion controlado ---------------------------------------
 :: Un host con Git, Cygwin o BusyBox puede tener su bin ANTES que System32 en
@@ -48,7 +67,7 @@ chcp 65001 >nul 2>&1
 set "CP_ACTIVE="
 for /f "tokens=2 delims=:" %%a in ('chcp') do set "CP_ACTIVE=%%a"
 set "CP_ACTIVE=!CP_ACTIVE: =!"
-title AMBARDFIR v3.0 - Framework de Adquisicion Forense
+title AMBARDFIR v3.1 - Framework de Adquisicion Forense
 
 :: --- Habilitar Colores ANSI (solo Win10 build 10586+; en Win7/8 la consola ---
 :: --- no interpreta VT y los códigos imprimen basura -> se dejan vacios)   ---
@@ -146,6 +165,7 @@ if /i "%~1"=="/ELEVADO" set "_ELEV_TRIED=1"
 set "_ADM="
 net session >nul 2>&1 && set "_ADM=1"
 if not defined _ADM reg query "HKU\S-1-5-19" >nul 2>&1 && set "_ADM=1"
+set "AMB_SELF=%~f0"
 if not defined _ADM (
     if /i "!FORENSIC_LANG!"=="EN" echo [-] WARNING: Running without Administrator privileges.
     if /i not "!FORENSIC_LANG!"=="EN" echo [-] ADVERTENCIA: Ejecutando sin privilegios de Administrador.
@@ -154,11 +174,9 @@ if not defined _ADM (
     if defined _ELEV_TRIED set "_PSCHK="
     if defined _PSCHK (
         echo [*] Intentando elevar privilegios automaticamente...
-        rem -NoProfile como en el resto del framework. El apostrofo de la ruta se
-        rem duplica: una carpeta como "O'Brien" cerraba el literal de PowerShell
-        rem y la auto-elevacion fallaba sin explicacion.
-        set "_SELF=%~f0"
-        powershell -NoProfile -Command "Start-Process -FilePath '!_SELF:'=''!' -ArgumentList '/ELEVADO' -Verb RunAs"
+        rem [v3.1 - AUD W-14/R-02] La ruta viaja por entorno: con un apostrofo en la ruta
+        rem el literal '...' se rompia y la elevacion fallaba.
+        powershell -NoProfile -Command "Start-Process -FilePath $env:AMB_SELF -ArgumentList '/ELEVADO' -Verb RunAs"
         exit /b
     ) else (
         if not defined _ELEV_TRIED if /i "!FORENSIC_LANG!"=="EN" echo [i] PowerShell not available: cannot self-elevate on this system.
@@ -198,7 +216,7 @@ if defined _IS_X64 (
 if not exist "!HMF_EXE!" set "HMF_EXE=!BASE_PATH!\Hashes\HashMyFiles\x32\HashMyFiles.exe"
 
 :: --- Versión ---
-set "SCRIPT_VERSION=3.0"
+set "SCRIPT_VERSION=3.1"
 
 :: --- QEMU-IMG ---
 set "QEMU_IMG=!BASE_PATH!\Virtualizacion\QEMU\qemu-img.exe"
@@ -219,6 +237,12 @@ set "WRAPPER_PS1=!SYS_DIR!\lib\forensic_wrapper.ps1"
 
 :: --- Conversor de estado guardado Hyper-V (.vmrs/.bin) a memoria RAW ---
 set "HV_RAW_PS1=!SYS_DIR!\lib\hv_savedstate_to_raw.ps1"
+
+:: --- [v3.1 - AUD F-01] Sellado encadenado de los registros (hash chain) ---
+set "SEAL_PS1=!SYS_DIR!\lib\journal_seal.ps1"
+:: Ruta del propio orquestador, para inventariarlo (dentro de una subrutina %~f0
+:: ya no es este archivo sino la etiqueta llamada).
+set "SCRIPT_SELF=%~f0"
 
 :: --- Raiz del repositorio de evidencias (relativa al script) ---
 :: EVID_ROOT es la raiz FIJA. DEFAULT_DEST cuelga de ella y :CASE_REPO lo baja a
@@ -242,7 +266,10 @@ if defined FORENSIC_READY goto AFTER_RELAUNCH
 if not defined FORENSIC_IN_CONSOLE if exist "!OPENCONSOLE!" (
     echo [*] Iniciando entorno OpenConsole...
     set "FORENSIC_IN_CONSOLE=1"
-    "!OPENCONSOLE!" cmd /d /c "%~f0"
+    rem [v3.1 - AUD W-11/R-01] Comillas DOBLES externas y la ruta por expansion
+    rem RETARDADA: con %~f0 dentro de este bloque, una ruta con parentesis cerraba
+    rem el bloque (regresion detectada en la segunda auditoria).
+    "!OPENCONSOLE!" cmd /d /c ""!SCRIPT_SELF!""
     exit /b
 )
 
@@ -403,8 +430,8 @@ if defined _lg_keep set "FORENSIC_LANG=!_lg_prev!"
 if not defined _lg_keep set "FORENSIC_LANG=ES"
 if not defined _lg_keep if "!_lg!"=="2" set "FORENSIC_LANG=EN"
 if not defined _lg_keep if /i "!_lg!"=="EN" set "FORENSIC_LANG=EN"
-if /i "!FORENSIC_LANG!"=="EN" title AMBARDFIR v3.0 - Forensic Acquisition Framework
-if /i "!FORENSIC_LANG!"=="ES" title AMBARDFIR v3.0 - Framework de Adquisicion Forense
+if /i "!FORENSIC_LANG!"=="EN" title AMBARDFIR v3.1 - Forensic Acquisition Framework
+if /i "!FORENSIC_LANG!"=="ES" title AMBARDFIR v3.1 - Framework de Adquisicion Forense
 exit /b 0
 
 :: --- Salida ordenada -----------------------------------------------------
@@ -414,6 +441,8 @@ exit /b 0
 :: fallo, continua en modo degradado" y el framework se reiniciaria solo en la
 :: misma ventana en vez de cerrarse.
 :SALIR_LIMPIO
+:: [v3.1 - AUD F-01] Sello de cierre de sesion sobre los registros.
+call :JOURNAL_SEAL "Cierre de sesion (opcion Salir)"
 if defined CP_PREV chcp !CP_PREV! >nul 2>&1
 exit /b 0
 
@@ -438,6 +467,7 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] This framework is interactive: ru
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Este framework es interactivo: ejecútelo en una consola, no con la!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    entrada canalizada.!C_RESET!
 call :LOG_EVENT "Cierre ordenado: 25 lecturas vacias consecutivas en el menu principal. La entrada estandar esta agotada o redirigida. No se ejecuto ninguna adquisicion."
+call :JOURNAL_SEAL "Cierre de sesion (entrada agotada)"
 if defined CP_PREV chcp !CP_PREV! >nul 2>&1
 exit /b 0
 
@@ -903,32 +933,6 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Opción inválida.!C_RESET!
 call :WAIT 2
 goto MENU_VOLCADO
 
-:: ---------------------------------------------------------------------------
-:: RAM_DEST_SYSDRIVE - Avisa si DEST esta en la unidad del sistema analizado.
-:: Resultado en !_rds_back! (1 = volver a pedir el destino). Subrutina PLANA.
-:: ---------------------------------------------------------------------------
-:RAM_DEST_SYSDRIVE
-set "_rds_back=0"
-if "!DEST:~0,2!"=="\\" exit /b 0
-if /i not "!DEST:~0,1!"=="%SystemDrive:~0,1%" exit /b 0
-echo.
-if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The destination is on the SYSTEM drive of the machine being examined ^(%SystemDrive%^).!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] El destino está en la unidad del SISTEMA analizado ^(%SystemDrive%^).!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] A dump as large as the RAM would overwrite its unallocated space.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Un volcado del tamaño de la RAM sobrescribiría su espacio no asignado.!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Use external media whenever possible.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Use un medio externo siempre que sea posible.!C_RESET!
-set "_rds_yn="
-if /i "!FORENSIC_LANG!"=="EN" set /p _rds_yn="!C_PROMPT!Write the dump there anyway? [Y/N]: !C_RESET!"
-if /i not "!FORENSIC_LANG!"=="EN" set /p _rds_yn="!C_PROMPT!¿Escribir el volcado ahí de todos modos? [S/N]: !C_RESET!"
-if /i "!_rds_yn!"=="Y" set "_rds_yn=S"
-if /i "!_rds_yn!"=="S" goto RDS_ACCEPT
-set "_rds_back=1"
-exit /b 0
-:RDS_ACCEPT
-call :LOG_EVENT "Destino del volcado de RAM en la unidad del sistema analizado (!DEST!), aceptado expresamente por el operador. Consecuencia: el volcado sobrescribe espacio no asignado de esa unidad."
-exit /b 0
-
 :RAM_TOOL_MISSING
 :: Falta el binario de volcado. Se dice EXACTAMENTE eso y con la ruta, en vez de dejar
 :: que el fallo aparezca luego disfrazado de problema de permisos o de arquitectura.
@@ -973,18 +977,16 @@ if "!DEST!"=="0" set "DEST=" & goto MENU_VOLCADO
 if "!DEST!"=="" set "DEST=!DEFAULT_DEST!"
 call :VALIDATE_DEST_DIR "!DEST!"
 if not "!_VD_OK!"=="1" goto CONFIG_VOLCADO_ASK
-:: Un volcado de RAM pesa lo mismo que la memoria del equipo. Escribirlo en la unidad
-:: del sistema que se analiza sobrescribe su espacio no asignado -evidencia que un
-:: analisis posterior del disco ya no podra recuperar-. No se bloquea, porque en un
-:: triaje urgente puede no haber otro medio, pero se avisa y la decision se registra.
-call :RAM_DEST_SYSDRIVE
-if "!_rds_back!"=="1" goto CONFIG_VOLCADO_ASK
+call :TRIM_DEST_SLASH DEST
+:: [v3.1 - FUSION repo] El repositorio del autor anadia aqui :RAM_DEST_SYSDRIVE (aviso si el
+:: volcado va a la unidad del sistema). Lo cubre el aviso de abajo, que ademas detecta un UNC
+:: al propio equipo; con los dos se preguntaba dos veces lo mismo.
 
-set "MEM_NAME=memdump.raw"
-if /i "!FORENSIC_LANG!"=="EN" set /p MEM_NAME="!C_PROMPT!File name (default memdump.raw): !C_RESET!"
-if /i not "!FORENSIC_LANG!"=="EN" set /p MEM_NAME="!C_PROMPT!Nombre del archivo (por defecto memdump.raw): !C_RESET!"
-if defined MEM_NAME set "MEM_NAME=!MEM_NAME:"=!"
-if "!MEM_NAME!"=="" set "MEM_NAME=memdump.raw"
+:: [v3.1 - AUD W-01/F-03] Aviso de destino en el volumen del sistema analizado.
+:: El volcado de RAM se toma del sistema VIVO: escribir varios GB en su propio
+:: volumen sobrescribe espacio no asignado que podria contener evidencia.
+call :WARN_DEST_SAME_VOLUME "!DEST!" "!SystemDrive!" "Volcado de RAM"
+if not "!_WDS_OK!"=="1" goto CONFIG_VOLCADO_ASK
 
 set "DEST=!DEST!\Host\Volcado"
 if not exist "!DEST!" mkdir "!DEST!" 2>nul
@@ -996,6 +998,51 @@ if not exist "!DEST!" (
     pause
     goto CONFIG_VOLCADO_ASK
 )
+
+:CONFIG_VOLCADO_NAME
+:: Si memdump.raw (o el .bin/.json que DumpIt deja con ese nombre base) ya
+:: existe, el valor POR DEFECTO pasa a ser un nombre unico con marca de tiempo:
+:: asi Enter nunca choca con una evidencia anterior.
+set "_ram_def=memdump.raw"
+set "_ram_defx="
+if exist "!DEST!\memdump.raw" set "_ram_defx=1"
+if exist "!DEST!\memdump.bin" set "_ram_defx=1"
+if exist "!DEST!\memdump.json" set "_ram_defx=1"
+if defined _ram_defx call :UTCNOW _ram_ts COMPACT
+if defined _ram_defx set "_ram_def=memdump_!_ram_ts!.raw"
+set "MEM_NAME=!_ram_def!"
+if /i "!FORENSIC_LANG!"=="EN" set /p MEM_NAME="!C_PROMPT!File name (default !_ram_def!): !C_RESET!"
+if /i not "!FORENSIC_LANG!"=="EN" set /p MEM_NAME="!C_PROMPT!Nombre del archivo (por defecto !_ram_def!): !C_RESET!"
+if defined MEM_NAME set "MEM_NAME=!MEM_NAME:"=!"
+if "!MEM_NAME!"=="" set "MEM_NAME=!_ram_def!"
+call :SANITIZE_FILENAME MEM_NAME
+
+:: [v3.1 - AUD W-01] Proteccion contra sobrescritura. Antes el nombre por defecto
+:: era fijo y no se comprobaba si ya existia: un segundo volcado en la misma
+:: carpeta destruia el primero y, peor, si la herramienta fallaba, la
+:: comprobacion "el volcado existe" encontraba el archivo ANTERIOR y lo
+:: registraba como la adquisicion nueva. Se comprueban tambien el .bin y el
+:: .json que DumpIt genera con el nombre base y que este modulo renombra.
+set "_ram_exists="
+for %%F in ("!MEM_NAME!") do set "_ram_base=%%~nF"
+if exist "!DEST!\!MEM_NAME!" set "_ram_exists=!DEST!\!MEM_NAME!"
+if exist "!DEST!\!_ram_base!.bin" set "_ram_exists=!DEST!\!_ram_base!.bin"
+if exist "!DEST!\!_ram_base!.json" set "_ram_exists=!DEST!\!_ram_base!.json"
+if defined _ram_exists (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] A file with that name already exists: !_ram_exists!!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Ya existe un archivo con ese nombre: !_ram_exists!!C_RESET!
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Existing evidence is never overwritten. Choose a different name.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La evidencia existente nunca se sobrescribe. Elija otro nombre.!C_RESET!
+    call :LOG_EVENT "Volcado de RAM: nombre rechazado porque ya existe !_ram_exists! (proteccion contra sobrescritura)."
+    goto CONFIG_VOLCADO_NAME
+)
+
+:: [v3.1 - AUD S-06] El volcado RAW ocupa lo mismo que la RAM visible: se
+:: comprueba que cabe ANTES de cargar el driver (un volcado que se queda sin
+:: espacio a mitad ya ha alterado el sistema y no deja nada utilizable).
+call :GET_SYSTEM_RAM
+call :CHECK_FREE_SPACE "!DEST!" "!_ram_installed!" "Volcado de RAM"
+if not "!_CFS_OK!"=="1" goto MENU_VOLCADO
 
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Starting RAM dump with !RAM_TOOL!...!C_RESET!
@@ -1127,10 +1174,23 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Record the physical RAM of the ho
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] ha contrastado. Anote la RAM física del equipo en el expediente.!C_RESET!
 call :LOG_EVENT "LIMITACION: no se pudo obtener la RAM declarada por el sistema (sin WMIC ni PowerShell utilizable). El volcado de !_ram_filesize! bytes queda SIN contrastar contra la memoria fisica del host."
 :RAMCHK_END
+:: [v3.1 - AUD R-F08] Si la herramienta devolvio ERROR pero dejo un archivo no
+:: vacio, el volcado NO se declara completado: puede estar truncado. Se conserva
+:: (y se ofrece su hash) porque es lo unico capturado de una memoria volatil,
+:: pero el diario dice lo que es.
+if not "!RAM_EL!"=="0" goto RAMCHK_TOOLERR
 :: Marca de sesion para el guardian de orden de volatilidad de :ADQ_SRC_STATE: si
 :: hay volcado de RAM, imagenar el disco despues ya sigue el orden de RFC 3227.
 set "RAM_DUMP_DONE=1"
 call :LOG_EVENT "Volcado de RAM completado: !DEST!\!MEM_NAME!"
+goto RAMCHK_HASH
+:RAMCHK_TOOLERR
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The tool returned an ERROR ^(code !RAM_EL!^): the dump may be INCOMPLETE.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] La herramienta devolvio ERROR ^(codigo !RAM_EL!^): el volcado puede estar INCOMPLETO.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] It is kept and can be hashed, but it must NOT be reported as a complete dump.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Se conserva y puede hashearse, pero NO debe informarse como volcado completo.!C_RESET!
+call :LOG_EVENT "VOLCADO DE RAM CON ERROR: la herramienta termino con codigo !RAM_EL! y dejo !_ram_filesize! bytes en !DEST!\!MEM_NAME!. Se conserva como posiblemente INCOMPLETO; no se declara completado."
+:RAMCHK_HASH
 
 :: Verificación de integridad OPCIONAL (decisión del operador)
 call :HASH_EVIDENCE FILE "!DEST!\!MEM_NAME!" "" "!DEST!\!MEM_NAME!_hashes.txt" "VolcadoRAM"
@@ -1419,6 +1479,19 @@ if "!LOG_DEST!"=="0" set "LOG_DEST=" & goto MENU_ADQUISICION
 if "!LOG_DEST!"=="" set "LOG_DEST=!DEFAULT_DEST!"
 call :VALIDATE_DEST_DIR "!LOG_DEST!"
 if not "!_VD_OK!"=="1" goto ADQ_LOG_DEST_ASK
+call :TRIM_DEST_SLASH LOG_DEST
+:: [v3.1 - AUD F-03] Aviso si el destino esta en el mismo volumen que el origen.
+:: [v3.1 - AUD R-F05] Destino DENTRO de la carpeta de origen: se bloquea. Se
+:: compara con la ruta FINAL de la copia (LOG_DEST\Windows\AdquisicionLogica).
+if "!LOG_SRC_TYPE!"=="FOLDER" call :DEST_INSIDE_SRC "!LOG_DEST!\Windows\AdquisicionLogica" "!LOG_SRC!"
+if "!LOG_SRC_TYPE!"=="FOLDER" if defined _DIS_IN (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The destination is INSIDE the source folder. Not allowed: the copy would recurse forever.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] El destino esta DENTRO de la carpeta de origen. No se permite: la copia entraria en recursion.!C_RESET!
+    call :LOG_EVENT "BLOQUEADO: destino !LOG_DEST! dentro de la carpeta de origen !LOG_SRC! (copia recursiva). Se vuelve a pedir el destino."
+    goto ADQ_LOG_DEST_ASK
+)
+call :WARN_DEST_SAME_VOLUME "!LOG_DEST!" "!LOG_SRC:~0,2!" "Copia logica"
+if not "!_WDS_OK!"=="1" goto ADQ_LOG_DEST_ASK
 set "LOG_DEST=!LOG_DEST!\Windows\AdquisicionLogica"
 if not exist "!LOG_DEST!" mkdir "!LOG_DEST!" 2>nul
 if not exist "!LOG_DEST!" (
@@ -1436,6 +1509,23 @@ if /i "!FORENSIC_LANG!"=="EN" set /p LOG_NAME="!C_PROMPT!Base name (no extension
 if /i not "!FORENSIC_LANG!"=="EN" set /p LOG_NAME="!C_PROMPT!Nombre base (sin extensión) [evidencia_logica]: !C_RESET!"
 if defined LOG_NAME set "LOG_NAME=!LOG_NAME:"=!"
 if "!LOG_NAME!"=="" set "LOG_NAME=evidencia_logica"
+call :SANITIZE_FILENAME LOG_NAME
+:: [v3.1 - AUD W-01] Proteccion contra sobrescritura: el nombre por defecto es
+:: fijo, asi que una segunda copia logica se mezclaba con la primera en la misma
+:: carpeta (y su _robocopy.log y _hashes.txt se sobrescribian).
+set "_log_used="
+if exist "!LOG_DEST!\!LOG_NAME!\" for /f "delims=" %%Z in ('dir /b /a "!LOG_DEST!\!LOG_NAME!" 2^>nul') do set "_log_used=1"
+if exist "!LOG_DEST!\!LOG_NAME!_robocopy.log" set "_log_used=1"
+if defined _log_used (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] An acquisition named !LOG_NAME! already exists in !LOG_DEST!.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Ya existe una adquisicion llamada !LOG_NAME! en !LOG_DEST!.!C_RESET!
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Existing evidence is never overwritten. Choose a different name.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La evidencia existente nunca se sobrescribe. Elija otro nombre.!C_RESET!
+    call :LOG_EVENT "Copia logica: nombre rechazado porque !LOG_DEST!\!LOG_NAME! ya existe (proteccion contra sobrescritura)."
+    goto ADQ_LOG_NAME_ASK
+)
+
+call :VOLATILITY_NOTE "Copia logica"
 
 :: Metadatos de custodia
 echo.
@@ -1512,14 +1602,19 @@ call :NEWGUID ACQ_GUID
 set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
 if "!LOG_SRC_TYPE!"=="FILE" goto ADQ_LOG_RBC_FILE
 
->"!ACQ_CMD!" echo robocopy "!LOG_SRC_Q!" "!LOG_COPY_DEST!" /E !RBC_COPYFLAG! /NP /TEE /LOG:"!RBC_LOG!" ^& if errorlevel 8 (exit 1) else (exit 0)
+:: [v3.1 - AUD F-04] /R:1 /W:1: sin ellos robocopy usa sus valores por defecto
+:: (1 000 000 de reintentos con 30 s de espera) y un solo archivo bloqueado por
+:: el sistema en vivo congelaba la adquisicion durante dias. Con un reintento,
+:: el archivo bloqueado queda registrado como FAILED en el log de robocopy y la
+:: copia se cierra con codigo >=8, que este modulo trata como copia PARCIAL.
+>"!ACQ_CMD!" echo robocopy "!LOG_SRC_Q!" "!LOG_COPY_DEST!" /E !RBC_COPYFLAG! /R:1 /W:1 /NP /TEE /LOG:"!RBC_LOG!" ^& if errorlevel 8 (exit 1) else (exit 0)
 goto ADQ_LOG_RBC_RUN
 
 :ADQ_LOG_RBC_FILE
 for %%F in ("!LOG_SRC_Q!") do set "_rbc_dir=%%~dpF"
 for %%F in ("!LOG_SRC_Q!") do set "_rbc_file=%%~nxF"
 set "_rbc_dir=!_rbc_dir:~0,-1!"
->"!ACQ_CMD!" echo robocopy "!_rbc_dir!" "!LOG_COPY_DEST!" "!_rbc_file!" !RBC_COPYFLAG! /NP /TEE /LOG:"!RBC_LOG!" ^& if errorlevel 8 (exit 1) else (exit 0)
+>"!ACQ_CMD!" echo robocopy "!_rbc_dir!" "!LOG_COPY_DEST!" "!_rbc_file!" !RBC_COPYFLAG! /R:1 /W:1 /NP /TEE /LOG:"!RBC_LOG!" ^& if errorlevel 8 (exit 1) else (exit 0)
 
 :ADQ_LOG_RBC_RUN
 set "ACQ_TOOL_VER=robocopy in-box de !WIN_NAME! build !WIN_BUILD! - no publica version propia: su identidad es la build del SO"
@@ -1529,16 +1624,52 @@ if "!RBC_ERR!"=="2" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Logical copy aborted by the user.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Copia lógica abortada por el usuario.!C_RESET!
     call :LOG_EVENT "Copia logica abortada por el usuario (CTRL+C)."
-    pause
-    goto MENU_ADQUISICION
+    rem [v3.1 - AUD R-F06] Lo copiado antes del aborto tambien es una copia PARCIAL:
+    rem se marca y se ofrece su hash, igual que tras un fallo de robocopy.
+    goto ADQ_LOG_PARTIAL
 )
 if not "!RBC_ERR!"=="0" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Robocopy failed. See log: !RBC_LOG!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Robocopy fallo. Ver log: !RBC_LOG!!C_RESET!
     call :LOG_EVENT "Error: copia logica fallo. Origen:!LOG_SRC_Q!"
+    goto ADQ_LOG_PARTIAL
+)
+goto ADQ_LOG_OK
+
+:: [v3.1 - AUD F-04] Copia PARCIAL. Antes se volvia al menu sin hashear lo que
+:: SI se copio: esos archivos quedaban en el destino sin ninguna referencia de
+:: integridad. Se marca la carpeta como PARCIAL (archivo testigo, no se renombra
+:: la evidencia) y se ofrece el hash de lo copiado, que se registra como tal.
+:ADQ_LOG_PARTIAL
+set "_rbc_any="
+for /f "delims=" %%Z in ('dir /b /a "!LOG_COPY_DEST!" 2^>nul') do set "_rbc_any=1"
+if not defined _rbc_any (
+    call :LOG_EVENT "Copia logica: el destino quedo vacio tras el fallo; no hay nada que preservar. Destino:!LOG_COPY_DEST!"
     pause
     goto MENU_ADQUISICION
 )
+:: [v3.1 - AUD R-F07] Se distingue aborto del operador de error de robocopy. El
+:: codigo REAL de robocopy (8 o mas) no llega hasta aqui: el comando lo reduce a
+:: 1 para el wrapper. Esta en la ultima linea del log de robocopy.
+set "_rbc_causa=robocopy termino con error - codigo 8 o superior; el codigo real figura al final del log de robocopy"
+if "!RBC_ERR!"=="2" set "_rbc_causa=el operador aborto la copia con CTRL+C"
+>"!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt" echo COPIA LOGICA PARCIAL - !_rbc_causa!.
+>>"!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt" echo Origen : !LOG_SRC_Q!
+>>"!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt" echo Destino: !LOG_COPY_DEST!
+>>"!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt" echo Los archivos que NO se copiaron figuran como FAILED/ERROR en: !RBC_LOG!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The copy is PARTIAL. Files already copied remain in the destination and!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La copia es PARCIAL. Lo ya copiado permanece en el destino y!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    can be hashed now so it is not left without an integrity reference.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    puede hashearse ahora para que no quede sin referencia de integridad.!C_RESET!
+call :LOG_EVENT "COPIA LOGICA PARCIAL: se conserva lo copiado en !LOG_COPY_DEST!; los archivos no copiados constan en !RBC_LOG!. Testigo: !LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt"
+set "HMF_REPORT=!LOG_DEST!\!LOG_NAME!_PARCIAL_hashes.txt"
+:: [v3.1 - AUD R3-13] 6.o argumento PARCIAL: la pantalla de hash ya no anuncia
+:: "La adquisicion ha finalizado correctamente" tras una copia parcial o abortada.
+call :HASH_EVIDENCE FOLDER "!LOG_COPY_DEST!" "*" "!HMF_REPORT!" "Adquisicion_Logica_PARCIAL" PARCIAL
+pause
+goto MENU_ADQUISICION
+
+:ADQ_LOG_OK
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Forensic copy completed.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Copia forense completada.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    Destination : !LOG_COPY_DEST!!C_RESET!
@@ -1699,6 +1830,7 @@ if "!DEST!"=="0" set "DEST=" & goto MENU_ADQUISICION
 if "!DEST!"=="" set "DEST=!DEFAULT_DEST!"
 call :VALIDATE_DEST_DIR "!DEST!"
 if not "!_VD_OK!"=="1" goto ADQ_DESTINO_ASK
+call :TRIM_DEST_SLASH DEST
 :: El destino NO puede vivir en el disco que se esta leyendo: la imagen creceria
 :: DENTRO del propio origen y lo alteraria durante la adquisicion. Con el destino
 :: por defecto apuntando al arbol del script, pulsar Enter mientras se imagenaba
@@ -1726,8 +1858,24 @@ if /i "!FORENSIC_LANG!"=="EN" set /p IMG_NAME="!C_PROMPT!File base name, no exte
 if /i not "!FORENSIC_LANG!"=="EN" set /p IMG_NAME="!C_PROMPT!Nombre base del archivo, sin extensión [Enter = !IMG_DEFAULT!]: !C_RESET!"
 if defined IMG_NAME set "IMG_NAME=!IMG_NAME:"=!"
 if "!IMG_NAME!"=="" set "IMG_NAME=!IMG_DEFAULT!"
+call :SANITIZE_FILENAME IMG_NAME
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Image name: !IMG_NAME!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Nombre de la imagen: !IMG_NAME!!C_RESET!
+
+:: [v3.1 - AUD W-01] Proteccion contra sobrescritura: si la carpeta de esta
+:: imagen ya existe y contiene archivos (una adquisicion anterior con el mismo
+:: nombre) se rechaza el nombre. Antes se reutilizaba la carpeta y las
+:: herramientas sobrescribian o mezclaban segmentos y logs de dos adquisiciones.
+set "_img_used="
+if exist "!DEST!\!IMG_NAME!\" for /f "delims=" %%Z in ('dir /b /a "!DEST!\!IMG_NAME!" 2^>nul') do set "_img_used=1"
+if defined _img_used (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The folder !DEST!\!IMG_NAME! already exists and is not empty.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] La carpeta !DEST!\!IMG_NAME! ya existe y no esta vacia.!C_RESET!
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Existing evidence is never overwritten. Choose a different name.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La evidencia existente nunca se sobrescribe. Elija otro nombre.!C_RESET!
+    call :LOG_EVENT "Imagen de disco: nombre rechazado porque !DEST!\!IMG_NAME! ya contiene archivos (proteccion contra sobrescritura)."
+    goto ADQ_DESTINO_ASK
+)
 
 :: Crear la carpeta FINAL con el nombre de la imagen (requerida por EWFAcquire, dd, etc.)
 if not exist "!DEST!\!IMG_NAME!" mkdir "!DEST!\!IMG_NAME!" 2>nul
@@ -1769,6 +1917,18 @@ set "cyg_path=!cyg_path:\=/!"
 
 :: --- Validación de Espacio Disponible (WMIC; fallback PowerShell si no existe) ---
 set "SRC_SIZE=0"
+set "SRC_SIZE_EXACT=0"
+:: [v3.1 - PRUEBA REAL RR-02] Tamano EXACTO del disco fisico. Win32_DiskDrive.Size
+:: (y "wmic diskdrive get Size") se calcula por GEOMETRIA: cilindros x cabezas x
+:: sectores, redondeado a cilindros completos de 255x63 sectores. Medido sobre un USB
+:: de 61991813120 bytes: WMI daba 61985710080 (6103040 menos) y la comprobacion de
+:: completitud declaraba "puede estar TRUNCADA" una imagen dc3dd byte-fiel. Get-Disk
+:: (modulo Storage, Windows 8 y PowerShell 3.0 en adelante) da el tamano real del
+:: dispositivo; si no esta, se sigue por WMI y la cifra queda marcada como APROXIMADA.
+if defined real_idx if defined PS_AVAILABLE if !PS_VER! GEQ 3 for /f "usebackq delims=" %%b in (`powershell -NoProfile -Command "try{(Get-Disk -Number !real_idx! -ErrorAction Stop).Size}catch{}" 2^>nul`) do set "SRC_SIZE=%%b"
+if "!SRC_SIZE!"=="" set "SRC_SIZE=0"
+if not "!SRC_SIZE!"=="0" set "SRC_SIZE_EXACT=1"
+if "!SRC_SIZE_EXACT!"=="1" goto ADQ_SIZE_DEST
 if defined HAS_WMIC goto ADQ_SIZE_WMIC
 :: Fallback PowerShell (Win11 recientes sin wmic.exe). Sin PowerShell no hay
 :: tercera via: se deja SRC_SIZE en 0 y mas abajo el veredicto de espacio se
@@ -1778,8 +1938,12 @@ if defined real_idx (
     if !PS_VER! GEQ 3 for /f "usebackq delims=" %%b in (`powershell -NoProfile -Command "(Get-CimInstance Win32_DiskDrive -Filter 'Index=!real_idx!').Size" 2^>nul`) do set "SRC_SIZE=%%b"
     if !PS_VER! LSS 3 for /f "usebackq delims=" %%b in (`powershell -NoProfile -Command "(Get-WmiObject Win32_DiskDrive -Filter 'Index=!real_idx!').Size" 2^>nul`) do set "SRC_SIZE=%%b"
 ) else if defined DRV_LETTER (
-    if !PS_VER! GEQ 3 for /f "usebackq delims=" %%b in (`powershell -NoProfile -Command "(Get-CimInstance Win32_LogicalDisk -Filter \"DeviceID='!DRV_LETTER!:'\").Size" 2^>nul`) do set "SRC_SIZE=%%b"
-    if !PS_VER! LSS 3 for /f "usebackq delims=" %%b in (`powershell -NoProfile -Command "(Get-WmiObject Win32_LogicalDisk -Filter \"DeviceID='!DRV_LETTER!:'\").Size" 2^>nul`) do set "SRC_SIZE=%%b"
+    rem [v3.1 - PRUEBA REAL RR-01] La forma -Filter \"DeviceID='X:'\" dentro de for /f
+    rem devolvia VACIO, cmd rompe el entrecomillado escapado: medido en Windows 11
+    rem sin wmic, el resultado era siempre 0. IO.DriveInfo no necesita comillas dobles
+    rem internas y existe desde PowerShell 2.0. Es el tamano del SISTEMA DE ARCHIVOS,
+    rem no el de la particion: cifra APROXIMADA para el contraste de completitud.
+    for /f "usebackq delims=" %%b in (`powershell -NoProfile -Command "try{(New-Object IO.DriveInfo '!DRV_LETTER!').TotalSize}catch{}" 2^>nul`) do set "SRC_SIZE=%%b"
 )
 goto ADQ_SIZE_DEST
 
@@ -1796,17 +1960,21 @@ if defined real_idx (
 
 :ADQ_SIZE_DEST
 set "DEST_DRIVE=!DEST:~0,1!"
-set "FREE_SPACE=0"
+:: [v3.1 - PRUEBA REAL RR-07] VACIO = dato no obtenido. Antes se usaba 0 y un destino
+:: LLENO de verdad (0 bytes libres, medido en un disco virtual de prueba) se
+:: anunciaba como "NO se pudo comprobar" en vez de "no cabe". Autorizado por el autor.
+set "FREE_SPACE="
 if defined HAS_WMIC (
     for /f "tokens=2 delims==" %%a in ('wmic logicaldisk where "DeviceID='!DEST_DRIVE!:'" get FreeSpace /value ^| findstr /I "FreeSpace"') do (
         for /f %%b in ("%%a") do set "FREE_SPACE=%%b"
     )
 ) else if defined PS_AVAILABLE (
-    if !PS_VER! GEQ 3 for /f "usebackq delims=" %%b in (`powershell -NoProfile -Command "(Get-CimInstance Win32_LogicalDisk -Filter \"DeviceID='!DEST_DRIVE!:'\").FreeSpace" 2^>nul`) do set "FREE_SPACE=%%b"
-    if !PS_VER! LSS 3 for /f "usebackq delims=" %%b in (`powershell -NoProfile -Command "(Get-WmiObject Win32_LogicalDisk -Filter \"DeviceID='!DEST_DRIVE!:'\").FreeSpace" 2^>nul`) do set "FREE_SPACE=%%b"
+    rem [v3.1 - PRUEBA REAL RR-01] Misma causa que el tamano de particion: la consulta
+    rem con -Filter \"...\" devolvia vacio y el espacio salia "NO comprobable" con 691 GB
+    rem libres. AvailableFreeSpace ademas respeta las cuotas de disco del usuario.
+    for /f "usebackq delims=" %%b in (`powershell -NoProfile -Command "try{(New-Object IO.DriveInfo '!DEST_DRIVE!').AvailableFreeSpace}catch{}" 2^>nul`) do set "FREE_SPACE=%%b"
 )
 if "!SRC_SIZE!"=="" set "SRC_SIZE=0"
-if "!FREE_SPACE!"=="" set "FREE_SPACE=0"
 
 :: Comparar dos enteros de 64 bits no cabe en "set /a" (aritmetica de 32 bits con
 :: signo: se desborda a partir de 2 GB), asi que el veredicto se delega en
@@ -1819,7 +1987,7 @@ if "!FREE_SPACE!"=="" set "FREE_SPACE=0"
 :: cancelacion, y anidarlos en bloques con parentesis ya rompio antes el pareo.
 set "_spc=NOCHK"
 if "!SRC_SIZE!"=="0" goto ADQ_SPACE_VERDICT
-if "!FREE_SPACE!"=="0" goto ADQ_SPACE_VERDICT
+if not defined FREE_SPACE goto ADQ_SPACE_VERDICT
 if not defined PS_AVAILABLE goto ADQ_SPACE_VERDICT
 powershell -NoProfile -Command "if ([long]!SRC_SIZE! -gt [long]!FREE_SPACE!) { exit 1 } else { exit 0 }"
 if !errorlevel! equ 0 (set "_spc=FITS") else (set "_spc=SHORT")
@@ -1827,6 +1995,7 @@ if !errorlevel! equ 0 (set "_spc=FITS") else (set "_spc=SHORT")
 :ADQ_SPACE_VERDICT
 if "!_spc!"=="FITS" goto ADQ_HERRAMIENTAS
 if "!_spc!"=="SHORT" goto ADQ_SPACE_SHORT
+if not defined FREE_SPACE set "FREE_SPACE=0"
 
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Free space could NOT be verified: source=!SRC_SIZE! bytes, free=!FREE_SPACE! bytes!C_RESET!
@@ -1875,8 +2044,8 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!1. dc3dd (Recomendado - Crudo .dd
 :: entera a merced del hash posterior opcional. El menu tiene que decir lo que es.
 if /i "!FORENSIC_LANG!"=="EN" echo 2. dd (NO hash, NO verification - only if dc3dd is not viable)
 if /i not "!FORENSIC_LANG!"=="EN" echo 2. dd (SIN hash ni verificación - solo si dc3dd no es viable)
-if /i "!FORENSIC_LANG!"=="EN" echo 3. EWFAcquire (Compressed with Metadata - .E01, internal SHA-256)
-if /i not "!FORENSIC_LANG!"=="EN" echo 3. EWFAcquire (Comprimido con Metadatos - .E01, SHA-256 interno)
+if /i "!FORENSIC_LANG!"=="EN" echo 3. EWFAcquire (Uncompressed, with Metadata - .E01, internal MD5, SHA-256 in its log + ewfverify)
+if /i not "!FORENSIC_LANG!"=="EN" echo 3. EWFAcquire (Sin compresion, con Metadatos - .E01, MD5 interno, SHA-256 en su log + ewfverify)
 if /i "!FORENSIC_LANG!"=="EN" echo 4. FTK Imager CLI (Compressed - .E01, with --verify)
 if /i not "!FORENSIC_LANG!"=="EN" echo 4. FTK Imager CLI (Comprimido - .E01, con --verify)
 if /i "!FORENSIC_LANG!"=="EN" echo 0. Cancel and Go Back!C_RESET!
@@ -1901,8 +2070,8 @@ goto ADQ_HERRAMIENTAS
 :ADQ_HERRAMIENTAS_VOL
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!1. dd (NO hash, NO verification - Raw .dd)
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!1. dd (SIN hash ni verificación - Crudo .dd)
-if /i "!FORENSIC_LANG!"=="EN" echo 2. EWFAcquire (Compressed with Metadata - .E01, internal SHA-256)
-if /i not "!FORENSIC_LANG!"=="EN" echo 2. EWFAcquire (Comprimido con Metadatos - .E01, SHA-256 interno)
+if /i "!FORENSIC_LANG!"=="EN" echo 2. EWFAcquire (Uncompressed, with Metadata - .E01, internal MD5, SHA-256 in its log + ewfverify)
+if /i not "!FORENSIC_LANG!"=="EN" echo 2. EWFAcquire (Sin compresion, con Metadatos - .E01, MD5 interno, SHA-256 en su log + ewfverify)
 if /i "!FORENSIC_LANG!"=="EN" echo 0. Cancel and Go Back!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo 0. Cancelar y Volver!C_RESET!
 echo !C_BORDER!!LINE!!C_RESET!
@@ -2115,6 +2284,10 @@ call :LOG_EVENT "Iniciando adquisicion con EWFAcquire (formato !EWF_FMT_TXT!). O
 call :NEWGUID ACQ_GUID
 set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
 set "EWF_LOG=!DEST!\!IMG_NAME!_ewfacquire.log"
+:: [v3.1 - PRUEBA REAL RR-04] MEDIDO con ewfinfo/ewfverify 20230405 sobre un .E01 encase6 real:
+:: el contenedor guarda SOLO MD5 ("SHA256 hash stored in file: N/A"). "-d sha256" hace que
+:: ewfacquire CALCULE el SHA-256 y lo escriba en su log (-l), y ewfverify -d sha256 lo
+:: recalcula al releer; no queda dentro del contenedor. Texto anterior, que lo afirmaba:
 :: "-d sha256": SHA-256 dentro del propio contenedor E01. Sin -d, ewfacquire
 :: almacena UNICAMENTE MD5 como hash de integridad interno, y MD5 esta retirado
 :: para integridad (NIST SP 800-131A Rev.2; colisiones de prefijo elegido desde
@@ -2127,7 +2300,7 @@ set "EWF_LOG=!DEST!\!IMG_NAME!_ewfacquire.log"
 :: deliberada: convertiria fallos de lectura en ceros dentro de una imagen que se
 :: declararia correcta.
 >"!ACQ_CMD!" echo "!EWF_EXE!" -u -c none -d sha256 -l "!EWF_LOG!" -C "!ecase!" -E "!eevid!" -e "!eexam!" -D "Origen !DRV_PATH! adquirido !_EWF_TS! UTC en !COMPUTERNAME!" -N "Framework DFIR - herramienta ewfacquire - formato !EWF_FMT_TXT! - operador !USERNAME!" !SEG_OPT! !FMT_OPT! -t "!DEST!\!IMG_NAME!" "!DRV_PATH!"
-call :LOG_EVENT "ewfacquire invocado con '-d sha256': el contenedor almacena SHA-256 ademas del MD5 que guarda por defecto. Con '-l !EWF_LOG!' los errores de lectura y los digests quedan en archivo, no solo en la consola. Metadatos del encabezado EWF: caso=!ecase! evidencia=!eevid! examinador=!eexam!."
+call :LOG_EVENT "ewfacquire invocado con '-d sha256': ewfacquire calcula SHA-256 ademas del MD5 y lo escribe en su log; en formato EWF1 (.E01/.s01) el contenedor solo almacena el MD5 (medido con ewfinfo). Con '-l !EWF_LOG!' los errores de lectura y los digests quedan en archivo, no solo en la consola. Metadatos del encabezado EWF: caso=!ecase! evidencia=!eevid! examinador=!eexam!."
 call :TOOL_VERSION ACQ_TOOL_VER "!EWF_EXE!" "-V"
 call :ACQUIRE "ewfacquire !EWF_FMT_TXT! - !DRV_PATH!" "!ACQ_CMD!"
 goto CHECK_ADQ
@@ -2273,6 +2446,7 @@ if "!ADQ_EL!"=="2" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Acquisition aborted by the user. Returning to Main Menu.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Adquisición abortada por el usuario. Volviendo al Menú Principal.!C_RESET!
     call :LOG_EVENT "Adquisicion de disco abortada por el usuario (CTRL+C)."
+    call :ADQ_MARK_PARTIAL
     pause
     goto MENU_PRINCIPAL
 )
@@ -2293,6 +2467,7 @@ if "!ADQ_TOOL!"=="dc3dd" call :VERIFY_DC3DD
 :: localizable, en vez de quedar suelto y sin mencion en ninguna parte.
 if "!ADQ_TOOL!"=="ftk" if exist "!DEST!\!IMG_NAME!!ext_real!.txt" call :LOG_EVENT "Informe propio de ftkimager disponible en !DEST!\!IMG_NAME!!ext_real!.txt: contiene los MD5/SHA1 que la herramienta calculo durante la adquisicion y el resultado de --verify, tal como los declara ella misma."
 if "!ADQ_TOOL!"=="ewf" call :EWF_POSTLOG
+if "!ADQ_TOOL!"=="ewf" call :EWF_VERIFY
 pause
 goto MENU_PRINCIPAL
 
@@ -2300,8 +2475,37 @@ goto MENU_PRINCIPAL
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] There was an error or the process was interrupted. Code: !ADQ_EL!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Hubo un error o el proceso fue interrumpido. Código: !ADQ_EL!!C_RESET!
 call :LOG_EVENT "Error: Fallo o interrupcion durante la adquisicion de disco. Codigo: !ADQ_EL!"
+call :ADQ_MARK_PARTIAL
 pause
 goto ADQ_HERRAMIENTAS
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - PRUEBA REAL RR-08] ADQ_MARK_PARTIAL - testigo junto a una imagen de disco
+:: que la herramienta dejo a medias. Medido en disco virtual: dc3dd fallo por disco
+:: lleno ("No space left on device") y la imagen truncada quedaba como
+:: <nombre>.dd, con el nombre de una imagen normal. Como en R3-04 -QEMU-, NO se
+:: renombra ni se toca la imagen: solo se crea <nombre>_PARCIAL_<fechaUTC>.txt con
+:: la lista de archivos y sus tamanos en ese momento. Lleva fecha porque tras el
+:: fallo el menu vuelve a la seleccion de herramienta y se puede reintentar en la
+:: misma carpeta. Autorizado por el autor. Subrutina PLANA.
+:: ---------------------------------------------------------------------------
+:ADQ_MARK_PARTIAL
+set "_amp_any="
+for %%F in ("!DEST!\!IMG_NAME!.*") do set "_amp_any=1"
+if not defined _amp_any exit /b 0
+call :UTCNOW _amp_ts COMPACT
+set "_amp_t=!DEST!\!IMG_NAME!_PARCIAL_!_amp_ts!.txt"
+>"!_amp_t!" echo ADQUISICION INCOMPLETA - estos archivos NO son una imagen completa del origen.
+>>"!_amp_t!" echo Herramienta: !ADQ_TOOL! - codigo de salida: !ADQ_EL! - testigo creado: !_amp_ts! UTC
+>>"!_amp_t!" echo Origen: !DRV_PATH! - tamano del origen informado: !SRC_SIZE! bytes
+>>"!_amp_t!" echo Archivos que dejo la herramienta en ese momento, sin renombrar ni modificar:
+for %%F in ("!DEST!\!IMG_NAME!.*") do >>"!_amp_t!" echo   %%~nxF - %%~zF bytes
+>>"!_amp_t!" echo Si despues se repitio la adquisicion en esta carpeta, el diario Forensic_Journal.log
+>>"!_amp_t!" echo indica que intento termino bien. El motivo del fallo esta en el log de la herramienta.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The files left by the tool were marked INCOMPLETE: !_amp_t!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Los archivos que dejo la herramienta quedan marcados como INCOMPLETOS: !_amp_t!!C_RESET!
+call :LOG_EVENT "Imagen de disco INCOMPLETA: la herramienta !ADQ_TOOL! termino con codigo !ADQ_EL! y dejo archivos !IMG_NAME!.* en !DEST!. No se renombran ni se tocan; testigo: !_amp_t!"
+exit /b 0
 
 :: ---------------------------------------------------------------------------
 :: CHECK_ADQ_COMPLETENESS - Comprueba que la imagen existe y contrasta su tamano
@@ -2335,6 +2539,12 @@ if /I "!_cac_img:~-4!"==".001" goto CAC_RAWSEG
 if /I not "!_cac_img:~-3!"==".dd" goto CAC_CONTAINER
 if "!SRC_SIZE!"=="0" goto CAC_NOSRC
 if "!_cac_size!"=="!SRC_SIZE!" goto CAC_EXACT
+:: [v3.1 - PRUEBA REAL RR-02] Con una cifra de origen APROXIMADA (WMI por geometria,
+:: o tamano del sistema de archivos) una imagen MAYOR no es un truncado: un truncado
+:: siempre deja la imagen MENOR. Solo con la cifra exacta de Get-Disk se exige igualdad.
+:: La comparacion de 64 bits se delega en PowerShell (set /a es de 32 bits).
+if not "!SRC_SIZE_EXACT!"=="1" powershell -NoProfile -Command "if ([long]!_cac_size! -gt [long]!SRC_SIZE!) { exit 0 } else { exit 1 }"
+if not "!SRC_SIZE_EXACT!"=="1" if not errorlevel 1 goto CAC_APPROX
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] SIZE MISMATCH: image !_cac_size! bytes vs source !SRC_SIZE! bytes.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] TAMAÑO DISTINTO: imagen !_cac_size! bytes vs origen !SRC_SIZE! bytes.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] A raw image must match the source exactly. It may be TRUNCATED.!C_RESET!
@@ -2345,6 +2555,15 @@ exit /b 0
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Acquisition finished. Size matches the source exactly: !_cac_size! bytes.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Adquisición finalizada. Tamaño idéntico al origen: !_cac_size! bytes.!C_RESET!
 call :LOG_EVENT "Completitud: el tamano de la imagen cruda coincide EXACTAMENTE con el del origen (!_cac_size! bytes)."
+exit /b 0
+:CAC_APPROX
+if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Acquisition finished. Image !_cac_size! bytes, LARGER than the source size!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Adquisición finalizada. Imagen de !_cac_size! bytes, MAYOR que el tamaño de origen!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] reported by the system ^(!SRC_SIZE! bytes, an APPROXIMATE figure^). A truncation!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] que informa el sistema ^(!SRC_SIZE! bytes, cifra APROXIMADA^). Un truncado deja!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] always leaves the image SMALLER; the exact size is the tool's sector count.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] siempre la imagen MENOR; el tamaño exacto es el recuento de sectores de la herramienta.!C_RESET!
+call :LOG_EVENT "Completitud: la imagen cruda (!_cac_size! bytes) es MAYOR que el tamano de origen informado por el sistema (!SRC_SIZE! bytes). Esa cifra es APROXIMADA: Win32_DiskDrive calcula por geometria CHS redondeando a cilindros completos y, para un volumen, se obtiene el tamano del sistema de archivos. Un truncado deja siempre la imagen MENOR, asi que esta diferencia NO indica truncado. El tamano exacto es el recuento de sectores que registra la herramienta de imagen. No se afirma coincidencia exacta de tamano."
 exit /b 0
 :CAC_NOSRC
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![+] Acquisition finished (!_cac_size! bytes). Source size unknown: size!C_RESET!
@@ -2360,6 +2579,8 @@ for %%F in ("!DEST!\!IMG_NAME!.0??") do set /a _cac_nseg+=1
 if not "!_cac_nseg!"=="1" goto CAC_RAWSEG_MULTI
 if "!SRC_SIZE!"=="0" goto CAC_NOSRC
 if "!_cac_size!"=="!SRC_SIZE!" goto CAC_EXACT
+if not "!SRC_SIZE_EXACT!"=="1" powershell -NoProfile -Command "if ([long]!_cac_size! -gt [long]!SRC_SIZE!) { exit 0 } else { exit 1 }"
+if not "!SRC_SIZE_EXACT!"=="1" if not errorlevel 1 goto CAC_APPROX
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] SIZE MISMATCH: raw segment !_cac_size! bytes vs source !SRC_SIZE! bytes.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] TAMAÑO DISTINTO: segmento crudo !_cac_size! bytes vs origen !SRC_SIZE! bytes.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] A single-segment raw image must match exactly. It may be TRUNCATED.!C_RESET!
@@ -2378,11 +2599,11 @@ exit /b 0
 :CAC_CONTAINER
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Acquisition finished. Container: !_cac_size! bytes.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Adquisición finalizada. Contenedor: !_cac_size! bytes.!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Compressed container: its size is NOT comparable to the source!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Contenedor comprimido: su tamaño NO es comparable con el del origen!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] EWF container ^(first segment shown^): its size is NOT comparable to the source!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Contenedor EWF ^(se muestra el primer segmento^): su tamaño NO es comparable con el del origen!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] (!SRC_SIZE! bytes). Completeness is stated by the tool itself.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] (!SRC_SIZE! bytes). La completitud la declara la propia herramienta.!C_RESET!
-call :LOG_EVENT "Completitud: contenedor comprimido de !_cac_size! bytes frente a un origen de !SRC_SIZE! bytes. Los tamanos NO son comparables por construccion; la completitud la declara la herramienta y debe leerse en su propia salida."
+call :LOG_EVENT "Completitud: contenedor EWF/FTK (primer archivo: !_cac_size! bytes; puede estar segmentado y, con FTK, comprimido) frente a un origen de !SRC_SIZE! bytes. Los tamanos NO son comparables por construccion; la completitud la declara la herramienta y debe leerse en su propia salida."
 exit /b 0
 :CAC_EMPTY
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The tool returned 0 but the image is EMPTY: !_cac_img!!C_RESET!
@@ -2428,6 +2649,90 @@ call :LOG_EVENT "ERRORES DE LECTURA EN EL ORIGEN: ewfacquire anoto la seccion 'E
 exit /b 0
 :EWF_POSTLOG_CLEAN
 call :LOG_EVENT "El log de ewfacquire (!EWF_LOG!) no contiene la seccion 'Errors reading device': la herramienta no registro errores de lectura sobre el origen durante esta adquisicion."
+exit /b 0
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - AUD F-10] EWF_VERIFY - ewfverify relee el contenedor E01 y recalcula
+:: el digest que ewfacquire guardo dentro (en EWF1 solo MD5, medido; el SHA-256 lo
+:: recalcula y lo deja en su log, ver RR-04). ewfverify.exe venia en
+:: el paquete pero no se usaba: el hash posterior de HashMyFiles es el del ARCHIVO
+:: contenedor, no el del medio que contiene. Codigo 0 = digests coincidentes.
+:: Se ejecuta via :ACQUIRE (abortable y registrado). Subrutina PLANA.
+:: ---------------------------------------------------------------------------
+:EWF_VERIFY
+set "_ewv_exe=!BASE_PATH!\Adquisicion\Discos\ewf\ewfverify.exe"
+if not exist "!_ewv_exe!" (
+    call :LOG_EVENT "ewfverify no esta presente: el contenedor E01 NO se ha reverificado tras la adquisicion."
+    exit /b 0
+)
+if not defined _cac_img exit /b 0
+if /i not "!_cac_img:~-4!"==".E01" if /i not "!_cac_img:~-5!"==".Ex01" if /i not "!_cac_img:~-4!"==".s01" exit /b 0
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Verifying the E01 container with ewfverify ^(re-reads the whole image^)...!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Verificando el contenedor E01 con ewfverify ^(relee la imagen completa^)...!C_RESET!
+set "_ewv_log=!DEST!\!IMG_NAME!_ewfverify.log"
+call :NEWGUID ACQ_GUID
+set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
+>"!ACQ_CMD!" echo "!_ewv_exe!" -q -d sha256 -l "!_ewv_log!" "!_cac_img!"
+call :TOOL_VERSION ACQ_TOOL_VER "!_ewv_exe!" "-V"
+call :ACQUIRE "Verificacion_E01_ewfverify" "!ACQ_CMD!"
+set "_ewv_el=!errorlevel!"
+if "!_ewv_el!"=="0" (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] ewfverify: the digest stored in the E01 ^(MD5^) matches its content; SHA-256 recomputed in the log.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] ewfverify: el digest guardado en el E01 ^(MD5^) coincide con su contenido; SHA-256 recalculado en el log.!C_RESET!
+    call :LOG_EVENT "ewfverify VERIFICADO: el digest guardado por ewfacquire en !_cac_img! (MD5: en formato EWF1 el contenedor no almacena SHA-256) coincide al releer el contenedor; el SHA-256 recalculado consta en el log de ewfverify. Log: !_ewv_log!. Acredita la integridad del contenedor desde su creacion, no la ausencia de cambios en el origen."
+    call :EWF_SHA_COMPARE
+    call :JOURNAL_SEAL "Tras ewfverify" "!_ewv_log!"
+    exit /b 0
+)
+if "!_ewv_el!"=="2" (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] ewfverify aborted: the E01 container was NOT re-verified.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] ewfverify abortado: el contenedor E01 NO se ha reverificado.!C_RESET!
+    call :LOG_EVENT "Verificacion ewfverify ABORTADA por el operador: el contenedor !_cac_img! queda SIN reverificar."
+    exit /b 0
+)
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] ewfverify FAILED: the container does not verify. See !_ewv_log!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] ewfverify FALLO: el contenedor no verifica. Vea !_ewv_log!!C_RESET!
+call :LOG_EVENT "ewfverify FALLO (codigo !_ewv_el!) sobre !_cac_img!: los digests guardados NO coinciden o el contenedor no se pudo leer. NO debe presentarse como imagen integra. Log: !_ewv_log!"
+call :JOURNAL_SEAL "Tras ewfverify" "!_ewv_log!"
+exit /b 0
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - PRUEBA REAL RR-05] EWF_SHA_COMPARE - en EWF1 el .E01 no guarda SHA-256
+:: (medido, RR-04): ewfacquire lo calcula al LEER EL ORIGEN y lo deja en su log;
+:: ewfverify lo recalcula al RELEER EL CONTENEDOR y lo deja en el suyo. Antes la
+:: comparacion la hacia el analista a mano. Esta rutina solo LEE los dos logs
+:: ("SHA256 hash calculated over data:") y compara; no toca la imagen. Autorizado
+:: por el autor el 28/11/2026. Entrada: EWF_LOG, _ewv_log. Subrutina PLANA.
+:: ---------------------------------------------------------------------------
+:EWF_SHA_COMPARE
+set "_esc_a="
+set "_esc_b="
+if not defined PS_AVAILABLE goto ESC_NOCMP
+if not defined EWF_LOG goto ESC_NOCMP
+set "AMB_ESC_F=!EWF_LOG!"
+for /f "usebackq delims=" %%h in (`powershell -NoProfile -Command "$r=''; if(Test-Path -LiteralPath $env:AMB_ESC_F){foreach($l in Get-Content -LiteralPath $env:AMB_ESC_F){if($l -match 'SHA256 hash calculated over data:\s*([0-9a-fA-F]{64})'){$r=$matches[1].ToLower()}}}; $r" 2^>nul`) do set "_esc_a=%%h"
+set "AMB_ESC_F=!_ewv_log!"
+for /f "usebackq delims=" %%h in (`powershell -NoProfile -Command "$r=''; if(Test-Path -LiteralPath $env:AMB_ESC_F){foreach($l in Get-Content -LiteralPath $env:AMB_ESC_F){if($l -match 'SHA256 hash calculated over data:\s*([0-9a-fA-F]{64})'){$r=$matches[1].ToLower()}}}; $r" 2^>nul`) do set "_esc_b=%%h"
+set "AMB_ESC_F="
+if not defined _esc_a goto ESC_NOCMP
+if not defined _esc_b goto ESC_NOCMP
+if /i "!_esc_a!"=="!_esc_b!" goto ESC_EQ
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] SHA-256 MISMATCH: acquisition log !_esc_a!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] SHA-256 DISTINTO: log de adquisicion !_esc_a!!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR!    verification log !_esc_b!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR!    log de verificacion !_esc_b!!C_RESET!
+call :LOG_EVENT "SHA-256 DISTINTO entre el log de ewfacquire (!_esc_a!, calculado al leer el origen) y el de ewfverify (!_esc_b!, recalculado al releer el contenedor). NO debe presentarse como imagen integra hasta aclararlo. Logs: !EWF_LOG! / !_ewv_log!"
+exit /b 0
+:ESC_EQ
+if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] SHA-256 of the source read = SHA-256 of the re-read container: !_esc_a!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] SHA-256 de la lectura del origen = SHA-256 del contenedor releido: !_esc_a!!C_RESET!
+call :LOG_EVENT "SHA-256 COINCIDENTE: el log de ewfacquire (lectura del origen) y el de ewfverify (relectura del contenedor) dan !_esc_a!. Comparacion automatica de los dos logs; el .E01 en formato EWF1 no almacena SHA-256."
+exit /b 0
+:ESC_NOCMP
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] SHA-256 not compared automatically: one of the logs has no SHA-256 line ^(or no PowerShell^).!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] SHA-256 no comparado automaticamente: falta la linea SHA-256 en uno de los logs ^(o no hay PowerShell^).!C_RESET!
+call :LOG_EVENT "SHA-256 NO comparado automaticamente entre los logs de ewfacquire y ewfverify: falta la cifra en alguno (o no hay PowerShell). Comparelos a mano: !EWF_LOG! / !_ewv_log!"
 exit /b 0
 
 :VERIFY_DC3DD
@@ -2561,8 +2866,8 @@ call :LOG_EVENT "TRANSFERENCIA INTEGRA (dc3dd) sobre origen EN EJECUCION: el flu
 >>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo fuente estaba mutando mientras se leia. La imagen es temporalmente
 >>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo INCONSISTENTE por construccion.
 >>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo.
->>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo REFERENCIAS: ISO/IEC 27037 6.9 y 7.1.5; ISO/IEC 27042 7.2;
->>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo NIST SP 800-86 4.2.2; ACPO principios 1 y 3.
+>>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo REFERENCIAS: ISO/IEC 27037; ISO/IEC 27042;
+>>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo NIST SP 800-86; ACPO principios 1 y 3.
 goto :eof
 :VD_NOLOG
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] dc3dd log not found; cannot verify source vs image.!C_RESET!
@@ -2680,7 +2985,7 @@ set "_HA_SHA1=1"
 set "_HA_TXT=SHA-1"
 goto HA_FIN
 :HA_NINGUNO
-:: Renunciar al hash no es un resultado neutro: ISO/IEC 27037 7.1.5 exige que la
+:: Renunciar al hash no es un resultado neutro: ISO/IEC 27037 exige que la
 :: decision quede justificada, asi que se pide motivo y se registra como fallo,
 :: que es lo que es, en vez de anotarlo como exito con codigo 0.
 echo.
@@ -2961,14 +3266,18 @@ echo.
 :: ha finalizado correctamente" tambien cuando se la llamaba tras una copia
 :: PARCIAL. El sexto argumento declara el contexto: PREVIO (hash del origen antes
 :: de copiar), PARCIAL (la adquisicion no se completo) o vacio (completada).
-if not "%~6"=="PREVIO" if not "%~6"=="PARCIAL" if /i "!FORENSIC_LANG!"=="EN" echo !C_OK!The acquisition finished successfully.!C_RESET!
-if not "%~6"=="PREVIO" if not "%~6"=="PARCIAL" if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK!La adquisición ha finalizado correctamente.!C_RESET!
+if "%~6"=="" if /i "!FORENSIC_LANG!"=="EN" echo !C_OK!The acquisition finished successfully.!C_RESET!
+if "%~6"=="" if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK!La adquisición ha finalizado correctamente.!C_RESET!
+if "%~6"=="INFORME" if /i "!FORENSIC_LANG!"=="EN" echo !C_OK!Report generated. Its hash is computed ^(no acquisition took place^).!C_RESET!
+if "%~6"=="INFORME" if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK!Informe generado. Se calcula su hash ^(no ha habido adquisición^).!C_RESET!
 if "%~6"=="PREVIO" if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!Hashing the SOURCE BEFORE copying: nothing has been copied yet.!C_RESET!
 if "%~6"=="PREVIO" if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!Hash del ORIGEN ANTES de copiar: todavía no se ha copiado nada.!C_RESET!
 if "%~6"=="PARCIAL" if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR!The acquisition did NOT complete. Only what was actually copied is hashed.!C_RESET!
 if "%~6"=="PARCIAL" if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR!La adquisición NO se completo. Se hashea solo lo que si se copio.!C_RESET!
 if "%~6"=="PARCIAL" if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!These hashes prove what these files are, NOT that the evidence set is complete.!C_RESET!
 if "%~6"=="PARCIAL" if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!Estos hashes acreditan que son estos archivos, NO que el conjunto este completo.!C_RESET!
+if "%~6"=="NOVERIF" if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!It could NOT be checked how much the tool collected. The container is hashed as it is.!C_RESET!
+if "%~6"=="NOVERIF" if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!NO se pudo comprobar cuanto recogio la herramienta. Se hashea el contenedor tal cual.!C_RESET!
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [1] MD5!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [1] MD5!C_RESET!
@@ -3165,12 +3474,42 @@ if not defined _he_lbl2 goto HE_HMF_DECLARE
 findstr /r /c:"!_he_lbl2! *: *[0-9a-fA-F]" "!_he_report!" >nul 2>&1
 if errorlevel 1 goto HE_HMF_NOHASH
 :HE_HMF_DECLARE
+:: [v3.1 - AUD W-18] En modo carpeta, una sola linea de hash valida bastaba para
+:: declarar el informe generado aunque faltaran archivos (ruta larga, acceso
+:: denegado, archivo bloqueado). Se cuenta: archivos del objetivo (dir /s /a-d,
+:: incluye ocultos y de sistema) frente a lineas de hash validas del informe.
+:: Solo con un patron unico; con lista de mascaras no se compara y se dice.
+set "_he_res=EXITO"
+if /i not "!_he_mode!"=="FOLDER" goto HE_COUNT_DONE
+if not "!_he_wnc!"=="!_he_wild!" goto HE_COUNT_DONE
+call :NEWGUID _he_cg
+set "_he_cf=!TEMP!\forensic_hcount_!_he_cg!.txt"
+set "_he_ch=!TEMP!\forensic_hlines_!_he_cg!.txt"
+dir /s /b /a-d "!_he_target!\!_he_wild!" > "!_he_cf!" 2>nul
+findstr /r /c:"!_he_lbl1! *: *[0-9a-fA-F]" "!_he_report!" > "!_he_ch!" 2>nul
+set "_he_nfiles=0"
+set "_he_nhash=0"
+for /f "usebackq delims=" %%L in ("!_he_cf!") do set /a _he_nfiles+=1
+for /f "usebackq delims=" %%L in ("!_he_ch!") do set /a _he_nhash+=1
+del /f /q "!_he_cf!" "!_he_ch!" >nul 2>&1
+if "!_he_nfiles!"=="!_he_nhash!" (
+    call :LOG_EVENT "Completitud del informe de hash: !_he_nhash! hashes !_he_lbl1! para !_he_nfiles! archivos del objetivo. Coinciden."
+    goto HE_COUNT_DONE
+)
+>>"!_he_report!" echo # INFORME INCOMPLETO: !_he_nfiles! archivos en el objetivo y !_he_nhash! hashes !_he_lbl1! en este informe.
+>>"!_he_report!" echo # Los archivos sin hash NO tienen referencia de integridad ^(causas habituales: ruta larga, acceso denegado, archivo bloqueado^).
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] INCOMPLETE hash report: !_he_nfiles! files, !_he_nhash! hashes.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Informe de hash INCOMPLETO: !_he_nfiles! archivos, !_he_nhash! hashes.!C_RESET!
+call :LOG_EVENT "INFORME DE HASH INCOMPLETO - !_he_label!: !_he_nfiles! archivos en !_he_target! y solo !_he_nhash! hashes !_he_lbl1! en !_he_report!. Los archivos sin hash quedan sin referencia de integridad."
+set "_he_el=1"
+set "_he_res=INCOMPLETO"
+:HE_COUNT_DONE
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Hash !_he_algotxt! generated: !_he_report!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Hash !_he_algotxt! generado: !_he_report!!C_RESET!
 set "_LE_SRC=!_he_target!"
 set "_LE_DST=!_he_report!"
 set "_LE_TOOL=HashMyFiles"
-call :LOG_EVENT "Hash !_he_algotxt! calculado (HashMyFiles) - !_he_label!: !_he_report!" "HASH_!_he_algotxt!" "EXITO"
+call :LOG_EVENT "Hash !_he_algotxt! calculado (HashMyFiles) - !_he_label!: !_he_report!" "HASH_!_he_algotxt!" "!_he_res!"
 call :LOG_CMD "Hash_!_he_label!" "HashMyFiles !_he_hmfsw! (!_he_mode!) !_he_target!" "!_he_el!" "!_he_ts1!" "!_he_ts2!" "!_he_target!" "!_he_report!"
 endlocal
 exit /b
@@ -4134,6 +4473,8 @@ set "ADQ_SRC_ABORT=0"
 set "ADQ_SRC_LIVE=1"
 set "ADQ_SRC_STATE_TXT=EN EJECUCION (montado y en uso durante la lectura)"
 set "_ass_hint="
+:: Se limpia: la sonda de una adquisicion anterior no puede contar para esta.
+set "_ass_mounted="
 if defined DRV_LETTER set "_ass_hint=el volumen !DRV_LETTER!: tiene letra asignada, luego esta montado y en uso"
 if defined real_idx call :ADQ_SRC_PROBE_DISK
 echo.
@@ -4208,10 +4549,53 @@ exit /b 0
 
 :ASS_STATIC
 set "ADQ_SRC_LIVE=0"
+:: [v3.1 - AUD W-16/F-07] "Estatico" era solo una declaracion: una pulsacion y el
+:: informe afirmaba "copia byte-fiel". Se contrasta con una sonda tecnica: volumenes
+:: montados con letra y atributo IsReadOnly del disco (Get-Disk). Montado y SIN
+:: proteccion contra escritura contradice la declaracion: se trata como VIVO para
+:: todo lo que se afirme al final, y se registran la declaracion y la contradiccion.
+set "_ass_ro=?"
+if defined PS_AVAILABLE if defined real_idx for /f "usebackq delims=" %%R in (`powershell -NoProfile -Command "try{(Get-Disk -Number !real_idx! -ErrorAction Stop).IsReadOnly}catch{'?'}" 2^>nul`) do set "_ass_ro=%%R"
+if defined PS_AVAILABLE if not defined real_idx if defined DRV_LETTER for /f "usebackq delims=" %%R in (`powershell -NoProfile -Command "try{(Get-Partition -DriveLetter '!DRV_LETTER!' -ErrorAction Stop | Get-Disk).IsReadOnly}catch{'?'}" 2^>nul`) do set "_ass_ro=%%R"
+set "_ass_mnt=0"
+if defined DRV_LETTER set "_ass_mnt=1"
+if defined _ass_mounted if not "!_ass_mounted!"=="0" set "_ass_mnt=1"
+call :LOG_EVENT "Sonda del estado del origen: volumenes montados=!_ass_mnt! (1=si), IsReadOnly del disco=!_ass_ro!. Origen: !DRV_PATH!"
+if "!_ass_mnt!"=="1" if /i not "!_ass_ro!"=="True" goto ASS_STATIC_CONTRA
 set "ADQ_SRC_STATE_TXT=ESTATICO (offline o con bloqueo de escritura acreditado)"
+if /i "!_ass_ro!"=="True" set "ADQ_SRC_STATE_TXT=ESTATICO (disco con IsReadOnly=True comprobado por la sonda)"
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Source declared STATIC. Source-image cross-verification applies.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Origen declarado ESTATICO. Cabe verificación cruzada origen-imagen.!C_RESET!
 call :LOG_EVENT "ESTADO DEL ORIGEN declarado por el operador: ESTATICO (offline o con bloqueo de escritura ya acreditado). Sobre esta base el hash de lectura SI puede sostenerse como verificacion cruzada origen-imagen. Origen: !DRV_PATH!"
+exit /b 0
+
+:ASS_STATIC_CONTRA
+:: [R3-06] Un bloqueador de escritura por HARDWARE no es visible desde software: el
+:: disco aparece en linea y con IsReadOnly=False aunque ninguna escritura llegue al
+:: medio. Se pregunta expresamente; si se afirma, el origen cuenta como estatico
+:: pero el diario lo registra como DECLARACION no verificable por software.
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The probe found mounted volumes and the disk is not read-only.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La sonda detecto volumenes montados y el disco no esta en solo lectura.!C_RESET!
+set "_ass_hw="
+if /i "!FORENSIC_LANG!"=="EN" set /p _ass_hw="!C_PROMPT!Is the source connected through a HARDWARE write blocker? [Y/N]: !C_RESET!"
+if /i not "!FORENSIC_LANG!"=="EN" set /p _ass_hw="!C_PROMPT!¿El origen esta conectado mediante un bloqueador de escritura por HARDWARE? [S/N]: !C_RESET!"
+if /i "!_ass_hw!"=="Y" set "_ass_hw=S"
+if /i not "!_ass_hw!"=="S" goto ASS_STATIC_LIVE
+set "ADQ_SRC_STATE_TXT=ESTATICO (bloqueador de escritura por HARDWARE declarado por el operador; no verificable por software)"
+call :LOG_EVENT "ESTADO DEL ORIGEN: el operador declara un bloqueador de escritura por HARDWARE. La sonda software ve volumenes montados e IsReadOnly=!_ass_ro!, lo que es compatible con un bloqueador hardware. Se trata como ESTATICO sobre esa declaracion, que el framework NO puede verificar. Origen: !DRV_PATH!"
+exit /b 0
+:ASS_STATIC_LIVE
+set "ADQ_SRC_LIVE=1"
+set "ADQ_SRC_STATE_TXT=DECLARADO ESTATICO por el operador, pero la sonda detecto volumenes montados sin proteccion contra escritura: TRATADO COMO VIVO"
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] You declared the source STATIC, but it has mounted volumes and is NOT read-only.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Declaro el origen ESTATICO, pero tiene volumenes montados y NO esta en solo lectura.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] It will be treated as LIVE: no byte-faithful copy will be claimed. Use the!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Se tratara como VIVO: no se afirmara copia byte-fiel. Use el bloqueo de!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] write blocker ^(menu 7^) or take the disk offline to qualify as static.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] escritura ^(menu 7^) o ponga el disco offline para que cuente como estatico.!C_RESET!
+call :LOG_EVENT "CONTRADICCION: el operador declaro el origen ESTATICO, pero la sonda detecto volumenes montados y el disco no tiene IsReadOnly=True (valor: !_ass_ro!). Se trata como VIVO: el hash de lectura NO se presentara como verificacion cruzada origen-imagen. Origen: !DRV_PATH!"
 exit /b 0
 
 :ASS_CANCEL
@@ -4241,7 +4625,7 @@ exit /b 0
 :: Escribir la imagen dentro del propio disco que se esta leyendo (a) altera el
 :: origen durante la adquisicion, (b) hace la imagen auto-referencial e
 :: intrinsecamente inconsistente y (c) puede llenar el disco de la evidencia.
-:: ISO/IEC 27037 7.1.4 y SWGDE exigen medio de destino SEPARADO del origen.
+:: ISO/IEC 27037 y SWGDE exigen medio de destino SEPARADO del origen.
 :: Se BLOQUEA, no se advierte: con el destino por defecto dentro del arbol del
 :: script, pulsar Enter al imagenar el disco del sistema hacia exactamente esto.
 :: Subrutina PLANA por los parentesis de los textos.
@@ -4279,7 +4663,7 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] The destination medium must be se
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] El medio de destino debe ser separado del!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] the source. Use another physical disk or a network share.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] origen. Use otro disco físico o un recurso de red.!C_RESET!
-call :LOG_EVENT "BLOQUEADO: se intento fijar el destino !DEST! en el MISMO disco que el origen !DRV_PATH!. ISO/IEC 27037 7.1.4 exige medio de destino separado. Se vuelve a pedir el destino."
+call :LOG_EVENT "BLOQUEADO: se intento fijar el destino !DEST! en el MISMO disco que el origen !DRV_PATH!. ISO/IEC 27037 exige medio de destino separado. Se vuelve a pedir el destino."
 echo.
 exit /b 0
 
@@ -4316,6 +4700,277 @@ call :LOG_EVENT "Destino en recurso de red (!DEST!): no comparte disco fisico co
 exit /b 0
 
 :: ---------------------------------------------------------------------------
+:: [v3.1 - AUD F-03/W-06] WARN_DEST_SAME_VOLUME <destino> <unidad_origen> <modulo>
+:: La comprobacion de arriba solo protegia la imagen de disco. RAM y copia
+:: logica (y KAPE) aceptaban un destino en el MISMO volumen que el origen
+:: -con el destino por defecto en el arbol del script, eso ocurre al pulsar
+:: Enter- y escribian GB sobre el volumen analizado, sobrescribiendo espacio no
+:: asignado recuperable. Aqui se ADVIERTE y se pide confirmacion expresa (no se
+:: bloquea: en un triaje puede no haber otro medio disponible), y la decision
+:: queda en el diario. Compara letras de unidad: es una comprobacion de VOLUMEN,
+:: no de disco fisico. Resultado en !_WDS_OK! (1 = continuar, 0 = volver a pedir).
+:: Subrutina PLANA por los parentesis de los textos.
+:: ---------------------------------------------------------------------------
+:WARN_DEST_SAME_VOLUME
+set "_WDS_OK=1"
+set "_wds_dest=%~1"
+set "_wds_src=%~2"
+set "_wds_mod=%~3"
+if not defined _wds_dest exit /b 0
+if not defined _wds_src exit /b 0
+if "!_wds_dest:~0,2!"=="\\" goto WDS_UNC
+for %%F in ("!_wds_dest!") do set "_wds_dest=%%~fF"
+set "_wds_dl=!_wds_dest:~0,1!"
+goto WDS_CMP
+:: [v3.1 - AUD R-F11] Un recurso UNC que apunta al PROPIO equipo (\\localhost\C$,
+:: \\NOMBRE-EQUIPO\compartido, \\?\C:\) escribe en un volumen local: antes se
+:: daba por remoto sin mirar. Se resuelve la letra del recurso local; si no se
+:: puede resolver (o el host es otro equipo) no se avisa, como hasta ahora.
+:WDS_UNC
+set "_wds_h=" & set "_wds_s=" & set "_wds_dl="
+for /f "tokens=1,2 delims=\" %%H in ("!_wds_dest!") do set "_wds_h=%%H" & set "_wds_s=%%I"
+set "_wds_loc="
+if /i "!_wds_h!"=="localhost" set "_wds_loc=1"
+if /i "!_wds_h!"=="127.0.0.1" set "_wds_loc=1"
+if /i "!_wds_h!"=="!COMPUTERNAME!" set "_wds_loc=1"
+if "!_wds_h!"=="?" set "_wds_loc=1"
+if "!_wds_h!"=="." set "_wds_loc=1"
+if not defined _wds_loc exit /b 0
+if not defined _wds_s exit /b 0
+if "!_wds_s:~1!"==":" set "_wds_dl=!_wds_s:~0,1!"
+if "!_wds_s:~1!"=="$" set "_wds_dl=!_wds_s:~0,1!"
+if defined _wds_dl goto WDS_CMP
+if not defined PS_AVAILABLE exit /b 0
+set "AMB_WS=!_wds_s!"
+for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "Get-WmiObject Win32_Share | Where-Object { $_.Name -eq $env:AMB_WS } | ForEach-Object { $_.Path }" 2^>nul`) do set "_wds_dl=%%P"
+set "AMB_WS="
+if not defined _wds_dl exit /b 0
+set "_wds_dl=!_wds_dl:~0,1!"
+:WDS_CMP
+set "_wds_sl=!_wds_src:~0,1!"
+if /i not "!_wds_dl!"=="!_wds_sl!" exit /b 0
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] WARNING: the destination !_wds_dl!: is the SAME volume as the source !_wds_sl!:.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] ADVERTENCIA: el destino !_wds_dl!: es el MISMO volumen que el origen !_wds_sl!:.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    Writing there overwrites free space of the analysed volume, which may!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    Escribir ahi sobrescribe espacio libre del volumen analizado, que puede!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    hold recoverable deleted data. Use external media whenever possible.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    contener datos borrados recuperables. Use un medio externo siempre que pueda.!C_RESET!
+set "_wds_cf="
+if /i "!FORENSIC_LANG!"=="EN" set /p _wds_cf="!C_PROMPT!Continue anyway on the same volume? [Y/N]: !C_RESET!"
+if /i not "!FORENSIC_LANG!"=="EN" set /p _wds_cf="!C_PROMPT!¿Continuar igualmente en el mismo volumen? [S/N]: !C_RESET!"
+if /i "!_wds_cf!"=="Y" set "_wds_cf=S"
+if /i "!_wds_cf!"=="S" goto WDS_ACCEPTED
+set "_WDS_OK=0"
+call :LOG_EVENT "!_wds_mod!: destino !_wds_dest! en el mismo volumen que el origen (!_wds_sl!:). El operador NO lo acepto; se vuelve a pedir el destino."
+exit /b 0
+:WDS_ACCEPTED
+call :LOG_EVENT "!_wds_mod!: ADVERTENCIA ACEPTADA POR EL OPERADOR - el destino !_wds_dest! esta en el mismo volumen que el origen (!_wds_sl!:). La escritura de la evidencia altera el espacio libre de ese volumen."
+exit /b 0
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - AUD R-F09] UNIQUE_DIR <nombre_de_variable>
+:: Si la carpeta de evidencia que contiene la variable ya existe y NO esta vacia
+:: (una adquisicion anterior de la misma VM), se le anade "_<marca UTC>" para que
+:: la nueva adquisicion no se mezcle con la anterior ni la sobrescriba. Mismo
+:: criterio que ya seguian los modulos de Hyper-V. Se registra en el diario.
+:: ---------------------------------------------------------------------------
+:UNIQUE_DIR
+set "_ud_p=!%~1!"
+if not defined _ud_p exit /b 0
+if not exist "!_ud_p!\" exit /b 0
+:: [v3.1 - AUD R3-15] Ocupada = contiene algun ARCHIVO (en cualquier subcarpeta).
+:: Un esqueleto de carpetas vacias de un intento cancelado ya no fuerza el sufijo.
+set "_ud_used="
+for /f "delims=" %%Z in ('dir /s /b /a-d "!_ud_p!" 2^>nul') do set "_ud_used=1"
+if not defined _ud_used exit /b 0
+call :UTCNOW _ud_ts COMPACT
+set "%~1=!_ud_p!_!_ud_ts!"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] !_ud_p! already holds an acquisition: using !_ud_p!_!_ud_ts!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] !_ud_p! ya contiene una adquisicion: se usa !_ud_p!_!_ud_ts!!C_RESET!
+:: [R3-15] En este punto DEST aun apunta a la evidencia ANTERIOR: el asiento
+:: caia en un diario ajeno. Se escribe en el diario GLOBAL de la sesion.
+set "_ud_dest=!DEST!"
+set "DEST="
+call :LOG_EVENT "Carpeta de evidencia !_ud_p! ya ocupada por una adquisicion anterior: la nueva se guarda en !_ud_p!_!_ud_ts! (proteccion contra sobrescritura)."
+set "DEST=!_ud_dest!"
+set "_ud_dest="
+exit /b 0
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - AUD F-16] VOLATILITY_NOTE <modulo>
+:: El aviso de orden de volatilidad (RFC 3227: lo mas volatil primero) solo
+:: existia en la imagen de disco. El triaje en vivo (KAPE) y la copia logica
+:: tambien modifican el estado del sistema (procesos, cache, marcas de acceso):
+:: si aun no se ha volcado la RAM se avisa y se registra. No se bloquea: puede
+:: haber motivos legitimos (sin privilegios, RAM ya adquirida por otro medio).
+:: ---------------------------------------------------------------------------
+:VOLATILITY_NOTE
+if defined RAM_DUMP_DONE exit /b 0
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Order of volatility ^(RFC 3227^): no RAM dump has been taken in this session.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Orden de volatilidad ^(RFC 3227^): en esta sesion no se ha volcado la RAM.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    This operation changes the live system state. Consider dumping RAM first ^(menu 1^).!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    Esta operacion modifica el estado del sistema vivo. Valore volcar antes la RAM ^(menu 1^).!C_RESET!
+call :LOG_EVENT "%~1: se ejecuta SIN volcado de RAM previo en esta sesion (orden de volatilidad, RFC 3227). Aviso mostrado al operador."
+exit /b 0
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - AUD S-05] MARK_PARTIAL <ruta_archivo> <modulo>
+:: Tras un fallo o un aborto, la salida de qemu-img conservaba el nombre de una
+:: imagen COMPLETA ("disco_caliente.raw"): quien recibiera la carpeta no podia
+:: distinguirla de una buena. Se renombra a "<nombre>_PARCIAL.<ext>" (no se borra:
+:: puede contener datos utiles y su existencia es un hecho del expediente) y se
+:: registra. Deja la ruta nueva en !_MP_NEW!.
+:: ---------------------------------------------------------------------------
+:MARK_PARTIAL
+set "_MP_NEW="
+set "_mp_f=%~1"
+if not defined _mp_f exit /b 0
+if not exist "!_mp_f!" exit /b 0
+for %%F in ("!_mp_f!") do set "_mp_dir=%%~dpF" & set "_mp_n=%%~nF" & set "_mp_x=%%~xF"
+set "_MP_NEW=!_mp_dir!!_mp_n!_PARCIAL!_mp_x!"
+if exist "!_MP_NEW!" call :UTCNOW _mp_ts COMPACT
+if exist "!_MP_NEW!" set "_MP_NEW=!_mp_dir!!_mp_n!_PARCIAL_!_mp_ts!!_mp_x!"
+move /y "!_mp_f!" "!_MP_NEW!" >nul 2>&1
+if not exist "!_MP_NEW!" goto MP_MOVE_FAIL
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Partial output kept as: !_MP_NEW!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Salida parcial conservada como: !_MP_NEW!!C_RESET!
+call :LOG_EVENT "%~2: SALIDA PARCIAL (fallo o aborto) renombrada para que no se confunda con una imagen completa: !_mp_f! -> !_MP_NEW!. No es una adquisicion completa."
+:: [v3.1 - AUD R3-05] Argumentos 3 a 5 opcionales: archivos que acompanan a la
+:: salida (log de errores de qemu-img, referencias T_inicio/T_fin). Siguen al
+:: renombrado para no quedar huerfanos con el nombre de una imagen completa.
+if not "%~3"=="" call :MP_COMPANION "%~3" "%~2"
+if not "%~4"=="" call :MP_COMPANION "%~4" "%~2"
+if not "%~5"=="" call :MP_COMPANION "%~5" "%~2"
+exit /b 0
+:MP_COMPANION
+set "_mpc_f=%~1"
+if not exist "!_mpc_f!" exit /b 0
+for %%F in ("!_mpc_f!") do set "_mpc_dir=%%~dpF" & set "_mpc_n=%%~nF" & set "_mpc_x=%%~xF"
+set "_mpc_new=!_mpc_dir!!_mpc_n!_PARCIAL!_mpc_x!"
+if exist "!_mpc_new!" call :UTCNOW _mpc_ts COMPACT
+if exist "!_mpc_new!" set "_mpc_new=!_mpc_dir!!_mpc_n!_PARCIAL_!_mpc_ts!!_mpc_x!"
+move /y "!_mpc_f!" "!_mpc_new!" >nul 2>&1
+if not exist "!_mpc_new!" call :LOG_EVENT "%~2: no se pudo renombrar el archivo asociado a la salida parcial (sigue como !_mpc_f!)."
+if not exist "!_mpc_new!" exit /b 0
+call :LOG_EVENT "%~2: archivo asociado a la salida parcial renombrado: !_mpc_f! -> !_mpc_new!"
+exit /b 0
+:MP_MOVE_FAIL
+:: [R3-04] Si el renombrado falla (archivo aun abierto o bloqueado) NO se
+:: afirma que se renombro: se deja un testigo junto al archivo y se registra.
+set "_MP_NEW=!_mp_f!"
+>"!_mp_f!.PARCIAL.txt" echo ESTE ARCHIVO ES UNA SALIDA PARCIAL ^(fallo o aborto^) Y NO UNA IMAGEN COMPLETA: !_mp_f! 2>nul
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Could not rename the partial output. A marker was written: !_mp_f!.PARCIAL.txt!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se pudo renombrar la salida parcial. Se dejo un testigo: !_mp_f!.PARCIAL.txt!C_RESET!
+call :LOG_EVENT "%~2: SALIDA PARCIAL que NO se pudo renombrar (archivo bloqueado o en uso): !_mp_f! conserva su nombre pero NO es una imagen completa. Testigo: !_mp_f!.PARCIAL.txt"
+exit /b 0
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - AUD R-F08/S-06] CHECK_FREE_SPACE <carpeta> <bytes_necesarios> <modulo>
+:: Compara bytes necesarios con el espacio libre del volumen de destino. La
+:: aritmetica de cmd es de 32 bits: la comparacion se hace en PowerShell (Int64).
+:: !_CFS_OK!: 1 = continuar, 0 = el operador decidio no continuar. Si no se puede
+:: medir (UNC, sin PowerShell, bytes desconocidos) se continua sin bloquear.
+:: ---------------------------------------------------------------------------
+:CHECK_FREE_SPACE
+set "_CFS_OK=1"
+if not defined PS_AVAILABLE exit /b 0
+if "%~2"=="" exit /b 0
+if "%~2"=="0" exit /b 0
+set "AMB_FD=%~1"
+set "AMB_FN=%~2"
+set "_cfs_r="
+for /f "usebackq tokens=1,2" %%A in (`powershell -NoProfile -Command "$f=-1; try{ $f=(New-Object IO.DriveInfo([IO.Path]::GetPathRoot($env:AMB_FD))).AvailableFreeSpace }catch{}; $n=[int64]$env:AMB_FN; if($f -lt 0){'UNKNOWN -1'} elseif($f -gt ($n + 104857600)){'OK '+$f} else {'SHORT '+$f}" 2^>nul`) do set "_cfs_r=%%A" & set "_cfs_f=%%B"
+set "AMB_FD=" & set "AMB_FN="
+if not "!_cfs_r!"=="SHORT" exit /b 0
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] NOT ENOUGH SPACE: about %~2 bytes are needed and the destination has !_cfs_f! free.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] ESPACIO INSUFICIENTE: se necesitan unos %~2 bytes y el destino tiene !_cfs_f! libres.!C_RESET!
+set "_cfs_cf="
+if /i "!FORENSIC_LANG!"=="EN" set /p _cfs_cf="!C_PROMPT!Continue anyway? [Y/N]: !C_RESET!"
+if /i not "!FORENSIC_LANG!"=="EN" set /p _cfs_cf="!C_PROMPT!¿Continuar igualmente? [S/N]: !C_RESET!"
+if /i "!_cfs_cf!"=="Y" set "_cfs_cf=S"
+if /i "!_cfs_cf!"=="S" (
+    call :LOG_EVENT "%~3: ESPACIO INSUFICIENTE ACEPTADO por el operador (necesario %~2, libre !_cfs_f! bytes)."
+    exit /b 0
+)
+set "_CFS_OK=0"
+call :LOG_EVENT "%~3: no se continua por espacio insuficiente (necesario %~2, libre !_cfs_f! bytes)."
+exit /b 0
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - AUD S-06] CHECK_RAW_SPACE <origen> <carpeta_destino> <formato> <modulo>
+:: La salida RAW de qemu-img ocupa el tamano VIRTUAL del disco (con -S 0 se
+:: escribe entero), aunque el origen dinamico ocupe mucho menos. Sin comprobarlo,
+:: la conversion llenaba el medio y fallaba a mitad. Se compara el "virtual-size"
+:: de "qemu-img info" con el espacio libre del destino. Rutas por ENTORNO.
+:: Se toma el MAYOR virtual-size del JSON: el primero que aparece es el de la capa
+:: de archivo ("file"), no el del disco virtual (detectado por la prueba F-27).
+:: !_CRS_OK!: 1 = continuar, 0 = volver/cancelar. Si no se puede medir (UNC,
+:: qemu-img que no informa), se avisa y se continua: no se bloquea a ciegas.
+:: ---------------------------------------------------------------------------
+:CHECK_RAW_SPACE
+set "_CRS_OK=1"
+if not defined PS_AVAILABLE exit /b 0
+if not exist "!QEMU_IMG!" exit /b 0
+set "AMB_QI=!QEMU_IMG!"
+set "AMB_QS=%~1"
+set "AMB_QD=%~2"
+set "AMB_QF=%~3"
+set "_crs_r="
+for /f "usebackq tokens=1-3" %%A in (`powershell -NoProfile -Command "$j = (& $env:AMB_QI info --output=json -U -f $env:AMB_QF $env:AMB_QS 2>$null) | Out-String; $v=-1; foreach($m in [regex]::Matches($j,'virtual-size.:\s*(\d+)')){ $x=[int64]$m.Groups[1].Value; if($x -gt $v){$v=$x} }; $f=-1; try{ $f=(New-Object IO.DriveInfo([IO.Path]::GetPathRoot($env:AMB_QD))).AvailableFreeSpace }catch{}; $r='UNKNOWN'; if($v -ge 0 -and $f -ge 0){ if($f -gt ($v + 104857600)){$r='OK'}else{$r='SHORT'} }; Write-Output ($r+' '+$v+' '+$f)" 2^>nul`) do set "_crs_r=%%A" & set "_crs_v=%%B" & set "_crs_f=%%C"
+set "AMB_QI=" & set "AMB_QS=" & set "AMB_QD=" & set "AMB_QF="
+if "!_crs_r!"=="OK" (
+    call :LOG_EVENT "%~4: espacio comprobado. Tamano virtual !_crs_v! bytes; libre en destino !_crs_f! bytes."
+    exit /b 0
+)
+if not "!_crs_r!"=="SHORT" (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Free space at the destination could not be checked against the virtual size.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No se pudo comprobar el espacio libre del destino frente al tamano virtual.!C_RESET!
+    call :LOG_EVENT "%~4: NO se pudo comprobar el espacio libre del destino (destino de red o qemu-img sin tamano virtual). Se continua."
+    exit /b 0
+)
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] NOT ENOUGH SPACE: the RAW output needs !_crs_v! bytes ^(virtual size^) and the destination has !_crs_f! free.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] ESPACIO INSUFICIENTE: la salida RAW necesita !_crs_v! bytes ^(tamano virtual^) y el destino tiene !_crs_f! libres.!C_RESET!
+set "_crs_cf="
+if /i "!FORENSIC_LANG!"=="EN" set /p _crs_cf="!C_PROMPT!Continue anyway (it will most likely fail midway)? [Y/N]: !C_RESET!"
+if /i not "!FORENSIC_LANG!"=="EN" set /p _crs_cf="!C_PROMPT!¿Continuar igualmente (lo mas probable es que falle a mitad)? [S/N]: !C_RESET!"
+if /i "!_crs_cf!"=="Y" set "_crs_cf=S"
+if /i "!_crs_cf!"=="S" (
+    call :LOG_EVENT "%~4: ESPACIO INSUFICIENTE ACEPTADO por el operador (necesario !_crs_v!, libre !_crs_f! bytes)."
+    exit /b 0
+)
+set "_CRS_OK=0"
+call :LOG_EVENT "%~4: cancelado por espacio insuficiente en el destino (necesario !_crs_v!, libre !_crs_f! bytes)."
+exit /b 0
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - AUD R-F05] DEST_INSIDE_SRC <destino> <carpeta_origen>
+:: Deja !_DIS_IN!=1 si el destino es la carpeta de origen o esta DENTRO de ella.
+:: Copiar una carpeta dentro de si misma hace que robocopy /E vuelva a copiar lo
+:: que acaba de escribir: recursion hasta el limite de longitud de ruta, una
+:: copia que nunca termina y que contamina lo adquirido. No se advierte: se
+:: BLOQUEA, porque el resultado nunca puede ser valido.
+:: Comparacion sin distinguir mayusculas, sobre rutas completas con "\" final.
+:: ---------------------------------------------------------------------------
+:DEST_INSIDE_SRC
+set "_DIS_IN="
+set "_dis_d=%~1"
+set "_dis_s=%~2"
+if not defined _dis_d exit /b 0
+if not defined _dis_s exit /b 0
+for %%F in ("!_dis_d!") do set "_dis_d=%%~fF"
+for %%F in ("!_dis_s!.") do set "_dis_s=%%~fF"
+if not "!_dis_d:~-1!"=="\" set "_dis_d=!_dis_d!\"
+if not "!_dis_s:~-1!"=="\" set "_dis_s=!_dis_s!\"
+call :LEN _dis_s _dis_n
+for %%N in (!_dis_n!) do set "_dis_pref=!_dis_d:~0,%%N!"
+if /i "!_dis_pref!"=="!_dis_s!" set "_DIS_IN=1"
+exit /b 0
+
+:: ---------------------------------------------------------------------------
 :: SANITIZE_NAME - %1 = nombre crudo (de VM, de snapshot...). Deja en !_SN_OUT!
 :: una version usable a la vez como nombre de CARPETA y de ARCHIVO.
 :: Antes solo se sustituian "/" y ":", y el nombre de archivo de salida usaba el
@@ -4345,6 +5000,12 @@ exit /b 0
 :: & | < > * ? y espacios, el recorte a 64 y el nombre vacio: salida identica.
 :SANITIZE_NAME
 set "_sn_in=%~1"
+:: [v3.1 - AUD R3-07] Entrada alternativa :SN_CORE: el llamador deja el nombre en
+:: !_sn_in! en vez de pasarlo como argumento. Un "call :X "!var!"" vuelve a
+:: expandir "%" y "!" y duplica "^": el nombre ya llegaba danado. Opcionales:
+:: !_sn_max! (ultimo indice, por defecto 63) y !_sn_strict! (sustituye ademas
+:: ^ % ! , que rompen la expansion de cmd al reutilizar el nombre en rutas).
+:SN_CORE
 :: Entrada alternativa: el llamador deja el nombre en _sn_in y llama aqui. Sirve
 :: para rutas que escribe el operador (Docker, ADB): pasarlas como argumento de
 :: call expone % y ^ a una segunda pasada del analizador y una comilla rompe el
@@ -4352,8 +5013,13 @@ set "_sn_in=%~1"
 :SANITIZE_NAME_IN
 set "_SN_OUT="
 if not defined _sn_in goto SN_FALLBACK
+set "_sn_lim=63"
+if defined _sn_max set "_sn_lim=%_sn_max%"
+:: Acento circunflejo literal para la comparacion de :SN_ONE (en esta linea no hay
+:: signos de exclamacion, asi que el "^" entre comillas se guarda tal cual).
+set "_sn_k=^"
 set "_sn_fin=0"
-for /l %%I in (0,1,63) do if "!_sn_fin!"=="0" call :SN_ONE %%I
+for %%M in (!_sn_lim!) do for /l %%I in (0,1,%%M) do if "!_sn_fin!"=="0" call :SN_ONE %%I
 if not defined _SN_OUT goto SN_FALLBACK
 exit /b 0
 :SN_ONE
@@ -4361,6 +5027,9 @@ set "_sn_c=!_sn_in:~%~1,1!"
 if "!_sn_c!"=="" set "_sn_fin=1"
 if "!_sn_fin!"=="1" exit /b 0
 set "_sn_bad=0"
+if defined _sn_strict if "!_sn_c!"=="^!" set "_sn_bad=1"
+if defined _sn_strict if "!_sn_c!"=="%%" set "_sn_bad=1"
+if defined _sn_strict if "!_sn_c!"=="!_sn_k!" set "_sn_bad=1"
 if "!_sn_c!"=="\" set "_sn_bad=1"
 if "!_sn_c!"=="/" set "_sn_bad=1"
 if "!_sn_c!"==":" set "_sn_bad=1"
@@ -4376,6 +5045,62 @@ if "!_sn_bad!"=="0" set "_SN_OUT=!_SN_OUT!!_sn_c!"
 exit /b 0
 :SN_FALLBACK
 set "_SN_OUT=evidencia_sin_nombre"
+exit /b 0
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - AUD R-F10/W-12] SANITIZE_FILENAME <nombre_de_variable>
+:: Los nombres de salida tecleados por el operador (volcado de RAM, imagen de
+:: disco, copia logica) se usaban tal cual: "..\x" sacaba la evidencia de su
+:: carpeta, "CON" o "NUL" son dispositivos y no archivos, y los puntos finales los
+:: elimina Windows en silencio (la comprobacion de "ya existe" miraba otro nombre).
+:: Se aplica :SANITIZE_NAME (separadores, comodines, & y espacios) y ademas se
+:: neutralizan nombres solo de puntos, puntos finales y nombres reservados. Si el
+:: nombre cambia se avisa y se registra.
+:: ---------------------------------------------------------------------------
+:: [v3.1 - AUD R3-07] El nombre se lee por variable (:SN_CORE), no como argumento
+:: de "call", y se sustituyen tambien ^ % ! . El recorte a 64 caracteres se aplica
+:: a la BASE y la extension (1 a 8 caracteres tras el ultimo punto) se conserva:
+:: antes "<62 letras>.raw" quedaba en "...B.r".
+:SANITIZE_FILENAME
+set "_sf_orig=!%~1!"
+set "_sn_in=!_sf_orig!"
+set "_sn_max=127"
+set "_sn_strict=1"
+call :SN_CORE
+set "_sn_max="
+set "_sn_strict="
+set "_sf=!_SN_OUT!"
+set "_sf_x="
+set "_sf_dot="
+call :LEN _sf _sf_len
+for %%N in (!_sf_len!) do for /l %%I in (%%N,-1,1) do if not defined _sf_dot if "!_sf:~%%I,1!"=="." set "_sf_dot=%%I"
+if not defined _sf_dot goto SF_NOEXT
+for %%P in (!_sf_dot!) do set "_sf_b=!_sf:~0,%%P!" & set "_sf_x=!_sf:~%%P!"
+if "!_sf_x:~1!"=="" goto SF_NOEXT
+if not "!_sf_x:~9!"=="" goto SF_NOEXT
+set "_sf_bd=!_sf_b:.=!"
+if not defined _sf_bd goto SF_NOEXT
+goto SF_JOIN
+:SF_NOEXT
+set "_sf_b=!_sf!"
+set "_sf_x="
+:SF_JOIN
+set "_sf=!_sf_b:~0,64!!_sf_x!"
+:SF_TRIM
+if not defined _sf goto SF_EMPTY
+if "!_sf:~-1!"=="." set "_sf=!_sf:~0,-1!" & goto SF_TRIM
+:SF_EMPTY
+set "_sf_dots="
+if defined _sf set "_sf_dots=!_sf:.=!"
+if not defined _sf_dots set "_sf=evidencia_sin_nombre"
+for /f "tokens=1 delims=." %%B in ("!_sf!") do set "_sf_base=%%B"
+for %%R in (CON PRN AUX NUL COM1 COM2 COM3 COM4 COM5 COM6 COM7 COM8 COM9 LPT1 LPT2 LPT3 LPT4 LPT5 LPT6 LPT7 LPT8 LPT9) do if /i "!_sf_base!"=="%%R" set "_sf=_!_sf!"
+set "%~1=!_sf!"
+if "!_sf!"=="!_sf_orig!" exit /b 0
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] File name adjusted to a valid one: !_sf!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Nombre de archivo ajustado a uno valido: !_sf!!C_RESET!
+set "LE_MSG=Nombre de salida saneado: '!_sf_orig!' -> '!_sf!' (caracteres no validos, puntos, longitud o nombre reservado de Windows)."
+call :LOG_EVENT "*"
 exit /b 0
 
 :: ---------------------------------------------------------------------------
@@ -4403,6 +5128,28 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Could not create the folder: !_ed_
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se pudo crear la carpeta: !_ed_path!!C_RESET!
 call :LOG_EVENT "Error: no se pudo crear la carpeta de evidencia !_ed_path!. Causas habituales: permisos, MAX_PATH o falta de espacio."
 pause
+exit /b 0
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - PRUEBA REAL RR-06] TRIM_DEST_SLASH <variable> - quita la(s) barra(s)
+:: final(es) de un destino YA validado. Medido en el equipo del autor: con el
+:: destino "S:\" la ruta quedaba "S:\\Host\Adquisicion\..." y con doble barra cmd
+:: falla en dir, del y ren ("No se ha encontrado la ruta de acceso de la red"),
+:: de modo que la proteccion contra sobrescritura W-01 NO detectaba una imagen
+:: previa y el _test_write.tmp quedaba en la carpeta de la evidencia. Una raiz
+:: "X:\" queda "X:" y todos los llamadores le anaden "\subcarpeta". Los archivos
+:: se escriben en la misma carpeta que antes. Autorizado por el autor. PLANA.
+:: ---------------------------------------------------------------------------
+:TRIM_DEST_SLASH
+set "_tds_v=!%~1!"
+:TDS_LOOP
+if not defined _tds_v exit /b 0
+if not "!_tds_v:~-1!"=="\" goto TDS_SET
+if "!_tds_v:~1!"=="" goto TDS_SET
+set "_tds_v=!_tds_v:~0,-1!"
+goto TDS_LOOP
+:TDS_SET
+set "%~1=!_tds_v!"
 exit /b 0
 
 :VALIDATE_DEST_DIR
@@ -4602,13 +5349,10 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Cargando y organizando todos
 echo.
 
 :: Generar script PowerShell temporal para el menu de selección interactiva
-:: Nombres con GUID, no fijos: dos instancias del framework a la vez se pisaban
-:: el .ps1 y la eleccion de target, la misma clase de fallo ya corregida en el
-:: Write Blocker y en los listados de discos.
-call :NEWGUID _km_guid
-set "_km_ps1=%TEMP%\kape_menu_!_km_guid!.ps1"
-set "_km_out=%TEMP%\kape_target_!_km_guid!.txt"
-if exist "!_km_out!" del "!_km_out!"
+call :NEWGUID _KM_GUID
+set "_KM_PS1=!TEMP!\kape_menu_!_KM_GUID!.ps1"
+set "_KM_TXT=!TEMP!\kape_target_!_KM_GUID!.txt"
+if exist "!_KM_TXT!" del "!_KM_TXT!"
 
 :: Enumerar miembros sobre una COLECCION -(Get-ChildItem ...).BaseName- es
 :: sintaxis de PowerShell 3.0 en adelante, y $targets.Count sobre un resultado de
@@ -4628,8 +5372,10 @@ if exist "!_km_out!" del "!_km_out!"
 :: El "^" del ancla de la expresion regular se DUPLICA: dentro de este bloque cmd
 :: se come un "^" y el .ps1 salia con '\d+$', sin ancla de inicio, de modo que una
 :: entrada como "abc12" pasaba la comprobacion de digitos.
+:: [v3.1 - AUD R-02] Comilla simple duplicada: la ruta de instalacion va a un literal '...'.
+set "_km_base_ps=!BASE_PATH:'=''!"
 (
-echo $targets = @^(Get-ChildItem -Path '!BASE_PATH!\Triaje\kape\Targets' -Recurse -Filter *.tkape ^| ForEach-Object { $_.BaseName }^)
+echo $targets = @^(Get-ChildItem -Path '!_km_base_ps!\Triaje\kape\Targets' -Recurse -Filter *.tkape ^| ForEach-Object { $_.BaseName }^)
 echo $i = 1
 echo $targets ^| ForEach-Object {
 echo     Write-Host ^("{0,3}. {1,-30}" -f $i, $_^) -NoNewline
@@ -4640,23 +5386,25 @@ echo Write-Host "`n"
 if /i "!FORENSIC_LANG!"=="EN" echo $sel = Read-Host "Type the NUMBER of the Target you want to use (0 to go back)"
 if /i not "!FORENSIC_LANG!"=="EN" echo $sel = Read-Host "Escribe el NUMERO del Target que deseas utilizar (0 para volver)"
 echo if ^($sel -match '^^\d+$' -and $sel -gt 0 -and $sel -le $targets.Count^) {
-echo     [IO.File]::WriteAllText^("$env:TEMP\kape_target_!_km_guid!.txt", $targets[$sel-1]^)
+echo     [IO.File]::WriteAllText^($args[0], $targets[$sel-1]^)
 echo }
-) > "!_km_ps1!"
+) > "!_KM_PS1!"
 
-:: Ejecutar el script (muestra el menu en pantalla interactiva). -NoProfile como en
-:: el resto del framework: un perfil del host no debe ejecutarse en este proceso.
-powershell -NoProfile -ExecutionPolicy Bypass -File "!_km_ps1!"
+:: Ejecutar el script (muestra el menu en pantalla interactiva)
+:: [v3.1 - AUD W-15/S-14] -NoProfile: sin el, el perfil de PowerShell del
+:: equipo analizado se ejecutaba con privilegios de administrador. Los nombres
+:: temporales llevan un GUID para que no puedan plantarse de antemano.
+powershell -NoProfile -ExecutionPolicy Bypass -File "!_KM_PS1!" "!_KM_TXT!"
 
 :: Recuperar la selección
 set "TARGET="
-if exist "!_km_out!" (
-    set /p TARGET=<"!_km_out!"
-    del "!_km_out!"
+if exist "!_KM_TXT!" (
+    set /p TARGET=<"!_KM_TXT!"
+    del "!_KM_TXT!"
 )
 
 :: Limpiar el script temporal
-if exist "!_km_ps1!" del "!_km_ps1!"
+if exist "!_KM_PS1!" del "!_KM_PS1!"
 
 if "!TARGET!"=="" goto MENU_ARTEFACTOS
 goto CONFIG_EJECUCION
@@ -4697,6 +5445,8 @@ if not defined IS_ADMIN (
     goto MENU_ARTEFACTOS
 )
 
+call :VOLATILITY_NOTE "Triaje KAPE"
+
 :: --- Configuración de Origen ---
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Drives available on the system:!C_RESET!
@@ -4729,6 +5479,7 @@ if "!DEST!"=="0" set "DEST=" & goto MENU_ARTEFACTOS
 if "!DEST!"=="" set "DEST=!DEFAULT_DEST!"
 call :VALIDATE_DEST_DIR "!DEST!"
 if not "!_VD_OK!"=="1" goto KAPE_DEST_ASK
+call :TRIM_DEST_SLASH DEST
 :: El triaje tampoco puede escribir en el volumen que lee: el destino por defecto
 :: vive bajo la carpeta del script, y con el script en C: pulsar Enter dejaba
 :: --tsource C: --tdest C:\...\Evidencias (visto en un ConsoleLog real), que
@@ -4743,9 +5494,13 @@ call :ADQ_CHECK_DEST_NOT_SOURCE
 set "DRV_LETTER=!_k_sv_dl!"
 set "DRV_PATH=!_k_sv_dp!"
 if "!_ADQ_DVS_OK!"=="0" goto KAPE_DEST_ASK
+:: [v3.1 - FUSION repo + AUD F-03/R-F11] El bloqueo de arriba compara letras; el aviso de v3.1
+:: detecta ademas un recurso UNC que apunta al propio equipo (\\localhost\C$).
+call :WARN_DEST_SAME_VOLUME "!DEST!" "!SRC!" "Triaje KAPE"
+if not "!_WDS_OK!"=="1" goto KAPE_DEST_ASK
 
 :: Timestamp ISO 8601 (necesario antes del menu para usar como nombre por defecto)
-for /f "usebackq delims=" %%T in (`powershell -NoProfile -Command "Get-Date -Format 'yyyyMMdd_HHmmss'"`) do set "KAPE_DATE=%%T"
+for /f "usebackq delims=" %%T in (`powershell -NoProfile -Command "(Get-Date).ToString('yyyyMMdd_HHmmss',[Globalization.CultureInfo]::InvariantCulture)"`) do set "KAPE_DATE=%%T"
 if "!KAPE_DATE!"=="" set "KAPE_DATE=%DATE:~-4%%DATE:~3,2%%DATE:~0,2%"
 
 :: --- Formato de contenedor para la evidencia ---
@@ -4877,11 +5632,12 @@ if !_kape_el! equ 0 (
         if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] nada. Revise el ConsoleLog de KAPE en la carpeta de destino.!C_RESET!
         call :LOG_EVENT "Triaje KAPE: kape.exe termino con codigo 0 pero NO existe contenedor .zip ni .vhdx en !DEST!. NO se declara adquisicion: el codigo 0 de esta herramienta no acredita que se haya recogido nada. Target=!TARGET!."
     ) else (
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Extraction completed successfully at:
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Extracción completada exitosamente en:
-        echo     !DEST!!C_RESET!
-        call :LOG_EVENT "Extraccion KAPE completada. Contenedor producido: !_kape_hash_file!"
-        call :HASH_EVIDENCE FILE "!_kape_hash_file!" "*" "!_kape_hash_rep!" "KAPE_Triaje"
+        rem [v3.1 - PRUEBA REAL RR-05] Tampoco el contenedor prueba que se recogiera algo:
+        rem en el equipo del autor KAPE salio 0, copio 0 de 1319 archivos y dejo un zip
+        rem de 1 KB que se anunciaba como extraccion completada. El veredicto sale ahora
+        rem del recuento que KAPE escribe en su ConsoleLog. Autorizado por el autor.
+        call :KAPE_COPY_VERDICT
+        call :HASH_EVIDENCE FILE "!_kape_hash_file!" "*" "!_kape_hash_rep!" "KAPE_Triaje" !_kv_hashmode!
     )
 ) else (
     echo.
@@ -4893,6 +5649,60 @@ if !_kape_el! equ 0 (
 echo.
 pause
 goto MENU_PRINCIPAL
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - PRUEBA REAL RR-05] KAPE_COPY_VERDICT - veredicto del triaje a partir del
+:: recuento que KAPE escribe en su ConsoleLog ("Copied X out of Y files ... File
+:: copy errors: E"). Medido en el equipo del autor con KAPE 1.3.0.2: codigo 0,
+:: "Copied 0 out of 1,319 files", zip de 1 151 bytes. Solo LEE el ConsoleLog; no
+:: cambia lo que KAPE recoge ni borra nada. Las cifras se limpian de separadores de
+:: miles. Entrada: DEST. Salida: _kv_hashmode (vacio, PARCIAL o NOVERIF) y diario.
+:: Subrutina PLANA.
+:: ---------------------------------------------------------------------------
+:KAPE_COPY_VERDICT
+set "_kv_c="
+set "_kv_t="
+set "_kv_e="
+set "_kv_hashmode=NOVERIF"
+if not defined PS_AVAILABLE goto KCV_NOVERIF
+set "AMB_KDEST=!DEST!"
+for /f "usebackq tokens=1-3" %%a in (`powershell -NoProfile -Command "$f=Get-ChildItem -LiteralPath $env:AMB_KDEST -Filter '*_ConsoleLog.txt' | Sort-Object LastWriteTime | Select-Object -Last 1; if($f){$l=@(Get-Content -LiteralPath $f.FullName | Where-Object {$_ -match 'Copied [0-9.,]+ out of [0-9.,]+ files'}); if($l.Count -gt 0){$x=$l[-1]; $null=$x -match 'Copied ([0-9.,]+) out of ([0-9.,]+) files'; $c=$matches[1] -replace '\D',''; $t=$matches[2] -replace '\D',''; $e='0'; if($x -match 'File copy errors: ([0-9.,]+)'){$e=$matches[1] -replace '\D',''}; $c+' '+$t+' '+$e}}" 2^>nul`) do (
+    set "_kv_c=%%a"
+    set "_kv_t=%%b"
+    set "_kv_e=%%c"
+)
+set "AMB_KDEST="
+if not defined _kv_e goto KCV_NOVERIF
+if "!_kv_c!"=="0" goto KCV_FAIL
+if not "!_kv_e!"=="0" goto KCV_PARTIAL
+set "_kv_hashmode="
+if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] KAPE triage finished: !_kv_c! of !_kv_t! files copied, 0 copy errors. Folder:!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Triaje KAPE terminado: copiados !_kv_c! de !_kv_t! archivos, 0 errores de copia. Carpeta:!C_RESET!
+echo     !DEST!
+call :LOG_EVENT "Triaje KAPE COMPLETADO segun su ConsoleLog: copiados !_kv_c! de !_kv_t! archivos, 0 errores de copia. Contenedor: !_kape_hash_file!"
+exit /b 0
+:KCV_PARTIAL
+set "_kv_hashmode=PARCIAL"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] KAPE triage PARTIAL: !_kv_c! of !_kv_t! files copied, !_kv_e! copy errors.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] Triaje KAPE PARCIAL: copiados !_kv_c! de !_kv_t! archivos, !_kv_e! errores de copia.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The failed files are listed in the KAPE ConsoleLog and CopyLog in !DEST!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Los archivos fallidos figuran en el ConsoleLog y el CopyLog de KAPE en !DEST!!C_RESET!
+call :LOG_EVENT "Triaje KAPE PARCIAL segun su ConsoleLog: copiados !_kv_c! de !_kv_t! archivos, !_kv_e! errores de copia. Contenedor: !_kape_hash_file!. El contenedor NO contiene todo lo que el target pedia."
+exit /b 0
+:KCV_FAIL
+set "_kv_hashmode=PARCIAL"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] KAPE triage FAILED: 0 of !_kv_t! files copied, !_kv_e! copy errors.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Triaje KAPE FALLIDO: copiados 0 de !_kv_t! archivos, !_kv_e! errores de copia.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] KAPE returned 0 and left a container, but it holds no collected file. See its ConsoleLog in !DEST!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] KAPE devolvio 0 y dejo un contenedor, pero no contiene ningun archivo recogido. Vea su ConsoleLog en !DEST!!C_RESET!
+call :LOG_EVENT "Triaje KAPE FALLIDO segun su ConsoleLog: copiados 0 de !_kv_t! archivos, !_kv_e! errores de copia, aunque kape.exe termino con codigo 0. El contenedor !_kape_hash_file! NO contiene artefactos recogidos; su hash solo identifica ese archivo."
+exit /b 0
+:KCV_NOVERIF
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] KAPE produced a container, but its ConsoleLog has no copy count: completeness NOT verified.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] KAPE produjo un contenedor, pero su ConsoleLog no trae el recuento de copia: completitud NO verificada.!C_RESET!
+echo     !DEST!
+call :LOG_EVENT "Triaje KAPE: contenedor !_kape_hash_file! producido, pero no se encontro en el ConsoleLog la linea 'Copied X out of Y files' (o no hay PowerShell): NO se puede afirmar cuantos archivos se recogieron."
+exit /b 0
 
 :: ===========================================================================
 :: EVALUACION PREVIA A LA ADQUISICION - Identificacion de cifrado
@@ -4961,6 +5771,7 @@ if defined pa_dest set "pa_dest=!pa_dest:"=!"
 if not defined pa_dest set "pa_dest=!DEFAULT_DEST!"
 call :VALIDATE_DEST_DIR "!pa_dest!"
 if not "!_VD_OK!"=="1" exit /b 0
+call :TRIM_DEST_SLASH pa_dest
 set "PA_EVID=!pa_dest!\EvaluacionPrevia"
 call :ENSURE_DIR "!PA_EVID!"
 if not "!_ED_OK!"=="1" exit /b 0
@@ -5052,6 +5863,15 @@ rem arrancaria VBoxSVC y podria reescribir VirtualBox.xml.
 set "PD_LISTA=!BASE_PATH!\Utilidades\Listar-DiscosVM.ps1"
 set "pd_n=0"
 if not exist "!PD_LISTA!" goto PD_PEDIR_RUTA
+:: [v3.1 - AUD W-19/R3-12] El listador usa "Get-ChildItem -Depth" (PowerShell 5.0)
+:: y [pscustomobject] (3.0). Con una version anterior la lista salia VACIA sin
+:: ningun error. Se dice y se pasa a la ruta manual, que no depende del listador.
+if !PS_VER! LSS 5 (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Automatic disk listing requires PowerShell 5.0 ^(detected: !PS_VER!^). Enter the path manually.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] El listado automatico de discos requiere PowerShell 5.0 ^(detectado: !PS_VER!^). Indique la ruta a mano.!C_RESET!
+    call :LOG_EVENT "Listado automatico de discos virtuales no disponible: PS_VER=!PS_VER!, se requiere 5.0. Se pide la ruta manualmente."
+    goto PD_PEDIR_RUTA
+)
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Locating virtual disks...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Localizando discos virtuales...!C_RESET!
@@ -5232,7 +6052,11 @@ if exist "!PA_REP!" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Report saved: !PA_REP!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Informe guardado: !PA_REP!!C_RESET!
     set "DEST=!PA_EVID!"
-    call :HASH_EVIDENCE FILE "!PA_REP!" "" "!PA_EVID!\hashes.sha256" "EvaluacionPrevia"
+    rem [v3.1 - PRUEBA REAL] Hash con el nombre del informe, no "hashes.sha256" fijo:
+    rem HashMyFiles /stext SOBRESCRIBE, y una segunda evaluacion en la misma carpeta
+    rem borraba la referencia de integridad de la primera. Contexto INFORME: no es
+    rem una adquisicion y la cabecera no debe decir que una adquisicion termino.
+    call :HASH_EVIDENCE FILE "!PA_REP!" "" "!PA_REP!.sha256.txt" "EvaluacionPrevia" INFORME
 )
 rem NO se pide al operador que teclee su decision. El diario ya registra QUE se
 rem evaluo, CUANDO y con QUE resultado, que es lo acreditable por la herramienta.
@@ -5246,6 +6070,9 @@ goto MENU_VM
 
 :MENU_VM
 set "HE_MODO="
+:: [v3.1 - AUD R-F] Inventario de herramientas ANTES de cualquier accion directa
+:: del modulo (vmrun suspend, snapshot, Stop-VM, docker, adb), no despues.
+call :TOOL_INVENTORY_ONCE
 cls
 echo !C_BORDER!!LINE!!C_RESET!
 call :HDR TITLE "VIRTUAL MACHINES" "MÁQUINAS VIRTUALES"
@@ -6074,11 +6901,13 @@ if not defined vb_dest (
 )
 call :VALIDATE_DEST_DIR "!vb_dest!"
 if not "!_VD_OK!"=="1" goto ASK_VB_DEST
+call :TRIM_DEST_SLASH vb_dest
 
 :: Crear carpeta organizada
 call :SANITIZE_NAME "!VB_SEL_NAME!"
 set "VB_FOLDER=!_SN_OUT!"
 set "VB_EVIDENCE=!vb_dest!\VirtualBox\!VB_FOLDER!"
+call :UNIQUE_DIR VB_EVIDENCE
 set "DEST=!VB_EVIDENCE!"
 call :ENSURE_DIR "!VB_EVIDENCE!\Disks"
 if not "!_ED_OK!"=="1" goto MENU_VM_VBOX
@@ -6492,11 +7321,13 @@ if not defined vb_mem_dest (
 )
 call :VALIDATE_DEST_DIR "!vb_mem_dest!"
 if not "!_VD_OK!"=="1" goto ASK_VB_MEM_DEST
+call :TRIM_DEST_SLASH vb_mem_dest
 
 :: Crear carpeta organizada
 call :SANITIZE_NAME "!VBR_SEL_NAME!"
 set "VBM_FOLDER=!_SN_OUT!"
 set "VBM_EVIDENCE=!vb_mem_dest!\VirtualBox\!VBM_FOLDER!"
+call :UNIQUE_DIR VBM_EVIDENCE
 set "DEST=!VBM_EVIDENCE!"
 :: El nombre llevaba SOLO el nombre de la VM: "dumpvmcore" NO sobrescribe, asi
 :: que un segundo volcado de la misma VM al mismo destino fallaba con el error
@@ -6929,10 +7760,12 @@ if not defined vbc_dest (
 )
 call :VALIDATE_DEST_DIR "!vbc_dest!"
 if not "!_VD_OK!"=="1" goto ASK_VBC_DEST
+call :TRIM_DEST_SLASH vbc_dest
 
 call :SANITIZE_NAME "!VBC_NAME!"
 set "VBC_FOLDER=!_SN_OUT!"
 set "VBC_EVIDENCE=!vbc_dest!\VirtualBox\!VBC_FOLDER!\Clon_Completo_VirtualBox"
+call :UNIQUE_DIR VBC_EVIDENCE
 set "DEST=!VBC_EVIDENCE!"
 call :ENSURE_DIR "!VBC_EVIDENCE!"
 if not "!_ED_OK!"=="1" goto MENU_VM_VBOX
@@ -7395,6 +8228,7 @@ if not defined vmdk_dest (
 )
 call :VALIDATE_DEST_DIR "!vmdk_dest!"
 if not "!_VD_OK!"=="1" goto ASK_VMDK_DEST
+call :TRIM_DEST_SLASH vmdk_dest
 
 :: Obtener nombre de la VM para carpeta organizada
 for %%F in ("!SELECTED_VM_PATH!") do set "VMW_VMNAME=%%~nxF"
@@ -7402,6 +8236,7 @@ set "VMW_FOLDER=!VMW_VMNAME!"
 set "VMW_FOLDER=!VMW_FOLDER:/=_!"
 set "VMW_FOLDER=!VMW_FOLDER::=_!"
 set "VMW_EVIDENCE=!vmdk_dest!\VMware\!VMW_FOLDER!"
+call :UNIQUE_DIR VMW_EVIDENCE
 set "DEST=!VMW_EVIDENCE!"
 if not exist "!VMW_EVIDENCE!\Disks" mkdir "!VMW_EVIDENCE!\Disks"
 
@@ -7634,6 +8469,7 @@ if not defined vm_dest (
 )
 call :VALIDATE_DEST_DIR "!vm_dest!"
 if not "!_VD_OK!"=="1" goto ASK_VM_DEST
+call :TRIM_DEST_SLASH vm_dest
 
 :: Obtener nombre de la VM para carpeta organizada
 for %%F in ("!vm_dir!") do set "VMW_MEM_NAME=%%~nxF"
@@ -7641,6 +8477,7 @@ set "VMW_MEM_FOLDER=!VMW_MEM_NAME!"
 set "VMW_MEM_FOLDER=!VMW_MEM_FOLDER:/=_!"
 set "VMW_MEM_FOLDER=!VMW_MEM_FOLDER::=_!"
 set "VMW_MEM_EVIDENCE=!vm_dest!\VMware\!VMW_MEM_FOLDER!"
+call :UNIQUE_DIR VMW_MEM_EVIDENCE
 set "DEST=!VMW_MEM_EVIDENCE!"
 set "vm_dest=!VMW_MEM_EVIDENCE!\Memory"
 if not exist "!vm_dest!" mkdir "!vm_dest!"
@@ -7713,7 +8550,7 @@ goto VMWM_SUSPEND_DONE
 :: Suspender es una alteracion MAYOR e irreversible del estado volatil del sujeto
 :: y ESCRIBE archivos nuevos (.vmss/.vmem) DENTRO de la carpeta de la evidencia.
 :: Antes se anunciaba y se ejecutaba sin pedir nada, mientras el metodo analogo de
-:: Hyper-V (HVM_METHOD_SAVE) si pedia [S/N]. ISO/IEC 27037 5.4.3 y 6.8: autorizada,
+:: Hyper-V (HVM_METHOD_SAVE) si pedia [S/N]. ISO/IEC 27037: autorizada,
 :: justificada y registrada.
 echo.
 echo !C_BORDER!!SUBLINE!!C_RESET!
@@ -7801,8 +8638,10 @@ set "_vmwm_ps=!TEMP!\forensic_mem_modified_!_vmwm_ps_guid!.ps1"
 :: PowerShell 2.0 de fabrica de Windows 7 la orden falla, la lista sale VACIA y la
 :: adquisicion de RAM de VMware no copiaba NADA sin decir por que. Se filtra por
 :: PSIsContainer, que es la forma de 2.0 y sigue siendo valida en 5.1.
+:: [v3.1 - AUD R-02] Comilla simple duplicada: la ruta de la VM va a un literal '...'.
+set "_vmwm_q_dir=!vm_dir:'=''!"
 (
-echo $dir = '!vm_dir:'=''!'
+echo $dir = '!_vmwm_q_dir!'
 echo $cutoff = [datetime]::Parse^('!_vmwm_cutoff!'^).ToUniversalTime^(^)
 echo Get-ChildItem -Path ^(Join-Path $dir '*'^) -Include *.vmem,*.vmss -ErrorAction SilentlyContinue ^| Where-Object { -not $_.PSIsContainer -and $_.LastWriteTimeUtc -ge $cutoff } ^| Select-Object -ExpandProperty Name
 ) > "!_vmwm_ps!"
@@ -8120,8 +8959,8 @@ for %%F in ("!vm_dest!\*.vmsn") do >>"!_vmwm_rep!" echo     [ESTADO] %%~nxF = %%
 >>"!_vmwm_rep!" echo      acredita coincidencia con el original mas alla de esta copia.
 >>"!_vmwm_rep!" echo   2. La adquisicion depende de VMware: es VMware quien materializa la RAM en
 >>"!_vmwm_rep!" echo      disco. La integridad de esa escritura es una dependencia del metodo.
->>"!_vmwm_rep!" echo   3. Referencias: ISO/IEC 27037 5.4.3, 6.8 y 6.9; ISO/IEC 27041 7;
->>"!_vmwm_rep!" echo      ISO/IEC 27042 7.2; NIST SP 800-86 3.1.1 y 4.3; ACPO principios 2 y 3.
+>>"!_vmwm_rep!" echo   3. Referencias: ISO/IEC 27037; ISO/IEC 27041;
+>>"!_vmwm_rep!" echo      ISO/IEC 27042; NIST SP 800-86; ACPO principios 2 y 3.
 >>"!_vmwm_rep!" echo ===========================================================================
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Module report written: !_vmwm_rep!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Informe del módulo escrito: !_vmwm_rep!!C_RESET!
@@ -8404,12 +9243,14 @@ if not defined vmw_recon_dest (
 )
 call :VALIDATE_DEST_DIR "!vmw_recon_dest!"
 if not "!_VD_OK!"=="1" goto ASK_VMW_RECON_DEST
+call :TRIM_DEST_SLASH vmw_recon_dest
 
 for %%F in ("!SELECTED_VM_PATH!") do set "VMWR_VMNAME=%%~nxF"
 set "VMWR_FOLDER=!VMWR_VMNAME!"
 set "VMWR_FOLDER=!VMWR_FOLDER:/=_!"
 set "VMWR_FOLDER=!VMWR_FOLDER::=_!"
 set "VMWR_EVIDENCE=!vmw_recon_dest!\VMware\!VMWR_FOLDER!\Reconstruccion_Snapshots"
+call :UNIQUE_DIR VMWR_EVIDENCE
 set "DEST=!VMWR_EVIDENCE!"
 
 for %%X in ("!vmw_recon_src_name!") do set "vmw_recon_base=%%~nX"
@@ -8675,12 +9516,14 @@ if not defined vmwc_dest (
 )
 call :VALIDATE_DEST_DIR "!vmwc_dest!"
 if not "!_VD_OK!"=="1" goto ASK_VMW_CLONE_DEST
+call :TRIM_DEST_SLASH vmwc_dest
 
 for %%F in ("!SELECTED_VM_PATH!") do set "VMWC_VMNAME=%%~nxF"
 set "VMWC_FOLDER=!VMWC_VMNAME!"
 set "VMWC_FOLDER=!VMWC_FOLDER:/=_!"
 set "VMWC_FOLDER=!VMWC_FOLDER::=_!"
 set "VMWC_EVIDENCE=!vmwc_dest!\VMware\!VMWC_FOLDER!\Clon_Completo_VMware"
+call :UNIQUE_DIR VMWC_EVIDENCE
 set "DEST=!VMWC_EVIDENCE!"
 if not exist "!VMWC_EVIDENCE!" mkdir "!VMWC_EVIDENCE!"
 
@@ -9286,6 +10129,12 @@ if /i "!FORENSIC_LANG!"=="EN" if "!_vha_susp!"=="1" echo !C_ACCENT!  DISK ACQUIS
 if /i not "!FORENSIC_LANG!"=="EN" if "!_vha_susp!"=="1" echo !C_ACCENT!  ADQUISICIÓN DE DISCO CON LA VM SUSPENDIDA - FUENTE QUIESCENTE!C_RESET!
 echo !C_BORDER!!SUBLINE!!C_RESET!
 
+:: [v3.1 - AUD S-06/R3-01] Espacio libre frente al tamano virtual ANTES de tocar
+:: la VM: si se comprobara despues del snapshot, cancelar por falta de espacio
+:: dejaria la VM con un snapshot nuevo y ninguna imagen.
+call :CHECK_RAW_SPACE "!_vha_src!" "!_vha_dir!" "vmdk" "Adquisicion en caliente VMware"
+if not "!_CRS_OK!"=="1" exit /b 1
+
 :: Congelacion OPCIONAL previa (opcion 2 del menu de motor). Nunca aborta: si
 :: el snapshot falla se sigue leyendo en caliente sin congelar y se declara.
 if "!VMW_FREEZE!"=="1" call :VMWARE_HOT_SNAPSHOT
@@ -9296,25 +10145,24 @@ set "_vha_report=!_vha_dir!\!_vha_name!_caliente_informe.txt"
 set "_vha_ref_pre=!_vha_dir!\!_vha_name!_caliente_fuente_T_inicio.txt"
 set "_vha_ref_post=!_vha_dir!\!_vha_name!_caliente_fuente_T_fin.txt"
 
-:: Los nombres llevan el prefijo del disco a proposito, igual que los de
-:: :QEMU_CONVERT: con un nombre fijo por carpeta, dos actuaciones en el mismo
-:: destino se pisarian la documentacion.
-if exist "!VMW_HOT_IMG!" (
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] Already exists: !VMW_HOT_IMG!!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] Ya existe: !VMW_HOT_IMG!!C_RESET!
-    set "_vha_ow="
-    if /i "!FORENSIC_LANG!"=="EN" set /p _vha_ow="!C_PROMPT!Overwrite? [Y/N]: !C_RESET!"
-    if /i not "!FORENSIC_LANG!"=="EN" set /p _vha_ow="!C_PROMPT!¿Sobrescribir? [S/N]: !C_RESET!"
-    rem El prompt en ingles ofrece [Y/N]; se acepta Y como S.
-    if /i "!_vha_ow!"=="Y" set "_vha_ow=S"
-    if /I not "!_vha_ow!"=="S" (
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Hot acquisition cancelled.!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Adquisición en caliente cancelada.!C_RESET!
-        call :LOG_EVENT "Adquisicion en caliente cancelada: la imagen ya existia y no se autorizo sobreescribir - !VMW_HOT_IMG!"
-        exit /b 1
-    )
-    del /f "!VMW_HOT_IMG!" >nul 2>&1
-)
+:: Los nombres llevan el prefijo del disco a proposito: :QEMU_CONVERT escribe
+:: "conversion_report.txt" y "destino_hashes.txt" con nombre FIJO por carpeta,
+:: y coincidir con ellos borraria la documentacion de esta adquisicion.
+:: [v3.1 - AUD R-F09] Nunca se borra una imagen anterior. Antes se ofrecia
+:: "Sobrescribir" y se hacia "del" de la adquisicion previa. Ahora, si el nombre
+:: ya existe, se anade un sufijo con la marca de tiempo UTC y se registra.
+if not exist "!VMW_HOT_IMG!" goto VHA_NAME_OK
+call :UTCNOW _vha_tsx COMPACT
+set "_vha_name=!_vha_name!_!_vha_tsx!"
+set "VMW_HOT_IMG=!_vha_dir!\!_vha_name!_caliente.raw"
+set "_vha_hashfile=!_vha_dir!\!_vha_name!_caliente.sha256.txt"
+set "_vha_report=!_vha_dir!\!_vha_name!_caliente_informe.txt"
+set "_vha_ref_pre=!_vha_dir!\!_vha_name!_caliente_fuente_T_inicio.txt"
+set "_vha_ref_post=!_vha_dir!\!_vha_name!_caliente_fuente_T_fin.txt"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] A previous image with that name exists: the new one will be !VMW_HOT_IMG!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Ya existe una imagen con ese nombre: la nueva sera !VMW_HOT_IMG!!C_RESET!
+call :LOG_EVENT "Adquisicion en caliente: ya existia una imagen con el mismo nombre; se conserva y la nueva se guarda como !VMW_HOT_IMG! (proteccion contra sobrescritura)."
+:VHA_NAME_OK
 
 :: Version EXACTA del binario, con build id, para el informe. Se evita el pipe
 :: a findstr: combinado con una ruta entre comillas dentro de un for /f,
@@ -9438,12 +10286,14 @@ if "!_vha_el!"=="2" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Hot acquisition aborted by the operator.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Adquisición en caliente abortada por el operador.!C_RESET!
     call :LOG_EVENT "Adquisicion en caliente ABORTADA por el operador con CTRL+C - T_inicio=!_VHA_TS1! T_corte=!_VHA_TS2! UTC - la imagen queda INCOMPLETA: !VMW_HOT_IMG!"
+    call :MARK_PARTIAL "!VMW_HOT_IMG!" "Adquisicion en caliente VMware" "!VMW_HOT_ERR!" "!_vha_ref_pre!" "!_vha_ref_post!"
     exit /b 1
 )
 if not "!_vha_el!"=="0" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] qemu-img failed reading the disk ^(code !_vha_el!^).!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] qemu-img fallo al leer el disco ^(código !_vha_el!^).!C_RESET!
     call :LOG_EVENT "Error: adquisicion en caliente fallo (codigo !_vha_el!) - origen !_vha_src!"
+    call :MARK_PARTIAL "!VMW_HOT_IMG!" "Adquisicion en caliente VMware" "!VMW_HOT_ERR!" "!_vha_ref_pre!" "!_vha_ref_post!"
     exit /b 1
 )
 if not exist "!VMW_HOT_IMG!" (
@@ -10561,11 +11411,17 @@ for %%F in ("!_vmwq_src!") do set "_vmwq_dir=%%~dpF"
 for %%F in ("!_vmwq_src!") do set "_vmwq_base=%%~nF"
 for %%E in ("!_vmwq_dir!!_vmwq_base!-s*.vmdk" "!_vmwq_dir!!_vmwq_base!-flat*.vmdk") do (
     set /a _vmwq_probed+=1
-    powershell -NoProfile -Command "try{$s=[IO.File]::Open('%%~fE','Open','Read','Read');$s.Close();exit 0}catch{exit 1}" >nul 2>&1
+    rem [v3.1 - AUD S-01] La ruta viaja por variable de ENTORNO, no incrustada en
+    rem un literal '...': el nombre del archivo lo controla quien preparo la
+    rem evidencia y un nombre con comilla simple ejecutaba codigo en el equipo
+    rem del examinador (reproducido en la auditoria, prueba T-10).
+    set "AMB_PROBE_PATH=%%~fE"
+    powershell -NoProfile -Command "try{$s=[IO.File]::Open($env:AMB_PROBE_PATH,'Open','Read','Read');$s.Close();exit 0}catch{exit 1}" >nul 2>&1
     if errorlevel 1 set /a _vmwq_busy+=1
 )
 if "!_vmwq_probed!"=="0" (
-    powershell -NoProfile -Command "try{$s=[IO.File]::Open('!_vmwq_src!','Open','Read','Read');$s.Close();exit 0}catch{exit 1}" >nul 2>&1
+    set "AMB_PROBE_PATH=!_vmwq_src!"
+    powershell -NoProfile -Command "try{$s=[IO.File]::Open($env:AMB_PROBE_PATH,'Open','Read','Read');$s.Close();exit 0}catch{exit 1}" >nul 2>&1
     if errorlevel 1 (set /a _vmwq_busy+=1) else (set /a _vmwq_probed+=1)
 )
 rem Cero archivos sondeados NO es una comprobacion superada.
@@ -11197,7 +12053,7 @@ exit /b 0
 :: paso a traves era el unico disco la pantalla decia "No se encontraron discos
 :: asociados a esta VM" -falso, hay disco- y si convivia con un VHDX se copiaba
 :: solo el VHDX y se cerraba con "Discos copiados exitosamente" mas hashes.
-:: Eso es omision silenciosa de evidencia: ISO/IEC 27037 6.5 exige documentar el
+:: Eso es omision silenciosa de evidencia: ISO/IEC 27037 exige documentar el
 :: alcance real de lo adquirido.
 :: Devuelve !HV_PT_ABORT! definido si el operador decide no continuar.
 :: -----------------------------------------------------------------------
@@ -11373,6 +12229,7 @@ if "!HV_BANG_PATH!"=="1" (
 )
 call :VALIDATE_DEST_DIR "!hv_dest!"
 if not "!_VD_OK!"=="1" goto ASK_HV_DEST
+call :TRIM_DEST_SLASH hv_dest
 
 :: La carpeta llevaba solo el nombre de la VM, y los archivos de disco y de
 :: estado se llaman por GUID: repetir la adquisicion de la MISMA VM hacia que
@@ -11648,7 +12505,7 @@ call :LOG_EVENT "Adquisicion de discos Hyper-V finalizada: !HV_VMNAME! (!hv_copy
 :: leerse como una verificacion origen-contra-copia que este flujo NO hace: los
 :: discos ORIGEN nunca se hashean aqui (estan en el host, pueden ser enormes y
 :: hasta cientos de GB), asi que estos hashes acreditan QUE SON ESTOS ARCHIVOS,
-:: no que sean identicos al origen. ISO/IEC 27042 6.3: no afirmar mas de lo medido.
+:: no que sean identicos al origen. ISO/IEC 27042: no afirmar mas de lo medido.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] SCOPE: these hashes are of the COPIES. The source disks were not hashed,!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] ALCANCE: estos hashes son de las COPIAS. Los discos ORIGEN no se hashearon,!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    so they do NOT prove copy == source. They prove these files have not!C_RESET!
@@ -11909,6 +12766,7 @@ if "!HV_BANG_PATH!"=="1" (
 )
 call :VALIDATE_DEST_DIR "!hvm_dest!"
 if not "!_VD_OK!"=="1" goto ASK_HVM_DEST
+call :TRIM_DEST_SLASH hvm_dest
 
 :: Los archivos de estado se llaman por GUID de VM o de checkpoint: sin marca de
 :: tiempo en la carpeta, una segunda adquisicion Save-VM de la MISMA VM hacia que
@@ -11957,7 +12815,7 @@ if "!HVM_HAS_SAVED!"=="1" (
 :: ese fin, no toca el subsistema de checkpoints, no crea disco diferencial y no
 :: altera la configuracion de la VM. El precio, declarado al operador mas abajo, es
 :: que la VM queda DETENIDA hasta que se reanude. Se prefiere una parada declarada
-:: y reversible antes que escribir en el medio bajo analisis (ISO/IEC 27037 5.4.3).
+:: y reversible antes que escribir en el medio bajo analisis (ISO/IEC 27037).
 goto HVM_METHOD_SAVE
 
 :: --- MÉTODO B: SAVE-VM ---
@@ -12550,11 +13408,18 @@ call :LOG_EVENT "Consolidacion iniciada desde discos adquiridos: !HV_VMNAME!"
 :: TODA la cadena), se VERIFICAN las postcondiciones y se hace por cada disco.
 call :NEWGUID HVC_GUID
 set "HVC_MERGE_PS=!TEMP!\forensic_!HVC_GUID!.ps1"
+:: [v3.1 - AUD S-02] Las rutas van a literales '...' de PowerShell: se duplica la
+:: comilla simple. Sin esto, un destino con apostrofo (O'Brien) rompia el script
+:: de consolidacion y un nombre preparado podia inyectar codigo.
+set "_hvc_q_disks=!HV_DISKS_DIR:'=''!"
+set "_hvc_q_work=!HV_CONS_WORK:'=''!"
+set "_hvc_q_cons=!HV_CONS_DIR:'=''!"
+set "_hvc_q_pref=!hvc_cons_prefix:'=''!"
 > "!HVC_MERGE_PS!" echo Import-Module Hyper-V -ErrorAction Stop
->> "!HVC_MERGE_PS!" echo $disksDir = '!HV_DISKS_DIR:'=''!'
->> "!HVC_MERGE_PS!" echo $workDir = '!HV_CONS_WORK:'=''!'
->> "!HVC_MERGE_PS!" echo $consDir = '!HV_CONS_DIR:'=''!'
->> "!HVC_MERGE_PS!" echo $consPrefix = '!hvc_cons_prefix:'=''!'
+>> "!HVC_MERGE_PS!" echo $disksDir = '!_hvc_q_disks!'
+>> "!HVC_MERGE_PS!" echo $workDir = '!_hvc_q_work!'
+>> "!HVC_MERGE_PS!" echo $consDir = '!_hvc_q_cons!'
+>> "!HVC_MERGE_PS!" echo $consPrefix = '!_hvc_q_pref!'
 >> "!HVC_MERGE_PS!" echo $diskExt = @('.vhdx','.vhd','.vhds','.avhdx','.avhd')
 >> "!HVC_MERGE_PS!" echo $diffExt = @('.avhdx','.avhd')
 >> "!HVC_MERGE_PS!" echo(
@@ -12958,6 +13823,7 @@ if "!HV_BANG_PATH!"=="1" (
 )
 call :VALIDATE_DEST_DIR "!hvc_dest!"
 if not "!_VD_OK!"=="1" goto ASK_HVC_DEST
+call :TRIM_DEST_SLASH hvc_dest
 
 :: Marca de tiempo UTC en la carpeta: Export-VM se niega a escribir sobre una
 :: exportacion previa de la misma VM, y sin la marca una segunda actuacion sobre
@@ -13236,6 +14102,9 @@ exit /b
 
 :MENU_DOCKER
 set "HE_MODO="
+:: [v3.1 - AUD R-F] Inventario de herramientas ANTES de cualquier accion directa
+:: del modulo (vmrun suspend, snapshot, Stop-VM, docker, adb), no despues.
+call :TOOL_INVENTORY_ONCE
 cls
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Verifying Docker availability...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Verificando disponibilidad de Docker...!C_RESET!
@@ -13393,6 +14262,7 @@ if not defined dk_fs_dest (
 )
 call :VALIDATE_DEST_DIR "!dk_fs_dest!"
 if not "!_VD_OK!"=="1" goto ASK_DK_FS_DEST
+call :TRIM_DEST_SLASH dk_fs_dest
 
 set "DK_EVIDENCE=!dk_fs_dest!\Docker\!DK_FOLDER!"
 set "DEST=!DK_EVIDENCE!"
@@ -13487,6 +14357,7 @@ if not defined dk_vol_dest (
 )
 call :VALIDATE_DEST_DIR "!dk_vol_dest!"
 if not "!_VD_OK!"=="1" goto ASK_DK_VOL_DEST
+call :TRIM_DEST_SLASH dk_vol_dest
 
 set "DK_EVIDENCE=!dk_vol_dest!\Docker\!DK_FOLDER!"
 set "DEST=!DK_EVIDENCE!"
@@ -13672,6 +14543,7 @@ if not defined dk_art_dest (
 )
 call :VALIDATE_DEST_DIR "!dk_art_dest!"
 if not "!_VD_OK!"=="1" goto ASK_DK_ART_DEST
+call :TRIM_DEST_SLASH dk_art_dest
 
 set "DK_EVIDENCE=!dk_art_dest!\Docker\!DK_FOLDER!"
 set "DEST=!DK_EVIDENCE!"
@@ -13795,6 +14667,7 @@ call :LOG_EVENT "docker exec sobre !DK_SEL_ID!: comprobacion del tipo de '!_dk_t
 docker exec "!DK_SEL_ID!" test -d "!_dk_test!" >nul 2>&1
 if !errorlevel! equ 0 (
     set "dk_nav_path=!_dk_test!/"
+    set "AMB_P="
     goto DK_NAV_BROWSE
 )
 docker exec "!DK_SEL_ID!" test -e "!_dk_test!" >nul 2>&1
@@ -13809,7 +14682,10 @@ goto DK_NAV_BROWSE
 
 :DK_NAV_UP
 if "!dk_nav_path!"=="/" goto DK_NAV_BROWSE
-for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "$p='!dk_nav_path:'=''!'.TrimEnd('/'); if($p -eq ''){'/'}else{$p.Substring(0,$p.LastIndexOf('/')+1)}"`) do set "dk_nav_path=%%P"
+:: [v3.1 - AUD S-02] La ruta (nombres del contenedor) pasa por entorno, no por literal.
+set "AMB_NAV_PATH=!dk_nav_path!"
+for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "$p=$env:AMB_NAV_PATH.TrimEnd('/'); if($p -eq ''){'/'}else{$p.Substring(0,$p.LastIndexOf('/')+1)}"`) do set "dk_nav_path=%%P"
+set "AMB_NAV_PATH="
 if "!dk_nav_path!"=="" set "dk_nav_path=/"
 goto DK_NAV_BROWSE
 
@@ -14037,6 +14913,9 @@ goto DK_MENU_SHOW
 
 :MENU_ADB
 set "HE_MODO="
+:: [v3.1 - AUD R-F] Inventario de herramientas ANTES de cualquier accion directa
+:: del modulo (vmrun suspend, snapshot, Stop-VM, docker, adb), no despues.
+call :TOOL_INVENTORY_ONCE
 cls
 echo !C_BORDER!!LINE!!C_RESET!
 call :HDR TITLE "ANDROID DEVICES - ADB" "DISPOSITIVOS ANDROID - ADB"
@@ -14222,6 +15101,7 @@ if not defined adb_dest (
 )
 call :VALIDATE_DEST_DIR "!adb_dest!"
 if not "!_VD_OK!"=="1" goto ASK_ADB_DEST
+call :TRIM_DEST_SLASH adb_dest
 
 :: Sanitizar serial para nombre de carpeta
 set "ADB_FOLDER=!ADB_SERIAL!"
@@ -14235,7 +15115,7 @@ call :LOG_EVENT "ADB adquisicion logica: inicio para !ADB_SERIAL!"
 :: IDENTIFICACION DEL DISPOSITIVO. El serial ADB era lo unico que se registraba y
 :: NO identifica el aparato: en conexion por red es solo IP:puerto. Sin fabricante,
 :: modelo, fingerprint y version de Android la evidencia no es atribuible a un
-:: objeto concreto (NIST SP 800-101r1 5.1; ISO/IEC 27037 7.1.3).
+:: objeto concreto (NIST SP 800-101r1; ISO/IEC 27037).
 set "_adb_idfile=!ADB_EVIDENCE!\dispositivo_identificacion.txt"
 call :UTCNOW _adb_idts
 >"!_adb_idfile!" echo IDENTIFICACION DEL DISPOSITIVO - adquisicion LOGICA (adb pull)
@@ -14310,12 +15190,11 @@ if not "!_adb_state!"=="device" (
 :: el fix analogo del Write Blocker (bug real detectado en auditoría dinamica).
 call :NEWGUID _adb_ls_guid
 set "ADB_LS_TMP=!TEMP!\forensic_adbls_!_adb_ls_guid!.tmp"
-:: "adb shell" NO pasa argumentos sueltos: los UNE en una sola linea que interpreta
-:: el sh del dispositivo. Una carpeta llamada, por ejemplo, x;rm -r /sdcard/DCIM se
-:: ejecutaba en el telefono de evidencia al navegar a ella. La ruta va ahora entre
-:: comillas simples para ese sh, con cada apostrofo interno escrito como '\''.
-set "_adb_q=!adb_nav_path:'='\''!"
-"!ADB_EXE!" -s !ADB_SERIAL! shell ls -1p "'!_adb_q!'" > "!ADB_LS_TMP!" 2>nul
+:: [v3.1 - AUD S-21] adb shell une los argumentos y el shell del DISPOSITIVO los
+:: reinterpreta: una ruta con espacios fallaba y una con ; o $( ) ejecutaba comandos
+:: en el telefono (alteracion de la evidencia). Se entrecomilla para el shell remoto.
+set "_adbq=!adb_nav_path:'='\''!"
+"!ADB_EXE!" -s !ADB_SERIAL! shell ls -1p "'!_adbq!'" > "!ADB_LS_TMP!" 2>nul
 if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!  [Folders]   - type the name to ENTER!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!  [Carpetas]  - escribe el nombre para ENTRAR!C_RESET!
 set "_adb_has_dirs=0"
@@ -14366,14 +15245,13 @@ if "!adb_browse_in!"==".." goto ADB_NAV_UP
 
 :: Comprobar si es carpeta o archivo en el dispositivo (requiere adb shell v2, Android 7+)
 set "_adb_test=!adb_nav_path!!adb_browse_in!"
-:: Misma proteccion que el listado: comillas simples para el sh del dispositivo.
-set "_adb_q=!_adb_test:'='\''!"
-"!ADB_EXE!" -s !ADB_SERIAL! shell test -d "'!_adb_q!'" >nul 2>&1
+set "_adbq=!_adb_test:'='\''!"
+"!ADB_EXE!" -s !ADB_SERIAL! shell test -d "'!_adbq!'" >nul 2>&1
 if !errorlevel! equ 0 (
     set "adb_nav_path=!_adb_test!/"
     goto ADB_NAV_BROWSE
 )
-"!ADB_EXE!" -s !ADB_SERIAL! shell test -e "'!_adb_q!'" >nul 2>&1
+"!ADB_EXE!" -s !ADB_SERIAL! shell test -e "'!_adbq!'" >nul 2>&1
 if !errorlevel! equ 0 (
     set "adb_pull_src=!_adb_test!"
     goto ADB_NAV_DO_ACQ
@@ -14385,7 +15263,10 @@ goto ADB_NAV_BROWSE
 
 :ADB_NAV_UP
 if "!adb_nav_path!"=="/" goto ADB_NAV_BROWSE
-for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "$p='!adb_nav_path:'=''!'.TrimEnd('/'); if($p -eq ''){'/'}else{$p.Substring(0,$p.LastIndexOf('/')+1)}"`) do set "adb_nav_path=%%P"
+:: [v3.1 - AUD S-02] La ruta (nombres del dispositivo) pasa por entorno, no por literal.
+set "AMB_NAV_PATH=!adb_nav_path!"
+for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "$p=$env:AMB_NAV_PATH.TrimEnd('/'); if($p -eq ''){'/'}else{$p.Substring(0,$p.LastIndexOf('/')+1)}"`) do set "adb_nav_path=%%P"
+set "AMB_NAV_PATH="
 if "!adb_nav_path!"=="" set "adb_nav_path=/"
 goto ADB_NAV_BROWSE
 
@@ -14627,6 +15508,7 @@ if not defined qemu_out_dir (
 )
 call :VALIDATE_DEST_DIR "!qemu_out_dir!"
 if not "!_VD_OK!"=="1" goto ASK_QEMU_OUT
+call :TRIM_DEST_SLASH qemu_out_dir
 if not exist "!qemu_out_dir!" mkdir "!qemu_out_dir!"
 
 :: Obtener nombre base
@@ -14781,21 +15663,21 @@ if not defined qc_out_ext (
 set "qc_output=!qc_dest_dir!\!qc_name!.!qc_out_ext!"
 
 :: Verificar si ya existe
-if exist "!qc_output!" (
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] Already exists: !qc_output!!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] Ya existe: !qc_output!!C_RESET!
-    set "qc_overwrite="
-    if /i "!FORENSIC_LANG!"=="EN" set /p qc_overwrite="!C_PROMPT!Overwrite? [Y/N]: !C_RESET!"
-    if /i not "!FORENSIC_LANG!"=="EN" set /p qc_overwrite="!C_PROMPT!¿Sobrescribir? [S/N]: !C_RESET!"
-    rem El prompt en ingles ofrece [Y/N]; se acepta Y como S.
-    if /i "!qc_overwrite!"=="Y" set "qc_overwrite=S"
-    if /I not "!qc_overwrite!"=="S" (
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Conversion cancelled.!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Conversión cancelada.!C_RESET!
-        exit /b 0
-    )
-    del /f "!qc_output!" >nul 2>&1
-)
+:: [v3.1 - AUD R-F09] Nunca se borra una conversion anterior: si el nombre ya
+:: existe se anade la marca de tiempo UTC al nombre y se registra.
+if not exist "!qc_output!" goto QC_NAME_OK
+call :UTCNOW _qc_tsx COMPACT
+set "qc_name=!qc_name!_!_qc_tsx!"
+set "qc_output=!qc_dest_dir!\!qc_name!.!qc_out_ext!"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] A previous file with that name exists: the new one will be !qc_output!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Ya existe un archivo con ese nombre: el nuevo sera !qc_output!!C_RESET!
+call :LOG_EVENT "Conversion QEMU: ya existia un archivo con el mismo nombre; se conserva y el nuevo se guarda como !qc_output! (proteccion contra sobrescritura)."
+:QC_NAME_OK
+
+:: [v3.1 - AUD S-06/R3-02] Espacio libre frente al tamano virtual ANTES de
+:: hashear el origen (que puede tardar minutos) y de convertir.
+call :CHECK_RAW_SPACE "!qc_src!" "!qc_dest_dir!" "!qc_fmt!" "Conversion QEMU"
+if not "!_CRS_OK!"=="1" exit /b 1
 
 :: Paso 1: Info del origen
 echo.
@@ -14898,6 +15780,7 @@ if "!_qc_el!"=="2" (
     set "_LE_SRC=!qc_src!"
     set "_LE_RC=!_qc_el!"
     call :LOG_EVENT "Conversion QEMU interrumpida por el operador. La salida puede estar incompleta." "CONVERSION_QEMU" "ABORTADO"
+    call :MARK_PARTIAL "!qc_output!" "Conversion QEMU" "!qc_errlog!"
     exit /b 1
 )
 if !_qc_el! neq 0 (
@@ -14908,6 +15791,7 @@ if !_qc_el! neq 0 (
     set "_LE_TOOL=qemu-img"
     set "_LE_RC=!_qc_el!"
     call :LOG_EVENT "Conversion QEMU fallida. NO se declara artefacto derivado utilizable." "CONVERSION_QEMU" "ERROR"
+    call :MARK_PARTIAL "!qc_output!" "Conversion QEMU" "!qc_errlog!"
     exit /b 1
 )
 
@@ -14971,6 +15855,11 @@ echo                 qemu-img devuelve 0 igualmente. >> "!qc_report!"
 echo   -S 0          destino totalmente asignado, sin huecos sparse. No altera los >> "!qc_report!"
 echo                 bytes ni el SHA-256: no es un argumento de integridad. >> "!qc_report!"
 echo   -U            apertura compartida declarada de forma explicita. >> "!qc_report!"
+:: [v3.1 - AUD S-11] -U permite leer un disco que otro proceso tiene abierto. Si la
+:: VM estaba en ejecucion, el resultado NO es una copia estatica: se declara.
+echo                 Si el disco estaba en uso por una VM en ejecucion, la imagen es >> "!qc_report!"
+echo                 CONSISTENTE ANTE CAIDA ^(como tras un corte de corriente^), no una >> "!qc_report!"
+echo                 copia estatica: el invitado pudo escribir durante la lectura. >> "!qc_report!"
 echo   sin --salvage sobre un origen estatico un error de lectura ES un fallo y debe >> "!qc_report!"
 echo                 abortar la conversion, no rellenarse con ceros en silencio. >> "!qc_report!"
 echo Flujo de errores de la herramienta: !qc_errlog! >> "!qc_report!"
@@ -15033,6 +15922,10 @@ if not exist "!WRAPPER_PS1!" (
 :: cualquier linea que empezara por ';' dejando el campo Comando vacio.
 set "_acq_cmd_str="
 <"%~2" set /p "_acq_cmd_str="
+:: [v3.1 - AUD W-03] El inventario de herramientas se genera ANTES de la primera
+:: ejecucion de la sesion. Antes se generaba dentro de :LOG_CMD, es decir,
+:: DESPUES de que la primera herramienta ya se hubiera ejecutado.
+call :TOOL_INVENTORY_ONCE
 call :UTCNOW _ACQ_TS_START
 call :UTCNOW_SEGS _ACQ_S0
 rem CP_ACTIVE es la pagina de codigos que quedo activa en la consola, y por tanto
@@ -15082,12 +15975,15 @@ rem script con "was unexpected at this time"). Se pasa vía variable + centinela
 :: ACQ_TOOL_VER lo fija el modulo que sabe QUE herramienta va a lanzar, y viaja al
 :: octavo parametro de :LOG_CMD. Sin version no hay reproducibilidad: dos builds de la
 :: misma herramienta pueden comportarse distinto y el expediente no podria atribuir el
-:: resultado a ninguna en concreto (ISO/IEC 27037 7, ISO/IEC 27042, NIST SP 800-86 4).
+:: resultado a ninguna en concreto (ISO/IEC 27037, ISO/IEC 27042, NIST SP 800-86).
 :: Se limpia despues de usarla para que la siguiente adquisicion no herede una version
 :: que no es la de su herramienta.
+set "_IN_ACQUIRE=1"
 call :LOG_CMD "%~1" @ACQ_CMD_STR "!ACQ_EL!" "!_ACQ_TS_START!" "!_ACQ_TS_END!" "!DEST!" "" "!ACQ_TOOL_VER!"
+set "_IN_ACQUIRE="
 call :ACQ_JOURNAL "%~1"
 set "ACQ_TOOL_VER="
+call :JOURNAL_SEAL "Tras adquisicion: %~1"
 exit /b !ACQ_EL!
 
 :: ---------------------------------------------------------------------------
@@ -15122,6 +16018,7 @@ rem del comando (targets compuestos de KAPE) antes de que se pueda registrar.
 set "_acq_cmd_str="
 <"%~2" set /p "_acq_cmd_str="
 set "_acq_nops_cmd=%~2.cmd"
+call :TOOL_INVENTORY_ONCE
 move /y "%~2" "!_acq_nops_cmd!" >nul 2>&1
 if not exist "!_acq_nops_cmd!" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The command file could not be prepared: !_acq_nops_cmd!!C_RESET!
@@ -15146,9 +16043,12 @@ set "LOG_CMD_RAWRC=!ACQ_EL!"
 call :UTCNOW _ACQ_TS_END
 call :UTCNOW_SEGS _ACQ_S1
 del "!_acq_nops_cmd!" >nul 2>&1
+set "_IN_ACQUIRE=1"
 call :LOG_CMD "%~1" @ACQ_CMD_STR "!ACQ_EL!" "!_ACQ_TS_START!" "!_ACQ_TS_END!" "!DEST!" "" "!ACQ_TOOL_VER!"
+set "_IN_ACQUIRE="
 call :ACQ_JOURNAL "%~1"
 set "ACQ_TOOL_VER="
+call :JOURNAL_SEAL "Tras adquisicion: %~1"
 exit /b !ACQ_EL!
 
 :: ===========================================================================
@@ -15525,7 +16425,7 @@ call :LOG_INIT
 :: pedia caso/evidencia/examinador: dc3dd, dd, ewfacquire, RAM, VMware, VirtualBox,
 :: Hyper-V, Docker, ADB y KAPE producian evidencia SIN identificador de caso, y el
 :: "quien" se reducia a %USERNAME%, que es una cuenta del sistema y no un examinador
-:: identificado. ISO/IEC 27037 7.1.3 exige identificacion unica de cada item.
+:: identificado. ISO/IEC 27037 exige identificacion unica de cada item.
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ACCENT!  [ Case identification ]!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ACCENT!  [ Identificación del caso ]!C_RESET!
@@ -15720,6 +16620,12 @@ exit /b
 :: degradacion no se toca: es la que permite a un tercero saber que reloj lee.
 :: ===========================================================================
 :UTCNOW
+:: [v3.1 - AUD W-10] Si entre dos llamadas pasan mas de 24 h sin que la hora
+:: del dia retroceda (10:00 del dia 1 -> 11:00 del dia 2), la diferencia de
+:: segundos-del-dia es positiva y la marca salia con un dia MENOS. Un cambio de
+:: fecha local obliga ahora a pedir una base nueva, igual que el retroceso.
+if defined _TSB_KIND if not "!DATE!"=="!_TSB_DATE!" set "_TSB_KIND="
+if not defined _TSB_KIND set "_TSB_DATE=!DATE!"
 if not defined _TSB_KIND call :UTCNOW_BASE
 if not defined _TSB_KIND goto UTCNOW_CRUDO
 
@@ -15777,6 +16683,12 @@ rem tiene que poder saber que reloj esta leyendo.
 setlocal enabledelayedexpansion
 set "_ts=!DATE!_!TIME!"
 set "_ts=!_ts: =!"
+:: [v3.1 - AUD R-10] En modo COMPACT la marca se usa en NOMBRES de archivo: "/",
+:: ":" y "," de %DATE%/%TIME% los harian invalidos. Se sustituyen por "-".
+if /i "%~2"=="COMPACT" set "_ts=!_ts:/=-!"
+if /i "%~2"=="COMPACT" set "_ts=!_ts::=-!"
+if /i "%~2"=="COMPACT" set "_ts=!_ts:,=-!"
+if /i "%~2"=="COMPACT" set "_ts=!_ts:.=-!"
 set "_ts=!_ts!_HORALOCAL_SIN_ZONA"
 endlocal & set "%~1=%_ts%"
 exit /b
@@ -15803,7 +16715,7 @@ call :UTCNOW_SEGS _TSB_LOCAL
 set "_TSB_KIND="
 set "_bY=" & set "_bMo=" & set "_bD=" & set "_bH=" & set "_bMi=" & set "_bS="
 if defined PS_AVAILABLE (
-    for /f "usebackq tokens=1-6 delims=-" %%a in (`powershell -NoProfile -Command "[DateTime]::UtcNow.ToString('yyyy-MM-dd-HH-mm-ss')" 2^>nul`) do (
+    for /f "usebackq tokens=1-6 delims=-" %%a in (`powershell -NoProfile -Command "[DateTime]::UtcNow.ToString('yyyy-MM-dd-HH-mm-ss',[Globalization.CultureInfo]::InvariantCulture)" 2^>nul`) do (
         set "_bY=%%a" & set "_bMo=%%b" & set "_bD=%%c"
         set "_bH=%%d" & set "_bMi=%%e" & set "_bS=%%f"
     )
@@ -15841,7 +16753,77 @@ exit /b 0
 :: Crea directorio de logs (Script\Logs, dos niveles arriba de Sistema\)
 for %%F in ("!SYS_DIR!\..\..\Logs") do set "LOG_DIR=%%~fF"
 if not exist "!LOG_DIR!" mkdir "!LOG_DIR!" >nul 2>&1
+:: [v3.1 - AUD W-07] Prueba de ESCRITURA real. LOG_EVENT y LOG_CMD escriben con
+:: "2>nul": con el medio de logs protegido contra escritura (o sin permisos) el
+:: registro se perdia en silencio. Se avisa una vez, de forma visible.
+if not exist "!LOG_DIR!" exit /b
+call :LOG_WRITE_TEST "!LOG_DIR!"
 exit /b
+
+:: [v3.1 - AUD W-07/R-14] LOG_WRITE_TEST <carpeta> - prueba de escritura real
+:: con aviso visible UNA vez por carpeta. Se aplica a la carpeta Logs inicial y a
+:: la carpeta Logs del caso (donde se escribe todo una vez identificado el caso).
+:LOG_WRITE_TEST
+set "_lw_d=%~1"
+set "_li_t=!_lw_d!\_amb_write_test.tmp"
+>"!_li_t!" echo t 2>nul
+if exist "!_li_t!" del "!_li_t!" >nul 2>&1 & exit /b
+if /i "!_LI_WARNED!"=="!_lw_d!" exit /b
+set "_LI_WARNED=!_lw_d!"
+echo !C_ERR![-] NO SE PUEDE ESCRIBIR EN LA CARPETA DE REGISTROS: !_lw_d!!C_RESET!
+echo !C_ERR!    El diario y el registro de comandos NO se guardaran. Revise permisos o!C_RESET!
+echo !C_ERR!    proteccion contra escritura antes de adquirir. / Log folder not writable.!C_RESET!
+pause
+exit /b
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - AUD F-01] JOURNAL_SEAL <motivo>
+:: Anade un sello encadenado (Sistema\lib\journal_seal.ps1) sobre los registros
+:: de la sesion: diario global, registro de comandos, inventario de herramientas
+:: y diario de la evidencia actual. Se llama tras cada adquisicion y al salir.
+:: Sin PowerShell no hay sello: se registra UNA vez como limitacion del host.
+:: Los archivos viajan por variable de entorno, nunca por la linea de comandos.
+:: ---------------------------------------------------------------------------
+:JOURNAL_SEAL
+if not defined LOG_DIR exit /b 0
+if not exist "!LOG_DIR!" exit /b 0
+if not exist "!SEAL_PS1!" exit /b 0
+if defined PS_AVAILABLE goto JS_RUN
+if defined _JS_NOPS_WARNED exit /b 0
+set "_JS_NOPS_WARNED=1"
+call :LOG_EVENT "LIMITACION DE ESTE HOST: sin PowerShell no se pueden emitir sellos encadenados de los registros; su integridad descansa solo en la custodia fisica del medio."
+exit /b 0
+:JS_RUN
+set "AMB_SEAL_FILES=!LOG_DIR!\Forensic_Journal_Global.log|!LOG_DIR!\Forensic_Commands.log"
+:: Los eventos anteriores a identificar el caso van al diario de la raiz
+:: (Logs\ junto al framework): tambien se sellan, desde el sello del caso.
+for %%F in ("!SYS_DIR!\..\..\Logs") do set "_js_root=%%~fF"
+if exist "!_js_root!\Forensic_Journal_Global.log" set "AMB_SEAL_FILES=!AMB_SEAL_FILES!|!_js_root!\Forensic_Journal_Global.log"
+if defined TI_FILE set "AMB_SEAL_FILES=!AMB_SEAL_FILES!|!TI_FILE!"
+:: [v3.1 - AUD R-03/R3-03/R3-09] Los diarios de evidencia y los informes de hash
+:: de TODA la sesion se acumulan en un ARCHIVO de lista dentro de la carpeta Logs
+:: del caso (Forensic_Seal_Files.lst, una ruta por linea). Una variable de entorno
+:: se truncaba al pasar de 8191 caracteres, y al estar en la carpeta del caso un
+:: caso nuevo no hereda los archivos del anterior. journal_seal.ps1 lee la lista,
+:: elimina duplicados y sella tambien la propia lista.
+set "AMB_SEAL_LIST=!LOG_DIR!\Forensic_Seal_Files.lst"
+if defined DEST if exist "!DEST!\Forensic_Journal.log" if /i not "!DEST!"=="!_JS_LAST_DEST!" >>"!AMB_SEAL_LIST!" echo(!DEST!\Forensic_Journal.log
+if defined DEST if exist "!DEST!\Forensic_Journal.log" set "_JS_LAST_DEST=!DEST!"
+:: Segundo argumento opcional: un archivo adicional (p. ej. el informe de hash).
+set "_js_extra=%~2"
+if defined _js_extra if exist "!_js_extra!" >>"!AMB_SEAL_LIST!" echo(!_js_extra!
+set "_js_out="
+for /f "usebackq tokens=1,2" %%A in (`powershell -NoProfile -ExecutionPolicy Bypass -File "!SEAL_PS1!" -Mode Seal -LogDir "!LOG_DIR!" -Reason "%~1" 2^>nul`) do set "_js_seq=%%A" & set "_js_out=%%B"
+set "AMB_SEAL_FILES="
+set "AMB_SEAL_LIST="
+if not defined _js_out (
+    call :LOG_EVENT "ERROR: no se pudo emitir el sello encadenado de los registros en !LOG_DIR!. Motivo previsto: %~1"
+    exit /b 0
+)
+if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM![i] Log seal #!_js_seq!: !_js_out!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM![i] Sello de registros n.!_js_seq!: !_js_out!!C_RESET!
+call :LOG_EVENT "Sello encadenado n.!_js_seq! emitido sobre los registros de la sesion (!LOG_DIR!\Forensic_Seals.jsonl). Hash del sello: !_js_out!. Anotar en el formulario de cadena de custodia; verificar con Verificar-Sellos.bat."
+exit /b 0
 
 
 :CASE_REPO
@@ -15855,7 +16837,7 @@ exit /b
 :: EL EXAMINADOR NO ES UN NIVEL DE CARPETA, y es deliberado. Es metadato de
 :: custodia, no contenedor: si un segundo perito verifica el mismo item, un nivel
 :: <EXAMINADOR> parte ese item en dos arboles, justo lo contrario de la
-:: identificacion unica que exige ISO/IEC 27037 7.1.3. Consta en Caso.txt y en
+:: identificacion unica que exige ISO/IEC 27037. Consta en Caso.txt y en
 :: la cabecera de cada asiento del diario, que es donde un tercero lo lee.
 set "_cr_case=!FORENSIC_CASE!"
 set "_cr_evid=!FORENSIC_EVID!"
@@ -15882,6 +16864,7 @@ set "CASE_ROOT=!_cr_root!"
 set "DEFAULT_DEST=!_cr_item!"
 set "DERIV_DEST=!_cr_item!\Derivados"
 if exist "!_cr_root!\Logs" set "LOG_DIR=!_cr_root!\Logs"
+if exist "!_cr_root!\Logs" call :LOG_WRITE_TEST "!_cr_root!\Logs"
 :: Ficha del caso. Quien reciba la carpeta debe poder decir de que caso es, quien
 :: la abrio y cuando SIN abrir un diario de diez mil lineas.
 call :UTCNOW _cr_ts
@@ -15895,7 +16878,7 @@ if exist "!_cr_ficha!" goto CR_FICHA
 >>"!_cr_ficha!" echo Sesiones de adquisicion abiertas sobre este caso: 2>nul
 :CR_FICHA
 >>"!_cr_ficha!" echo [!_cr_ts!] evidencia=!FORENSIC_EVID! examinador=!FORENSIC_EXAMINER! cuenta=!USERNAME! host=!COMPUTERNAME! ruta=!_cr_item! 2>nul
-call :LOG_EVENT "Repositorio del caso establecido. Adquisiciones: !_cr_item! - Artefactos derivados: !_cr_item!\Derivados - Diario y comandos: !_cr_root!\Logs - Ficha: !_cr_ficha!. El examinador declarado (!FORENSIC_EXAMINER!) consta en la ficha y en cada asiento, no como nivel de carpeta: un item de evidencia no se duplica por cambiar de perito."
+call :LOG_EVENT "Repositorio del caso establecido. Adquisiciones: !_cr_item! - Artefactos derivados: !_cr_item!\Derivados - Diario y comandos: !_cr_root!\Logs - Ficha: !_cr_ficha!. El examinador declarado (!FORENSIC_EXAMINER!) consta en la ficha y en la cabecera de cada asiento, no como nivel de carpeta: un item de evidencia no se duplica por cambiar de perito."
 exit /b
 
 
@@ -15917,6 +16900,13 @@ set "_s=!_s: =_!"
 :: la maquina. 24 caracteres por segmento es el techo que deja margen para eso.
 set "_s=!_s:~0,24!"
 if not defined _s set "_s=SIN_DATO"
+:: [v3.1 - AUD S-07/W-12] Un segmento formado solo por puntos ("..") subia de
+:: nivel y creaba la carpeta del caso FUERA de Evidencias (reproducido, T-07).
+:: Los nombres reservados de Windows (CON, NUL, COM1...) no son carpetas validas.
+set "_sdots=!_s:.=!"
+if not defined _sdots set "_s=SIN_DATO"
+set "_sdots="
+for %%R in (CON PRN AUX NUL COM1 COM2 COM3 COM4 COM5 COM6 COM7 COM8 COM9 LPT1 LPT2 LPT3 LPT4 LPT5 LPT6 LPT7 LPT8 LPT9) do if /i "!_s!"=="%%R" set "_s=_%%R"
 set "%~1=!_s!"
 set "_s="
 exit /b
@@ -15928,6 +16918,10 @@ exit /b
 :: %~1 dentro de un bloque if(...) porque un ")" en el mensaje cierra el bloque
 :: prematuramente -> "X was unexpected at this time". Se usa flujo lineal.
 set "_le_msg=%~1"
+:: [v3.1 - AUD R3-07] Mensaje "*": se toma de !LE_MSG!. Para textos con datos
+:: tecleados (^ % !) que "call" alteraria al pasarlos como argumento.
+if "!_le_msg!"=="*" set "_le_msg=!LE_MSG!"
+if defined LE_MSG set "LE_MSG="
 :: Argumentos 2 y 3 OPCIONALES: sin ellos el asiento sale en una linea, igual que
 :: siempre. Con ellos sale el bloque estructurado. Las 375 llamadas existentes,
 :: que pasan un unico argumento, siguen funcionando sin cambio alguno.
@@ -15940,6 +16934,12 @@ set "_le_plat=SISTEMA"
 set "_le_vm=-"
 if defined LOGCTX_PLAT set "_le_plat=!LOGCTX_PLAT!"
 if defined LOGCTX_VM set "_le_vm=!LOGCTX_VM!"
+:: [v3.1 - PRUEBA REAL] El examinador DECLARADO va en la cabecera de cada asiento,
+:: como prometia el diseno del repositorio por caso: medido en el equipo real, los
+:: asientos solo llevaban la cuenta del sistema y el examinador tecleado no constaba
+:: mas que en la ficha. Antes de identificarse la sesion el campo queda en "-".
+set "_le_ex=-"
+if defined FORENSIC_EXAMINER set "_le_ex=!FORENSIC_EXAMINER!"
 call :UTCNOW LGT
 :: Un diario que descarta entradas EN SILENCIO no es un registro auditable. Antes,
 :: todo evento producido antes de fijar DEST, o con DEST apuntando a algo que ya no
@@ -15966,11 +16966,11 @@ set "_le_file=!LOG_DIR!\Forensic_Journal_Global.log"
 :: if de una sola linea: NUNCA if(...) alrededor de !_le_msg!, que cerraria el
 :: bloque antes de tiempo -> "X was unexpected at this time".
 if defined _le_res goto LE_BLOQUE
->>"!_le_file!" echo [!LGT!] [!COMPUTERNAME! - !USERNAME!] [!_le_plat!] [!_le_vm!] [!_le_op!] !_le_msg! 2>nul
+>>"!_le_file!" echo [!LGT!] [!COMPUTERNAME! - !USERNAME!] [Examinador: !_le_ex!] [!_le_plat!] [!_le_vm!] [!_le_op!] !_le_msg! 2>nul
 exit /b
 :LE_BLOQUE
 >>"!_le_file!" echo( 2>nul
->>"!_le_file!" echo [!LGT!] [!COMPUTERNAME! - !USERNAME!] [!_le_plat!] [!_le_vm!] [!_le_op!] [!_le_res!] 2>nul
+>>"!_le_file!" echo [!LGT!] [!COMPUTERNAME! - !USERNAME!] [Examinador: !_le_ex!] [!_le_plat!] [!_le_vm!] [!_le_op!] [!_le_res!] 2>nul
 if defined LOGCTX_UUID >>"!_le_file!" echo     uuid        : !LOGCTX_UUID! 2>nul
 if defined _LE_SRC >>"!_le_file!" echo     origen      : !_LE_SRC! 2>nul
 if defined _LE_DST >>"!_le_file!" echo     destino     : !_LE_DST! 2>nul
@@ -16016,7 +17016,11 @@ set "_LE_DST=!ACQ_DST!"
 set "_LE_SIZE="
 if defined ACQ_DST if exist "!ACQ_DST!" for %%Z in ("!ACQ_DST!") do set "_LE_SIZE=%%~zZ bytes"
 set "_LE_DUR="
-if defined _ACQ_S0 if defined _ACQ_S1 call :ACQ_DUR
+:: [v3.1 - AUD R-13] Con las marcas ISO (llevan fecha) la duracion es exacta
+:: aunque pase de 24 h; los segundos del dia solo quedan como respaldo.
+if "!_ACQ_TS_START:~10,1!!_ACQ_TS_END:~10,1!"=="TT" call :TIMEDIFF _LE_DUR "!_ACQ_TS_START!" "!_ACQ_TS_END!"
+if "!_LE_DUR!"=="N/D" set "_LE_DUR="
+if not defined _LE_DUR if defined _ACQ_S0 if defined _ACQ_S1 call :ACQ_DUR
 call :LOG_EVENT "" "%~1" "!_aj_res!"
 set "ACQ_SRC="
 set "ACQ_DST="
@@ -16027,7 +17031,10 @@ exit /b
 :ACQ_DUR
 setlocal enabledelayedexpansion
 set /a "_d=_ACQ_S1-_ACQ_S0"
-if !_d! LSS 0 set /a "_d=0"
+:: [v3.1 - AUD W-05] Las marcas son segundos del dia: una adquisicion que cruza
+:: la medianoche da diferencia negativa y antes se registraba 00:00:00. Se suma
+:: un dia (supuesto declarado: ninguna adquisicion dura 24 h o mas).
+if !_d! LSS 0 set /a "_d+=86400"
 set /a "_h=_d/3600"
 set /a "_m=(_d%%3600)/60"
 set /a "_s=_d%%60"
@@ -16098,7 +17105,7 @@ set "CMD_LOG=!LOG_DIR!\Forensic_Commands.log"
     echo OS        : !WIN_NAME! ^(!WIN_ARCH!^)
     echo Directorio: !CD!
     rem Identificacion del caso en CADA entrada: sin ella una carpeta de evidencia no
-    rem se puede vincular a una actuacion concreta (ISO/IEC 27037 7.1.3).
+    rem se puede vincular a una actuacion concreta (ISO/IEC 27037).
     echo Caso      : !FORENSIC_CASE!
     echo Evidencia : !FORENSIC_EVID!
     echo Examinador: !FORENSIC_EXAMINER!
@@ -16112,7 +17119,7 @@ set "CMD_LOG=!LOG_DIR!\Forensic_Commands.log"
     rem distingue de un olvido del modulo, y quien lea el expediente tiene que ver que
     rem la version no se declaro y por que via buscarla.
     if "!_lc_ver!"=="" echo Version   : no declarada por este modulo - vease Inventario
-    echo Inventario: !LOG_DIR!\Herramientas_SHA256.txt
+    echo Inventario: !TI_FILE!
     echo ExitCode  : !_lc_exit!  ^(0=ok 1=error 2=cancelado; normalizado por el wrapper^)
     rem Codigo REAL de la herramienta cuando se ha podido recuperar: es el que permite
     rem distinguir un tipo de fallo de otro en ewfacquire, ftkimager, dc3dd o qemu-img.
@@ -16125,6 +17132,12 @@ set "CMD_LOG=!LOG_DIR!\Forensic_Commands.log"
     if not "!_lc_hash!"=="" echo HashFile  : !_lc_hash!
     echo -----------------------------------------------------------------
 ) >> "!CMD_LOG!" 2>nul
+:: [v3.1 - AUD R-F01/R-F02] Los comandos que NO pasan por :ACQUIRE (calculo de
+:: hash de la evidencia, vmrun suspend, snapshots, Stop-VM...) tambien se sellan,
+:: y el informe de hash (7.o parametro) entra en el sello. Asi el sello posterior
+:: al hash cubre el propio informe de hash. Dentro de :ACQUIRE se omite: alli se
+:: sella al final, tras el asiento de cierre.
+if not defined _IN_ACQUIRE call :JOURNAL_SEAL "Tras comando: !_lc_module!" "!_lc_hash!"
 exit /b
 
 :: ===========================================================================
@@ -16172,7 +17185,7 @@ exit /b 0
 :: ACQ_VER <var_cache> <ruta_exe> <flag> [etiqueta]
 :: Deja en ACQ_TOOL_VER la version que :ACQUIRE entrega a :LOG_CMD. Se llama justo
 :: antes de cada "call :ACQUIRE": el campo Version del asiento es obligatorio en este
-:: framework -ISO/IEC 27037 7, ISO/IEC 27042, NIST SP 800-86 4 y NIST CFTT exigen
+:: framework -ISO/IEC 27037, ISO/IEC 27042, NIST SP 800-86 y NIST CFTT exigen
 :: identificar herramienta, version y build- y solo el modulo sabe QUE herramienta va
 :: a lanzar.
 :: NO todas se pueden interrogar, y las que no, llevan en su modulo una cadena literal
@@ -16223,6 +17236,13 @@ rem viaja por variables que se expanden tarde y acaba en echo y en :LOG_EVENT, y
 rem caracter de redireccion suelto en ese camino es una trampa que no aporta nada.
 if defined HMF_EXE if exist "!HMF_EXE!" set "_ti_engtxt=HashMyFiles SHA256"
 call :UTCNOW _ti_ts
+:: [v3.1 - AUD W-03] Un inventario POR SESION (con marca de tiempo en el nombre)
+:: en vez de un unico archivo sobrescrito con ">" en cada sesion: antes, las
+:: entradas de sesiones anteriores del mismo caso quedaban apuntando a un
+:: inventario que ya no era el suyo. TI_FILE es lo que referencia :LOG_CMD.
+call :UTCNOW _ti_tsc COMPACT
+set "_ti_file=!LOG_DIR!\Herramientas_SHA256_!_ti_tsc!.txt"
+set "TI_FILE=!_ti_file!"
 >"!_ti_file!" echo ===========================================================================
 >>"!_ti_file!" echo  INVENTARIO DE HERRAMIENTAS DE ADQUISICION
 >>"!_ti_file!" echo ===========================================================================
@@ -16235,7 +17255,7 @@ call :UTCNOW _ti_ts
 >>"!_ti_file!" echo framework o el instalado en el host; vease la linea Procedencia de cada entrada.
 >>"!_ti_file!" echo El SHA-256 permite detectar la sustitucion de un binario y la version permite
 >>"!_ti_file!" echo atribuir un resultado al comportamiento de una build determinada.
->>"!_ti_file!" echo Referencias: ISO/IEC 27041 6 y 7; NIST CFTT; ISO/IEC 27037 7.1.6.
+>>"!_ti_file!" echo Referencias: ISO/IEC 27041; NIST CFTT; ISO/IEC 27037.
 if defined _ti_eng >>"!_ti_file!" echo Motor de hash : !_ti_engtxt!
 if not defined _ti_eng >>"!_ti_file!" echo.
 if not defined _ti_eng >>"!_ti_file!" echo Motor de hash : NINGUNO UTILIZABLE EN ESTE HOST.
@@ -16282,13 +17302,29 @@ call :TI_ROW_HASH "DumpIt (x64)"        "!BASE_PATH!\Volcados\RAM\comae\x64\Dump
 call :TI_ROW_HASH "DumpIt (x86)"        "!BASE_PATH!\Volcados\RAM\comae\x86\DumpIt.exe"
 call :TI_ROW_HASH "WinPmem (x64)"       "!BASE_PATH!\Volcados\RAM\winpmem\winpmem_mini_x64_rc2.exe"
 call :TI_ROW_HASH "WinPmem (x86)"       "!BASE_PATH!\Volcados\RAM\winpmem\winpmem_mini_x86.exe"
+call :TI_ROW_HASH "DumpIt (ARM64)"      "!BASE_PATH!\Volcados\RAM\comae\ARM64\DumpIt.exe"
+rem [v3.1 - AUD W-04/F-12] El CODIGO PROPIO que ejecuta y registra la adquisicion
+rem tambien forma parte del procedimiento: sin su hash no se puede demostrar que
+rem el orquestador y sus scripts eran los mismos que se auditaron.
+>>"!_ti_file!" echo ---------------------------------------------------------------------------
+>>"!_ti_file!" echo CODIGO DEL PROPIO FRAMEWORK ^(orquestador y scripts auxiliares^)
+>>"!_ti_file!" echo ---------------------------------------------------------------------------
+call :TI_ROW_HASH "AMBARDFIR.bat"       "!SCRIPT_SELF!"
+call :TI_ROW_HASH "forensic_wrapper.ps1" "!WRAPPER_PS1!"
+call :TI_ROW_HASH "launch_noctrlc.ps1"  "!SYS_DIR!\lib\launch_noctrlc.ps1"
+call :TI_ROW_HASH "journal_seal.ps1"    "!SEAL_PS1!"
+call :TI_ROW_HASH "hv_savedstate_to_raw.ps1" "!HV_RAW_PS1!"
+call :TI_ROW_HASH "PreAdquisicion-Cifrado.ps1" "!PREACQ_PS1!"
+call :TI_ROW_HASH "Listar-DiscosVM.ps1" "!BASE_PATH!\Utilidades\Listar-DiscosVM.ps1"
+call :TI_ROW_HASH "console_font.ps1"    "!SYS_DIR!\lib\console_font.ps1"
+call :TI_ROW_HASH "Verificar-Sellos.bat" "!SYS_DIR!\..\Verificar-Sellos.bat"
 >>"!_ti_file!" echo ---------------------------------------------------------------------------
 >>"!_ti_file!" echo DEPENDENCIAS RESIDUALES DEL POWERSHELL DEL ANFITRION (no empaquetables)
 >>"!_ti_file!" echo ---------------------------------------------------------------------------
 >>"!_ti_file!" echo Estos tres modulos son componentes de WINDOWS, no del proyecto: viven en
 >>"!_ti_file!" echo %WINDIR%\system32\WindowsPowerShell y llevar una copia portable de PowerShell no
 >>"!_ti_file!" echo los sustituye, porque el modulo no viaja con el interprete. Se declaran en vez
->>"!_ti_file!" echo de fingir una portabilidad que no existe (ISO/IEC 27037 7.1.6).
+>>"!_ti_file!" echo de fingir una portabilidad que no existe (ISO/IEC 27037).
 >>"!_ti_file!" echo.
 call :TI_ROW_MODULE "Modulo Hyper-V"    "%WINDIR%\system32\WindowsPowerShell\v1.0\Modules\Hyper-V"    "Get-VM, Get-VMSnapshot, Checkpoint-VM, Export-VM, Stop-VM, Save-VM, Start-VM, Set-VM, Get-VHD, Merge-VHD, Set-VHD, Get-VMHardDiskDrive, Get-VMMemory, Remove-VMSnapshot - solo si el operador elige adquisicion Hyper-V"
 call :TI_ROW_MODULE "Modulo Storage"    "%WINDIR%\system32\WindowsPowerShell\v1.0\Modules\Storage"     "Get-Disk, Set-Disk, Get-Partition - solo en adquisicion de disco fisico, requiere Windows 8 / Server 2012 o posterior"
@@ -16359,7 +17395,7 @@ exit /b 0
 :: SHA-256 propio en este inventario porque no es un binario unico sino un arbol de
 :: Windows: lo que se acredita aqui es su RUTA, su PRESENCIA en este host concreto y
 :: el MOTIVO por el que la ejecucion lo necesita, que es lo que exige declarar una
-:: limitacion en vez de disimularla (ISO/IEC 27037 7.1.6).
+:: limitacion en vez de disimularla (ISO/IEC 27037).
 :: ---------------------------------------------------------------------------
 :TI_ROW_MODULE
 set "_tim_name=%~1"
@@ -16459,38 +17495,36 @@ for /f "tokens=1-3 delims=:" %%A in ("!_te_t!") do (
 )
 set /a "_tsec=_sh*3600+_sm*60+_ss" 2>nul
 set /a "_esec=_eh*3600+_em*60+_es" 2>nul
-:: Dias transcurridos entre las dos fechas. La version anterior solo miraba
-:: HH:MM:SS y corregia el cruce de medianoche sumando 86400; despues comprobaba si
-:: la diferencia seguia siendo negativa para declarar "mas de 24 h", pero tras la
-:: suma eso ya no puede ocurrir: una adquisicion de 25 h quedaba registrada como
-:: 01:00:00. Los timestamps ISO de :UTCNOW (yyyy-MM-ddTHH:mm:ssZ, o con L) SI traen
-:: la fecha, asi que se usa: dias por numero de dia juliano y la duracion se da
-:: con horas sin tope (25:00:00).
+set /a "_diff=_esec-_tsec" 2>nul
+:: Solo se dispone de la parte HH:MM:SS, no de la fecha: un cruce de medianoche se
+:: reconoce por la diferencia negativa y se corrige sumando un dia. Pero eso mismo
+:: hacia que una adquisicion de MAS de 24 h -imagenar un disco grande por USB 2.0 es
+:: plausible- se plegara en silencio y reportara una duracion falsa. Ahora se declara
+:: que la duracion excede el rango representable en vez de inventar una cifra.
+:: [v3.1 - AUD W-09] La guarda de mas de 24 h era codigo muerto: tras sumar un
+:: dia la diferencia nunca podia ser negativa (25 h daba 01:00:00, 48 h daba
+:: 00:00:00). Las marcas ISO SI traen la fecha: si ambas la traen se calcula la
+:: diferencia de dias con el numero de dia juliano y la duracion es exacta.
+:: Solo sin fecha (formato %TIME%) se mantiene el supuesto de "menos de 24 h".
 set "_td_days="
-if "!_ts:~4,1!!_ts:~10,1!!_te:~4,1!!_te:~10,1!"=="-T-T" call :TD_DAYS
-if defined _td_days set /a "_diff=_td_days*86400+_esec-_tsec" 2>nul
-if defined _td_days if !_diff! lss 0 (endlocal & set "%~1=N/D" & exit /b)
-:: Sin fecha -formato %TIME% del ultimo recurso- solo se puede suponer que no pasaron
-:: mas de 24 h: una diferencia negativa se toma como cruce de medianoche.
-if not defined _td_days set /a "_diff=_esec-_tsec" 2>nul
-if not defined _td_days if !_diff! lss 0 set /a "_diff+=86400"
+if "!_ts:~4,1!!_ts:~7,1!!_ts:~10,1!"=="--T" if "!_te:~4,1!!_te:~7,1!!_te:~10,1!"=="--T" set "_td_days=1"
+if not defined _td_days goto TD_NODATE
+set /a "_y=1!_ts:~0,4!-10000, _mo=1!_ts:~5,2!-100, _da=1!_ts:~8,2!-100" 2>nul
+set /a "_jdn_s=(1461*(_y+4800+(_mo-14)/12))/4+(367*(_mo-2-12*((_mo-14)/12)))/12-(3*((_y+4900+(_mo-14)/12)/100))/4+_da-32075" 2>nul
+set /a "_y=1!_te:~0,4!-10000, _mo=1!_te:~5,2!-100, _da=1!_te:~8,2!-100" 2>nul
+set /a "_jdn_e=(1461*(_y+4800+(_mo-14)/12))/4+(367*(_mo-2-12*((_mo-14)/12)))/12-(3*((_y+4900+(_mo-14)/12)/100))/4+_da-32075" 2>nul
+set /a "_diff=(_jdn_e-_jdn_s)*86400+_diff" 2>nul
+if !_diff! lss 0 (endlocal & set "%~1=N/D" & exit /b)
+goto TD_FORMAT
+:TD_NODATE
+if !_diff! lss 0 set /a "_diff+=86400"
+:TD_FORMAT
 rem El valor devuelto no lleva ">" ni parentesis a proposito: el llamador lo imprime
 rem con echo sin comillas y ambos romperian la linea.
 set /a "_dh=_diff/3600, _dm=(_diff%%3600)/60, _ds=_diff%%60" 2>nul
-set "_dhs=!_dh!" & set "_dms=0!_dm!" & set "_dss=0!_ds!"
+set "_dhs=!_dh!"
 if !_dh! lss 10 set "_dhs=0!_dh!"
+set "_dms=0!_dm!" & set "_dss=0!_ds!"
 set "_td_r=!_dhs!:!_dms:~-2!:!_dss:~-2!"
 endlocal & set "%~1=%_td_r%"
-exit /b
-
-:: TD_DAYS - dias entre las fechas de _ts y _te (yyyy-MM-dd...). Deja _td_days.
-:: Numero de dia juliano por Fliegel y Van Flandern, el mismo algoritmo que usa
-:: :UTCNOW en sentido inverso; set /a trunca hacia cero, que es lo que el
-:: algoritmo espera. El prefijo 1 evita que 08 y 09 se lean como octal.
-:TD_DAYS
-set /a "_y=1!_ts:~0,4!-10000, _m=1!_ts:~5,2!-100, _d=1!_ts:~8,2!-100" 2>nul
-set /a "_j1=_d-32075+1461*(_y+4800+(_m-14)/12)/4+367*(_m-2-(_m-14)/12*12)/12-3*((_y+4900+(_m-14)/12)/100)/4" 2>nul
-set /a "_y=1!_te:~0,4!-10000, _m=1!_te:~5,2!-100, _d=1!_te:~8,2!-100" 2>nul
-set /a "_j2=_d-32075+1461*(_y+4800+(_m-14)/12)/4+367*(_m-2-(_m-14)/12*12)/12-3*((_y+4900+(_m-14)/12)/100)/4" 2>nul
-set /a "_td_days=_j2-_j1" 2>nul
 exit /b

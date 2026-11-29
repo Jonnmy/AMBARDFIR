@@ -1,3 +1,5 @@
+#Requires -Version 3.0
+# [v3.1 - AUD R3-12] Version minima real de PowerShell (antes no se declaraba).
 <#
 ===============================================================================
  AMBARDFIR - Motor de Evaluacion Previa a la Adquisicion (Identificacion de cifrado)
@@ -228,7 +230,12 @@ function Invoke-ModoHost {
     $ns = 'Root\CIMV2\Security\MicrosoftVolumeEncryption'
     $vols = $null
     try {
-        $vols = @(Get-CimInstance -Namespace $ns -ClassName Win32_EncryptableVolume -ErrorAction Stop)
+        # [v3.1 - AUD W-19] Get-CimInstance es de PowerShell 3.0; en 2.0 (Windows 7) se usa WMI.
+        if (Get-Command Get-CimInstance -ErrorAction SilentlyContinue) {
+            $vols = @(Get-CimInstance -Namespace $ns -ClassName Win32_EncryptableVolume -ErrorAction Stop)
+        } else {
+            $vols = @(Get-WmiObject -Namespace $ns -Class Win32_EncryptableVolume -ErrorAction Stop)
+        }
     } catch {
         $m = $_.Exception.Message
         # "Access denied" aqui NO significa "no hay cifrado": significa que no
@@ -299,10 +306,11 @@ function Invoke-ModoHost {
         # de una VM, porque el desbloqueo vive en la RAM del invitado.
         $txtLock = 'no consultado'
         try {
-            $r = Invoke-CimMethod -InputObject $v -MethodName GetLockStatus -ErrorAction Stop
+            if ($v -is [System.Management.ManagementObject]) { $r = $v.GetLockStatus() }
+            else { $r = Invoke-CimMethod -InputObject $v -MethodName GetLockStatus -ErrorAction Stop }
             if ($r.ReturnValue -eq 0) {
                 $ls = [int]$r.LockStatus
-                $txtLock = if ($mapLock.ContainsKey($ls)) { $mapLock[$ls] } else { "valor $ls" }
+                $txtLock = "valor $ls"; if ($mapLock.ContainsKey($ls)) { $txtLock = $mapLock[$ls] }
             } else {
                 $txtLock = "GetLockStatus devolvio 0x$('{0:X8}' -f $r.ReturnValue)"
             }
@@ -394,7 +402,7 @@ function Get-EstadoPorDisco {
       evaluar: seria afirmar un hecho no observado.
     #>
     $discos = @()
-    try { $discos = @(Get-CimInstance Win32_DiskDrive -ErrorAction Stop) } catch {
+    try { if (Get-Command Get-CimInstance -ErrorAction SilentlyContinue) { $discos = @(Get-CimInstance Win32_DiskDrive -ErrorAction Stop) } else { $discos = @(Get-WmiObject Win32_DiskDrive -ErrorAction Stop) } } catch {
         Add-Hallazgo -Categoria 'Disco fisico' -Sujeto 'Enumeracion de discos' `
             -Detalle ('No consultable: ' + $_.Exception.Message.Split([char]10)[0]) `
             -Certeza 'NO_DETERMINADO' -Base 'Win32_DiskDrive'

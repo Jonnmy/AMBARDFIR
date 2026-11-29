@@ -1,0 +1,274 @@
+#Requires -Version 2.0
+<#
+.SYNOPSIS
+    AMBARDFIR v3.1 - Sellado encadenado (hash chain) de los registros de la sesion.
+
+.DESCRIPTION
+    Modo Seal  : calcula el SHA-256 y el tamano en bytes de cada registro indicado y
+                 anade UN sello (una linea JSON) a <LogDir>\Forensic_Seals.jsonl. Cada
+                 sello incluye el hash del sello anterior ("prev") y su propio hash
+                 ("chain") = SHA-256 del cuerpo del sello, que ya contiene "prev".
+    Modo Verify: recorre Forensic_Seals.jsonl y comprueba, para cada sello,
+                 (1) que su "chain" corresponde a su contenido,
+                 (2) que su "prev" es el "chain" del sello anterior (no falta ni sobra
+                     ningun sello intermedio) y
+                 (3) que los primeros <bytes> bytes de cada registro sellado siguen
+                     teniendo el mismo SHA-256 (los registros solo crecen por anexion,
+                     asi que lo sellado debe seguir siendo un prefijo identico).
+
+    QUE DEMUESTRA: que el contenido de los registros en el instante de cada sello no
+    se ha modificado despues, y que la secuencia de sellos esta completa hasta el
+    ultimo sello presente.
+    QUE NO DEMUESTRA (limitacion declarada): quien pueda escribir en TODOS los
+    archivos podria recalcular la cadena completa. Por eso el hash del ultimo sello
+    se muestra al operador para que lo anote en el formulario de cadena de custodia
+    (anclaje externo). Tampoco protege lo escrito DESPUES del ultimo sello, ni
+    sustituye a la verificacion del hash de la propia evidencia. Ademas:
+      - Si se BORRAN los ultimos sellos, la cadena restante sigue siendo
+        consistente: solo el hash anotado fuera del equipo lo delata.
+      - Sellos y registros los produce el mismo proceso en el mismo medio: el
+        sello prueba integridad DESDE el sello, no autoria ni hora independiente
+        (la hora "utc" sale del reloj del equipo).
+      - Solo cubre los archivos listados en AMB_SEAL_FILES en cada sello.
+
+    Compatibilidad: Seal funciona en PowerShell 2.0+ (sin ConvertTo-Json ni
+    Get-FileHash). Verify tambien (analiza las lineas con expresiones regulares).
+
+.PARAMETER Mode     Seal | Verify
+.PARAMETER LogDir   Carpeta que contiene (o contendra) Forensic_Seals.jsonl.
+.PARAMETER Reason   Motivo del sello (texto libre corto). Solo en Seal.
+.PARAMETER Remap    Solo en Verify: "PREFIJO_ANTIGUO=PREFIJO_NUEVO" para verificar
+                    registros que se han movido de unidad o carpeta (p. ej. E:\=F:\).
+
+    Los archivos a sellar llegan por la variable de entorno AMB_SEAL_FILES (rutas
+    separadas por "|"), no por la linea de comandos: asi ninguna ruta con comillas,
+    apostrofos o "&" puede romper ni inyectar nada.
+#>
+param(
+    [Parameter(Mandatory = $true)][ValidateSet('Seal', 'Verify')][string]$Mode,
+    [Parameter(Mandatory = $true)][string]$LogDir,
+    [string]$Reason = '',
+    [string]$Remap = ''
+)
+
+$ErrorActionPreference = 'Stop'
+# [R-06] Una barra final dentro de comillas ("E:\Logs\") llega como "E:\Logs""
+# por las reglas de argv de Windows: se limpia. -Remap tambien puede llegar por
+# la variable de entorno AMB_REMAP (asi Verificar-Sellos.bat evita el problema).
+$LogDir = $LogDir.Trim().TrimEnd('"')
+if (-not $Remap -and $env:AMB_REMAP) { $Remap = $env:AMB_REMAP }
+$Remap = $Remap.Trim().Trim('"')
+$SealFile = Join-Path $LogDir 'Forensic_Seals.jsonl'
+$Genesis  = '0' * 64
+$Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+
+function Get-Sha256Hex([byte[]]$Bytes) {
+    $h = [System.Security.Cryptography.SHA256]::Create()
+    try { $d = $h.ComputeHash($Bytes) } finally { $h.Clear() }
+    return ([System.BitConverter]::ToString($d) -replace '-', '').ToLowerInvariant()
+}
+
+function Get-StringSha256([string]$Text) {
+    return (Get-Sha256Hex ($Utf8NoBom.GetBytes($Text)))
+}
+
+# SHA-256 de los primeros $Length bytes de un archivo (o de todo si $Length -lt 0).
+# FileShare ReadWrite: el registro puede estar abierto por otra escritura.
+function Get-FilePrefixSha256([string]$Path, [long]$Length) {
+    $fs = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::Open,
+        [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+    $h = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        if ($Length -lt 0) { $Length = $fs.Length }
+        if ($fs.Length -lt $Length) { return $null }   # el archivo se ha TRUNCADO
+        $buf = New-Object byte[] 1048576
+        $left = $Length
+        while ($left -gt 0) {
+            $want = [int][Math]::Min([long]$buf.Length, $left)
+            $n = $fs.Read($buf, 0, $want)
+            if ($n -le 0) { return $null }
+            [void]$h.TransformBlock($buf, 0, $n, $null, 0)
+            $left -= $n
+        }
+        [void]$h.TransformFinalBlock((New-Object byte[] 0), 0, 0)
+        return ([System.BitConverter]::ToString($h.Hash) -replace '-', '').ToLowerInvariant()
+    }
+    finally { $h.Clear(); $fs.Close() }
+}
+
+# Escapado JSON minimo y estricto (comillas, barra invertida y controles).
+function ConvertTo-JsonString([string]$s) {
+    if ($null -eq $s) { return '""' }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('"')
+    foreach ($c in $s.ToCharArray()) {
+        $code = [int]$c
+        if ($c -eq '"') { [void]$sb.Append('\"') }
+        elseif ($c -eq '\') { [void]$sb.Append('\\') }
+        elseif ($code -lt 0x20) { [void]$sb.Append(('\u{0:x4}' -f $code)) }
+        else { [void]$sb.Append($c) }
+    }
+    [void]$sb.Append('"')
+    return $sb.ToString()
+}
+
+# Decodificador SECUENCIAL (inverso exacto de ConvertTo-JsonString). Una version
+# anterior aplicaba sustituciones globales y "\\ubead" (barra escapada + carpeta
+# "ubead") se convertia en un caracter Unicode: falso "archivo no encontrado".
+function ConvertFrom-JsonString([string]$s) {
+    $sb = New-Object System.Text.StringBuilder
+    $i = 0
+    while ($i -lt $s.Length) {
+        $c = $s[$i]
+        if ($c -eq '\' -and ($i + 1) -lt $s.Length) {
+            $n = $s[$i + 1]
+            if ($n -eq 'u' -and ($i + 5) -lt $s.Length) {
+                [void]$sb.Append([char][Convert]::ToInt32($s.Substring($i + 2, 4), 16)); $i += 6; continue
+            }
+            [void]$sb.Append($n); $i += 2; continue
+        }
+        [void]$sb.Append($c); $i++
+    }
+    return $sb.ToString()
+}
+
+function Read-SealLines {
+    if (-not (Test-Path -LiteralPath $SealFile)) { return @() }
+    $raw = [System.IO.File]::ReadAllText($SealFile, $Utf8NoBom)
+    return @($raw -split "`n" | ForEach-Object { $_.TrimEnd("`r") } | Where-Object { $_ -ne '' })
+}
+
+$ChainRx = ',"chain":"([0-9a-f]{64})"\}$'
+
+# ---------------------------------------------------------------------------
+if ($Mode -eq 'Seal') {
+    if (-not (Test-Path -LiteralPath $LogDir)) { throw "LogDir no existe: $LogDir" }
+    # [R-07] Exclusion mutua: dos sellos simultaneos sobre el mismo archivo
+    # bifurcarian la cadena (ambos encadenarian sobre el mismo sello anterior).
+    $mName = 'Global\AMBARDFIR_SEAL_' + (Get-StringSha256 $SealFile.ToLowerInvariant()).Substring(0, 32)
+    $mutex = New-Object System.Threading.Mutex($false, $mName)
+    try { [void]$mutex.WaitOne(60000) } catch [System.Threading.AbandonedMutexException] { }
+    $prev = $Genesis
+    $seq = 1
+    $lines = @(Read-SealLines)  # @(): con un solo sello la funcion devolveria un escalar
+    if ($lines.Count -gt 0) {
+        $last = $lines[$lines.Count - 1]
+        $m = [regex]::Match($last, $ChainRx)
+        if ($m.Success) { $prev = $m.Groups[1].Value }
+        else {
+            # [R-04] Ultimo sello ilegible: no se bloquea todo sellado posterior. Se abre
+            # un tramo nuevo, DECLARADO en el propio sello; Verify lo marcara como rotura.
+            $Reason = '[CADENA INTERRUMPIDA: el sello anterior es ilegible] ' + $Reason
+            [Console]::Error.WriteLine('AVISO: el ultimo sello esta danado; se abre un tramo nuevo de la cadena.')
+        }
+        $ms = [regex]::Match($last, '^\{"seq":(\d+),')
+        if ($ms.Success) { $seq = [int]$ms.Groups[1].Value + 1 } else { $seq = $lines.Count + 1 }
+    }
+
+    $files = @()
+    # [R3-03/R3-09] Ademas de AMB_SEAL_FILES (registros fijos de la sesion), la lista
+    # acumulada de diarios de evidencia e informes de hash se lee de un ARCHIVO
+    # (AMB_SEAL_LIST, una ruta por linea): una variable de entorno de cmd no puede
+    # pasar de 8191 caracteres y la lista se truncaba en silencio. La propia lista
+    # tambien se sella.
+    $cands = @()
+    if ($env:AMB_SEAL_FILES) { $cands += ($env:AMB_SEAL_FILES -split '\|') }
+    if ($env:AMB_SEAL_LIST -and (Test-Path -LiteralPath $env:AMB_SEAL_LIST -PathType Leaf)) {
+        $cands += $env:AMB_SEAL_LIST
+        $cands += @([System.IO.File]::ReadAllLines($env:AMB_SEAL_LIST, $Utf8NoBom) | ForEach-Object { $_.Trim() })
+    }
+    if ($cands.Count -gt 0) {
+        $seen = @{}
+        foreach ($p in $cands) {
+            if ($p -eq '' -or $seen.ContainsKey($p.ToLowerInvariant())) { continue }
+            $seen[$p.ToLowerInvariant()] = $true
+            if (Test-Path -LiteralPath $p -PathType Leaf) {
+                $len = (Get-Item -LiteralPath $p).Length
+                $sha = Get-FilePrefixSha256 $p $len
+                $files += ('{"path":' + (ConvertTo-JsonString $p) + ',"bytes":' + $len + ',"sha256":"' + $sha + '"}')
+            }
+        }
+    }
+
+    $utc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)  # [R-08]
+    $body = '{"seq":' + $seq +
+        ',"utc":"' + $utc + '"' +
+        ',"host":' + (ConvertTo-JsonString $env:COMPUTERNAME) +
+        ',"account":' + (ConvertTo-JsonString $env:USERNAME) +
+        ',"case":' + (ConvertTo-JsonString $env:FORENSIC_CASE) +
+        ',"evidence":' + (ConvertTo-JsonString $env:FORENSIC_EVID) +
+        ',"examiner":' + (ConvertTo-JsonString $env:FORENSIC_EXAMINER) +
+        ',"reason":' + (ConvertTo-JsonString $Reason) +
+        ',"files":[' + ($files -join ',') + ']' +
+        ',"prev":"' + $prev + '"}'
+    $chain = Get-StringSha256 $body
+    $line = $body.Substring(0, $body.Length - 1) + ',"chain":"' + $chain + '"}'
+    [System.IO.File]::AppendAllText($SealFile, $line + "`r`n", $Utf8NoBom)
+    $mutex.ReleaseMutex(); $mutex.Close()
+    # Salida para el .bat: "<seq> <chain>"
+    Write-Output ("{0} {1}" -f $seq, $chain)
+    exit 0
+}
+
+# ---------------------------------------------------------------------------
+# Verify
+$oldP = $null; $newP = $null
+if ($Remap) {
+    $i = $Remap.IndexOf('=')
+    if ($i -gt 0) { $oldP = $Remap.Substring(0, $i); $newP = $Remap.Substring($i + 1) }
+}
+$lines = @(Read-SealLines)  # @(): con un solo sello la funcion devolveria un escalar
+if ($lines.Count -eq 0) {
+    Write-Output "SIN SELLOS: no existe $SealFile o esta vacio."
+    exit 2
+}
+$errors = 0
+$prev = $Genesis
+$n = 0
+foreach ($line in $lines) {
+    $n++
+    $m = [regex]::Match($line, $ChainRx)
+    if (-not $m.Success) { Write-Output "[FALLO] Linea ${n}: formato de sello no reconocido."; $errors++; continue }
+    $chain = $m.Groups[1].Value
+    $body = $line.Substring(0, $m.Index) + '}'
+    $seqM = [regex]::Match($body, '^\{"seq":(\d+),')
+    $seqTxt = '?'
+    if ($seqM.Success) { $seqTxt = $seqM.Groups[1].Value }
+    if ((Get-StringSha256 $body) -ne $chain) {
+        Write-Output "[FALLO] Sello ${seqTxt}: su contenido NO corresponde a su hash (sello modificado)."
+        $errors++
+    }
+    $pm = [regex]::Match($body, ',"prev":"([0-9a-f]{64})"\}$')
+    if (-not $pm.Success -or $pm.Groups[1].Value -ne $prev) {
+        Write-Output "[FALLO] Sello ${seqTxt}: no se encadena con el sello anterior (sello eliminado, insertado o reordenado)."
+        $errors++
+    }
+    $prev = $chain
+    $fm = [regex]::Matches($body, '\{"path":("(?:[^"\\]|\\.)*"),"bytes":(\d+),"sha256":"([0-9a-f]{64})"\}')
+    foreach ($f in $fm) {
+        $path = ConvertFrom-JsonString ($f.Groups[1].Value.Substring(1, $f.Groups[1].Value.Length - 2))
+        if ($oldP -and $path.StartsWith($oldP, [StringComparison]::OrdinalIgnoreCase)) { $path = $newP + $path.Substring($oldP.Length) }
+        $len = [long]$f.Groups[2].Value
+        $exp = $f.Groups[3].Value
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            Write-Output "[AVISO] Sello ${seqTxt}: no se encuentra $path (use -Remap si se movio)."
+            $errors++
+            continue
+        }
+        $got = Get-FilePrefixSha256 $path $len
+        if ($null -eq $got) {
+            Write-Output "[FALLO] Sello ${seqTxt}: $path es MAS CORTO que cuando se sello (truncado)."
+            $errors++
+        }
+        elseif ($got -ne $exp) {
+            Write-Output "[FALLO] Sello ${seqTxt}: los primeros $len bytes de $path han CAMBIADO desde el sello."
+            $errors++
+        }
+    }
+}
+Write-Output ("Sellos verificados: {0}. Hash del ultimo sello: {1}" -f $lines.Count, $prev)
+Write-Output "Compare ese hash con el anotado en el formulario de cadena de custodia: si no coincide,"
+Write-Output "se han eliminado sellos finales o se ha regenerado la cadena completa."
+if ($errors -eq 0) { Write-Output "RESULTADO: CORRECTO - lo sellado no ha cambiado y no falta ningun sello intermedio HASTA EL ULTIMO SELLO PRESENTE."; exit 0 }
+Write-Output "RESULTADO: $errors INCIDENCIA(S) - vease el detalle arriba."
+exit 1

@@ -5,54 +5,71 @@ interfaz de consola bilingüe (español / inglés). Reúne en un solo menú la a
 discos, archivos, máquinas virtuales, contenedores y dispositivos Android, y documenta cada paso
 para la cadena de custodia (ISO/IEC 27037, NIST SP 800-86, RFC 3227).
 
+Proyecto final de grado — Tecnólogo en Informática Forense (ITLA). Autor: Euclides Junior Ángeles
+Alcántara. Versión **3.1** (auditoría integral, pruebas reales y fusión con las correcciones del
+autor; ver [CHANGELOG.md](CHANGELOG.md)).
+
 - Sitio del proyecto: https://euclides-angeles.pages.dev/ambar-forensics/
 - Documentación técnica completa: https://euclides-angeles.pages.dev/ambar-forensics/Documentacion_Tecnica.es
 
+AMBARDFIR **no** implementa un motor de adquisición propio: invoca herramientas forenses de
+terceros. Su aporte es el **procedimiento**: el mismo flujo, las mismas comprobaciones y el mismo
+registro sea cual sea la plataforma.
+
 ## Qué hace
 
-| Menú | Módulo | Herramientas que usa |
-|---|---|---|
-| 1 | Volcado de RAM del equipo | DumpIt, WinPmem |
-| 2 | Triaje de artefactos | KAPE |
-| 3 | Discos físicos, particiones lógicas, copia lógica y evaluación previa de cifrado | dc3dd, dd, ewfacquire, FTK Imager, robocopy, qemu-img |
-| 4 | Máquinas virtuales: VMware, VirtualBox, Hyper-V y conversión QEMU | vmrun, vmware-vdiskmanager, VBoxManage, cmdlets de Hyper-V, qemu-img |
-| 5 | Contenedores Docker | docker, 7zr |
-| 6 | Android por ADB | adb, 7zr |
-| 7 | Write blocker por software | `Set-Disk -IsReadOnly` |
-| 8 | Registro de comandos ejecutados | — |
-| 9 | Idioma de la interfaz | — |
+| Menú | Módulo | Herramientas que usa | Estado en las pruebas de v3.1 |
+|---|---|---|---|
+| 1 | Volcado de RAM del equipo | DumpIt, WinPmem | Probado en real (32 GB con DumpIt) |
+| 2 | Triaje de artefactos | KAPE | Probado en real; KAPE 1.3.0.2 no copia nada en Windows 11 build 26300 y el framework lo declara FALLIDO |
+| 3 | Discos físicos, particiones lógicas, copia lógica y evaluación previa de cifrado | dc3dd, dd, ewfacquire, FTK Imager, robocopy, qemu-img | Probado en real (USB de 62 GB y discos virtuales: dc3dd, E01, copia lógica, disco lleno) |
+| 4 | Máquinas virtuales: VMware, VirtualBox, Hyper-V y conversión QEMU | vmrun, vmware-vdiskmanager, VBoxManage, cmdlets de Hyper-V, qemu-img | Sin probar en real (no hay hipervisores en el equipo de pruebas) |
+| 5 | Contenedores Docker | docker, 7zr | Sin probar en real en v3.1 |
+| 6 | Android por ADB | adb, 7zr | Sin probar en real |
+| 7 | Write blocker por software | `Set-Disk -IsReadOnly` | Probado en real (USB de prueba: bloqueo y desbloqueo) |
+| 8 | Registro de comandos ejecutados | — | Probado |
+| 9 | Idioma de la interfaz | — | Probado |
 
 En todos los módulos:
 
-- **Integridad:** el hash SHA-256 (o MD5 / SHA1) lo calcula HashMyFiles, instalado dentro de la
-  carpeta del framework. No se usa ningún hasher del equipo analizado. Si no se puede calcular,
-  queda escrito el motivo.
+- **Integridad:** el hash SHA-256 (o MD5 / SHA1, a elección del operador) lo calcula HashMyFiles,
+  instalado dentro de la carpeta del framework. No se usa ningún hasher del equipo analizado. Si no
+  se puede calcular, queda escrito el motivo.
 - **Cadena de custodia:** cada comando externo queda en `Forensic_Commands.log`, con su versión,
   hora UTC, duración y código de salida. Cada caso tiene su diario y su inventario de herramientas
   (`Herramientas_SHA256.txt`).
+- **Sellado de los registros (v3.1):** los diarios se sellan en cadena en `Forensic_Seals.jsonl`;
+  `Windows\Verificar-Sellos.bat` comprueba después que no se han modificado.
 - **Protección contra interrupciones:** un `CTRL+C` no mata una adquisición en curso. La congela y
   pregunta antes de abortar.
 
 ## Requisitos
 
-- Windows 7 o posterior, x86 o x64. La interfaz con color necesita Windows 10 1511 o posterior. En
-  ARM64 solo el volcado de RAM con DumpIt tiene binario nativo.
-- PowerShell 2.0 o posterior. Algunas funciones piden más: el write blocker y la detección de
-  discos usan el módulo Storage (Windows 8 o posterior), y Hyper-V usa su propio módulo.
+- Windows 10 u 11, x64, probado en Windows 11 Pro build 26300 con PowerShell 5.1. El código tiene
+  ramas para Windows 7/8.1 y PowerShell 2.0, pero esa compatibilidad **no está probada**. En ARM64
+  solo el volcado de RAM con DumpIt tiene binario nativo.
+- Algunas funciones piden más: el write blocker y la detección de discos usan el módulo Storage
+  (Windows 8 o posterior), y Hyper-V usa su propio módulo.
 - Permisos de administrador. El script pide elevación al arrancar; sin ella avisa y limita lo que
   ofrece.
 - Opcional, según el módulo: Docker Desktop, VMware Workstation, VirtualBox o el rol Hyper-V
   instalados en el equipo.
+
+Detalle en [docs/REQUISITOS.md](docs/REQUISITOS.md).
 
 ## Instalación
 
 1. Descarga este repositorio (botón **Code → Download ZIP**, o `git clone`).
 2. Consigue las herramientas de terceros de sus fuentes oficiales (tabla de abajo) y colócalas en
    `Windows/Sistema/herramientas/`, en la ruta indicada para cada una. Los nombres de carpeta
-   importan: el framework las busca ahí.
-3. Ejecuta `Windows\AMBARDFIR.bat`. La pantalla de verificación del arranque muestra qué
+   importan: el framework las busca ahí. `MANIFIESTO_HERRAMIENTAS_SHA256.txt` recoge el SHA-256 de
+   las versiones probadas y `Pruebas\Verificar-Herramientas.ps1` compara contra él.
+3. Copia la carpeta a un **medio externo** (no al equipo analizado), en una ruta corta y **sin `!`**.
+4. Ejecuta `Windows\AMBARDFIR.bat`. La pantalla de verificación del arranque muestra qué
    herramientas encontró y cuáles faltan. Si falta alguna, el framework arranca igual y solo deja
    de ofrecer el módulo que la necesita.
+
+Detalle en [docs/INSTALACION.md](docs/INSTALACION.md).
 
 ## Uso
 
@@ -62,24 +79,31 @@ la evidencia se guarda dentro de la carpeta del proyecto:
 ```
 Evidencias/<CASO>/
   Caso.txt                  ficha del caso
-  Logs/                     diario y registro de comandos del caso
+  Logs/                     diario, registro de comandos y sellos del caso
   <EVIDENCIA>/              lo adquirido para ese elemento
 Logs/                       registro global de la sesión
 ```
 
 En cada adquisición se puede elegir otro destino; lo recomendable es un disco externo distinto del
-que se analiza. `Evidencias/` y `Logs/` están excluidas en `.gitignore`: una evidencia no debe
-acabar nunca en un repositorio.
+que se analiza. El framework bloquea o avisa (según el módulo) si el destino está en el volumen de
+origen. `Evidencias/` y `Logs/` están excluidas en `.gitignore`: una evidencia no debe acabar nunca
+en un repositorio.
+
+Al terminar, anota en el formulario de custodia el hash del último sello que muestra la pantalla y
+verifica con `Windows\Verificar-Sellos.bat "<carpeta Logs del caso>"`. Detalle en
+[docs/USO.md](docs/USO.md).
 
 ## Estructura del repositorio
 
 ```
 Windows/
   AMBARDFIR.bat                          punto de entrada y todos los módulos
+  Verificar-Sellos.bat                   verificador de los sellos encadenados (solo lectura)
   Sistema/
     lib/
       launch_noctrlc.ps1                 relanzador que aísla la consola de CTRL+C
       forensic_wrapper.ps1               ejecuta cada herramienta y gestiona CTRL+C
+      journal_seal.ps1                   sellado encadenado (Seal / Verify) de los registros
       hv_savedstate_to_raw.ps1           convierte un estado guardado de Hyper-V a RAW
       console_font.ps1                   tamaño de letra y maximizado de la consola
     herramientas/
@@ -87,6 +111,10 @@ Windows/
         Listar-DiscosVM.ps1              inventario de discos virtuales por VM
         PreAdquisicion-Cifrado.ps1       detección de cifrado antes de adquirir
       (resto de carpetas)                herramientas de terceros, NO incluidas
+Pruebas/                                 pruebas estáticas y funcionales reproducibles
+docs/                                    documentación, informes de auditoría y de pruebas
+CHANGELOG.md                             registro de cambios
+MANIFIESTO_HERRAMIENTAS_SHA256.txt       SHA-256 de las herramientas de terceros probadas
 ```
 
 ## Herramientas de terceros
@@ -94,7 +122,8 @@ Windows/
 Este repositorio contiene solo código propio. Las herramientas de terceros no se incluyen. Algunas
 tienen licencias que no permiten redistribuirlas; para otras no se ha podido confirmar si se
 permite. Además, así cada usuario obtiene la versión vigente desde la fuente oficial y acepta él
-mismo la licencia correspondiente.
+mismo la licencia correspondiente. Versiones probadas y detalle en
+[docs/HERRAMIENTAS_TERCEROS.md](docs/HERRAMIENTAS_TERCEROS.md).
 
 Todas las rutas son relativas a `Windows/Sistema/herramientas/`.
 
@@ -122,6 +151,8 @@ Hyper-V, Storage y SecureBoot, y WMI. Docker y Hyper-V se usan solo si están in
 
 ## Limitaciones conocidas
 
+Lista completa en [docs/LIMITACIONES.md](docs/LIMITACIONES.md). Las principales:
+
 - El write blocker por software (`Set-Disk -IsReadOnly`) actúa cuando Windows ya montó el disco.
   No sustituye a un bloqueador por hardware.
 - `dd` no lleva `conv=noerror,sync`: ante un sector ilegible se detiene. Para discos dañados usa
@@ -129,22 +160,27 @@ Hyper-V, Storage y SecureBoot, y WMI. Docker y Hyper-V se usan solo si están in
 - Un volcado de memoria de una VM en marcha es inconsistente por construcción (*smear*), y la
   conversión de Hyper-V a RAW lee la memoria como un bloque contiguo. Las dos cosas quedan
   declaradas junto a la evidencia.
-- La comprobación de que el destino no está en el disco de origen compara letras de unidad: no
-  detecta otra partición del mismo disco físico.
+- En KAPE y en la imagen de una partición lógica, la comprobación de que el destino no está en el
+  origen compara letras de unidad: no detecta otra partición del mismo disco físico.
 - Los `for /f` de cmd abren un `cmd` interno sin `/d`, así que el `AutoRun` del registro aún puede
   ejecutarse ahí. No se puede evitar desde un script.
-- No hay pruebas automáticas de extremo a extremo: las adquisiciones reales necesitan hardware,
-  máquinas virtuales y privilegios.
+- Los módulos de máquinas virtuales, Docker y Android no se han probado en real en v3.1.
 
 ## Validación
 
-Validaciones que se hacen sobre el código:
+- `Pruebas\Test-Estatico.ps1`: etiquetas y saltos del `.bat`, finales de línea CRLF, sintaxis de
+  todos los `.ps1`, interpolaciones sin escapar y construcciones de PowerShell 3.0+ donde se declara
+  2.0.
+- `Pruebas\Test-Funcional.ps1`: 39 pruebas en un directorio temporal, sin elevación ni discos, que
+  ejecutan las subrutinas **literales** del `.bat` (saneado de nombres, protección contra
+  sobrescritura, destino en el origen, espacio libre, veredictos de KAPE y E01, sellado…).
+- Pruebas reales con elevación en el equipo del autor (RAM, USB, bloqueo de escritura, E01, copia
+  lógica, KAPE y discos virtuales), descritas en [docs/INFORME_PRUEBAS.md](docs/INFORME_PRUEBAS.md) §5.
 
-- Análisis estático de etiquetas: todo `goto` y `call` tiene destino y no hay etiquetas
-  duplicadas.
-- Finales de línea CRLF en el `.bat`, imprescindibles para cmd.
-- Análisis sintáctico de todos los `.ps1` con el parser de PowerShell.
-- Pruebas aisladas de las subrutinas de duración (`:TIMEDIFF`) y de saneado de nombres.
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Pruebas\Test-Estatico.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Pruebas\Test-Funcional.ps1
+```
 
 ## Seguridad
 
@@ -152,6 +188,12 @@ Validaciones que se hacen sobre el código:
   `Logs/` y los registros que generan las herramientas.
 - Si encuentras un problema de seguridad, escribe a EuclidesJ.Angeles@protonmail.com en lugar de
   abrir un issue público.
+
+## Advertencia
+
+Herramienta académica. Las afirmaciones de este repositorio se limitan a lo que el código
+implementa y a lo que se probó. Valida el procedimiento en tu laboratorio antes de usarlo sobre
+evidencia real.
 
 ## Licencia
 

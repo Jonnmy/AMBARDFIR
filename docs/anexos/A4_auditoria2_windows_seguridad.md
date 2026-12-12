@@ -1,4 +1,6 @@
-> Anexo de auditoria (AMBARDFIR). Los numeros de linea se refieren a la version auditada en ese momento (v3.0 en la primera auditoria; v3.1 intermedia en la segunda). Rutas, host y usuarios anonimizados.
+> **Qué es esto:** el informe de la segunda auditoría, independiente, en la parte de Windows y seguridad. Revisó los arreglos de una versión intermedia de la v3.1.
+>
+> Lo dejo tal cual se escribió, sin retocar, porque es el registro original de la revisión. Los números de línea son los del código de aquel momento, así que no coinciden con la versión actual. Las rutas, el nombre del equipo y los usuarios están anonimizados. Lo que se arregló de aquí está resumido en [INFORME_AUDITORIA.md](../INFORME_AUDITORIA.md).
 
 # AMBARDFIR v3.1 - Segunda auditoria independiente (Windows: desarrollo Batch/PowerShell y seguridad/QA)
 

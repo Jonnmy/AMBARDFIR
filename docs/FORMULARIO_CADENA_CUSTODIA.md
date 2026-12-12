@@ -1,4 +1,4 @@
-# Formulario de cadena de custodia — complemento de AMBARDFIR v3.1
+# Formulario de cadena de custodia
 
 Plantilla en papel o PDF para lo que el framework **no** registra (precintos, traspasos, firmas) y
 para el **anclaje externo** del sellado. Rellenar a mano y conservar fuera del medio de evidencia.

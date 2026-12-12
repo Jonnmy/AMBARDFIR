@@ -1,6 +1,6 @@
-# AMBARDFIR para Linux — v3.1
+# AMBARDFIR en Linux
 
-`Linux/ambardfir.sh` es la versión para Linux. Sigue el mismo procedimiento y da las mismas garantías que `Windows\AMBARDFIR.bat`; lo que cambia son las herramientas, que pasan a ser las equivalentes de Linux. Está escrita en bash y **no depende de ninguna distribución**: no usa apt, dnf, zypper ni pacman, solo bash 4+, coreutils (o busybox) y util-linux.
+`Linux/ambardfir.sh` hace lo mismo que `Windows\AMBARDFIR.bat`, pero con herramientas de Linux. Está en bash y no depende de ninguna distribución: no usa apt, dnf, zypper ni pacman, solo bash 4+, coreutils (o busybox) y util-linux.
 
 ## 1. Requisitos
 
@@ -14,15 +14,15 @@
 
 ## 2. Instalación
 
-1. Copie la carpeta del proyecto a un **medio del examinador** (USB o disco externo), no al equipo analizado.
-2. Coloque las herramientas en `Linux/herramientas/` (`bin/`, `uac/`, `lime/`), comprobando antes su hash.
-3. En el equipo analizado, monte el medio y ejecute:
+1. Copia la carpeta del proyecto a tu USB o disco externo, no al equipo que vas a analizar.
+2. Pon las herramientas en `Linux/herramientas/` (`bin/`, `uac/`, `lime/`) y comprueba antes su hash.
+3. En el equipo que vas a analizar, monta el medio y ejecuta:
 
 ```bash
 sudo bash /media/<medio>/AMBARDFIR/Linux/ambardfir.sh
 ```
 
-Por defecto, las evidencias y los registros se escriben en `Evidencias/` dentro del proyecto. Puede indicarse otra raíz con `EVID_ROOT=/ruta sudo -E bash …`.
+Las evidencias y los registros se guardan en `Evidencias/`, dentro del proyecto. Si quieres otra carpeta usa `EVID_ROOT=/ruta sudo -E bash …`.
 
 ## 3. Uso
 
@@ -84,7 +84,7 @@ Resultados por distribución y pruebas reales: [INFORME_PRUEBAS.md §6](INFORME_
 2. **Write blocker por software.** `blockdev --setro` marca el dispositivo en el kernel. No sustituye a un bloqueador físico, no protege frente al firmware y se pierde al desconectar o reiniciar. Debe aplicarse **antes** de montar: un sistema de archivos ya montado en lectura y escritura puede seguir escribiendo.
 3. **Motor de hash.** Si `Linux/herramientas/bin` no contiene un `sha256sum` estático, se usa el del sistema analizado. Se declara en el arranque y en el diario.
 4. **Volcado en vivo.** Un volcado de RAM de un sistema en ejecución no es atómico (*smear*), y se declara en el diario y en los metadatos. Un kernel con *lockdown* o sin `/proc/kcore` puede impedir AVML; en ese caso queda registrado como ERROR, sin archivo.
-5. **dd** se detiene en el primer error de lectura (sin `conv=noerror,sync`, que rellenaría y desalinearía la imagen). Para discos dañados, use dc3dd o ewfacquire.
+5. **dd** se detiene en el primer error de lectura (sin `conv=noerror,sync`, que rellenaría y desalinearía la imagen). Para discos dañados, usa dc3dd o ewfacquire.
 6. **Detección de cifrado.** Se basa en firmas (`blkid`). VeraCrypt y TrueCrypt no tienen cabecera reconocible: un volumen sin firma puede ser uno de ellos.
 7. **Comparación de disco origen/destino.** Usa el disco físico que informa `lsblk`. En sistemas de archivos sin dispositivo de bloque (red, 9p, drvfs de WSL, overlay) compara el sistema de archivos y lo registra.
 8. **Imágenes mínimas.** Algunas imágenes de WSL no traen utilidades básicas: Fedora 44/45 no trae `awk` (AMBARDFIR no arranca hasta instalar `gawk`), openSUSE Leap 16.1, Tumbleweed y SLES 16.1 no traen `lsblk` ni `findmnt` (paquete `util-linux-systemd`), y varias no traen `hostname`, en cuyo caso se usa `uname -n`.

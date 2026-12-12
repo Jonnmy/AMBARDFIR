@@ -28,14 +28,14 @@ Linux/herramientas/
 | docker / podman | Contenedores (módulo 5) | motor instalado en el equipo | Apache-2.0 |
 | adb | Android (módulo 6) | Android SDK platform-tools | Apache-2.0 |
 
-Las licencias indicadas son las que publica cada proyecto. Compruébelas en su fuente antes de redistribuir nada.
+Las licencias indicadas son las que publica cada proyecto. Compruébalas en su fuente antes de redistribuir nada.
 
 ## Preparación recomendada
 
-1. Descargue cada herramienta en un equipo de confianza, compruebe el hash que publica el proyecto (por ejemplo, UAC publica `uac-X.Y.Z.tar.gz.sha256`) y anote la versión.
-2. Para AVML, use el binario `avml`, que es estático y funciona en cualquier distribución x86_64.
-3. Para LiME, compile el módulo para el kernel **exacto** del equipo que va a examinar (`uname -r`). Un módulo de otro kernel no carga. Use las cabeceras de la distribución (`linux-headers-$(uname -r)` o `kernel-devel`), que traen el `Module.symvers` del kernel. Si el kernel usa `CONFIG_MODVERSIONS` y el árbol de compilación no trae ese archivo, o se compila con otro GCC, las CRC de los símbolos no coinciden y el kernel rechaza el módulo (`disagrees about version of symbol module_layout`). AMBARDFIR lo registra como ERROR, sin archivo.
-4. Al arrancar, AMBARDFIR genera `Logs/Herramientas_SHA256_<UTC>.txt` con la ruta, el origen, la versión y el SHA-256 de cada herramienta y del propio código. Compárelo con lo anotado en el paso 1.
+1. Descarga cada herramienta en un equipo de confianza, comprueba el hash que publica el proyecto (por ejemplo, UAC publica `uac-X.Y.Z.tar.gz.sha256`) y apunta la versión.
+2. Para AVML, usa el binario `avml`, que es estático y funciona en cualquier distribución x86_64.
+3. Para LiME, compila el módulo para el kernel **exacto** del equipo que vas a examinar (`uname -r`). Un módulo de otro kernel no carga. Usa las cabeceras de la distribución (`linux-headers-$(uname -r)` o `kernel-devel`), que traen el `Module.symvers` del kernel. Si el kernel usa `CONFIG_MODVERSIONS` y el árbol de compilación no trae ese archivo, o se compila con otro GCC, las CRC de los símbolos no coinciden y el kernel rechaza el módulo (`disagrees about version of symbol module_layout`). AMBARDFIR lo registra como ERROR, sin archivo.
+4. Al arrancar, AMBARDFIR genera `Logs/Herramientas_SHA256_<UTC>.txt` con la ruta, el origen, la versión y el SHA-256 de cada herramienta y del propio código. Compáralo con lo que apuntaste en el paso 1.
 
 ## Probado
 

@@ -1,4 +1,4 @@
-# Referencias técnicas y bibliográficas — AMBARDFIR v3.1
+# Referencias
 
 Verificadas el 15/11/2026 en la fuente primaria indicada (título, autores, fecha y estado).
 No se reproducen números de cláusula de ISO/IEC 27037: el texto completo es de pago y no se

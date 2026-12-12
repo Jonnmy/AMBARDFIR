@@ -1,4 +1,4 @@
-# Requisitos y dependencias — AMBARDFIR v3.1
+# Requisitos
 
 ## Sistema operativo
 

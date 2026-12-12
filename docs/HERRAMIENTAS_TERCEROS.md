@@ -1,17 +1,16 @@
-# Herramientas de terceros — AMBARDFIR v3.1
+# Herramientas de terceros
 
-AMBARDFIR coordina estas herramientas, pero no son parte del proyecto: cada una pertenece a su
-autor o fabricante. Por eso el repositorio **no las incluye**. Para varias no consta que se puedan
-redistribuir públicamente (ver la columna «Redistribución»), y así cada usuario descarga la versión
-vigente y acepta la licencia él mismo.
+AMBARDFIR usa estas herramientas, pero no son mías: cada una es de su autor o fabricante. Por eso
+no están en el repo. Varias no se pueden redistribuir (mira la columna «Redistribución»), así que
+cada uno se baja la versión actual y acepta su licencia.
 
-Las versiones con las que se probó el framework están identificadas por su SHA-256 en
+Las versiones con las que lo probé tienen su SHA-256 en
 [`MANIFIESTO_HERRAMIENTAS_SHA256.txt`](../MANIFIESTO_HERRAMIENTAS_SHA256.txt) (2 584 archivos de
-`Windows\Sistema\herramientas\`, calculado el 15/11/2026). Después de colocar las herramientas,
-`Pruebas\Verificar-Herramientas.ps1` las compara con ese manifiesto. Además, en cada sesión el
-framework genera su propio inventario, `Herramientas_SHA256_<fecha>.txt`, con lo que realmente usó.
+`Windows\Sistema\herramientas\`, calculado el 15/11/2026). Cuando las tengas puestas,
+`Pruebas\Verificar-Herramientas.ps1` las compara con ese manifiesto. Además, cada sesión guarda un
+`Herramientas_SHA256_<fecha>.txt` con lo que se usó de verdad.
 
-Este documento cubre la versión de Windows. Las herramientas de la versión de Linux están en
+Esto es para Windows. Las de Linux están en
 [Linux/herramientas/README.md](../Linux/herramientas/README.md).
 
 ## Versiones probadas
@@ -37,7 +36,7 @@ Este documento cubre la versión de Windows. Las herramientas de la versión de 
 
 Las versiones se contrastaron con los propios binarios durante la auditoría de la v3.1. La columna
 «Redistribución» es orientativa y **no constituye asesoramiento legal**: antes de publicar un
-paquete con binarios, revise la licencia vigente de cada fabricante.
+paquete con binarios, revisa la licencia vigente de cada fabricante.
 
 ## Firmas digitales (prueba T-14 de la auditoría)
 

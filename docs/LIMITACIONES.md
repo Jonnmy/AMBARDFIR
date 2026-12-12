@@ -1,11 +1,10 @@
-# Limitaciones conocidas — AMBARDFIR v3.1
+# Limitaciones
 
-Lo que AMBARDFIR no hace, no garantiza o hace con matices. Cada punto describe un comportamiento
-que se puede observar en el código de la v3.1; entre paréntesis va el identificador del hallazgo en
-[INFORME_AUDITORIA.md](INFORME_AUDITORIA.md). Ninguno se presenta como resuelto si no lo está.
+Lo que AMBARDFIR no hace o no garantiza. Todo se puede comprobar en el código de la v3.1. Entre
+paréntesis va el código del hallazgo en [INFORME_AUDITORIA.md](INFORME_AUDITORIA.md).
 
-Los apartados hasta «Referencias» se refieren a la versión de Windows. Las limitaciones propias de
-la versión de Linux están al final y en [LINUX.md](LINUX.md#5-limitaciones).
+Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
+[LINUX.md](LINUX.md#5-limitaciones).
 
 ## Alcance y garantías
 

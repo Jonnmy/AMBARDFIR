@@ -2,90 +2,88 @@
   <img src="docs/img/banner.svg" alt="AMBARDFIR: adquisición forense para Windows y Linux" width="100%">
 </p>
 
-AMBARDFIR es un framework de adquisición forense de consola para Windows y Linux. Lo desarrollé
-como proyecto final del Tecnólogo en Informática Forense del ITLA, y nació de un problema muy
-concreto: en una adquisición real se usan cinco o seis herramientas distintas, cada una con su
-sintaxis, su forma de calcular hashes y su propio registro (o ninguno). Al final del día, reconstruir
-qué se ejecutó, en qué orden y con qué resultado depende demasiado de las notas del examinador.
+AMBARDFIR es mi proyecto final del Tecnólogo en Informática Forense del ITLA. Es un menú de consola
+para hacer adquisiciones forenses en Windows y en Linux: RAM, discos, máquinas virtuales,
+contenedores y Android.
 
-AMBARDFIR no sustituye a esas herramientas. Las coordina: te guía por un menú en el orden de
-volatilidad, lanza la herramienta adecuada con los parámetros correctos, calcula los hashes y deja
-escrito cada paso de forma que después se pueda comprobar que nadie lo ha tocado.
+La idea salió de algo que me pasaba en las prácticas. En una adquisición usas varias herramientas
+(DumpIt, dc3dd, FTK Imager, KAPE...), cada una con su sintaxis y sus propios logs, y al final cuesta
+reconstruir qué hiciste y en qué orden. AMBARDFIR las lanza por ti, calcula los hashes y lo anota
+todo en un mismo sitio.
 
 <p align="center">
   <img src="docs/img/terminal.svg" alt="Arranque de AMBARDFIR en Debian 13: revisión de herramientas y menú principal" width="760">
 </p>
-<p align="center"><sub>Arranque en Linux (Debian 13). Antes de mostrar el menú revisa qué herramientas hay y de dónde vienen.</sub></p>
+<p align="center"><sub>Así arranca en Debian 13.</sub></p>
 
-## Cómo trabaja
+## Qué hace
 
-Al arrancar pide el caso, la evidencia y el examinador, y revisa el entorno: qué herramientas
-encuentra, si vienen del medio del examinador o del sistema analizado, si hay permisos de
-administrador. A partir de ahí, cada adquisición sigue el mismo camino. Primero comprueba el destino
-(no deja escribir la imagen de un disco en ese mismo disco, y avisa si la evidencia va a quedar en el
-volumen del sistema). Después ejecuta la herramienta y guarda su código de salida real, no uno
-supuesto. Al final calcula el hash de lo adquirido.
+Al abrirlo te pide el número de caso, la evidencia y el examinador. Luego revisa qué herramientas
+tienes y si estás como administrador. Desde el menú eliges qué adquirir y él se encarga de:
 
-Todo queda en registros de texto por caso: el diario con la hora UTC y las decisiones del operador,
-y el registro de comandos con la línea exacta, la versión de la herramienta y la duración. Esos
-registros se **sellan en cadena** tras cada adquisición y al salir (`Forensic_Seals.jsonl`). Si
-alguien edita, recorta o borra una línea, `Verificar-Sellos.bat` o `verificar_sellos.sh` lo
-detectan. Al cerrar, el programa muestra el hash del último sello para anotarlo en el
-[formulario de cadena de custodia](docs/FORMULARIO_CADENA_CUSTODIA.md). Las dos versiones usan
-el mismo formato, así que los sellos hechos en Windows se pueden verificar en Linux y al revés.
+- no dejarte guardar la imagen de un disco en el mismo disco, y avisarte si el destino está en el
+  equipo analizado;
+- no sobrescribir nunca una evidencia que ya existe;
+- guardar el comando exacto que ejecutó, la versión de la herramienta, la hora UTC y el código de
+  salida real;
+- calcular el hash de lo que adquiriste;
+- preguntar antes de cortar si pulsas CTRL+C a mitad de una imagen.
 
-Hay también protecciones pensadas para los errores del momento: un CTRL+C no corta una imagen a
-medias, sino que pregunta antes de abortar. Una copia que falla a medio camino queda marcada como
-parcial, no como completa. Y nunca se sobrescribe una evidencia que ya existe.
+Los registros de cada caso se sellan en cadena después de cada adquisición y al salir. Si alguien
+cambia o borra una línea, `Verificar-Sellos.bat` (o `verificar_sellos.sh` en Linux) lo detecta.
+Al cerrar te muestra el hash del último sello para que lo apuntes en el
+[formulario de cadena de custodia](docs/FORMULARIO_CADENA_CUSTODIA.md). Los sellos de Windows se
+pueden verificar en Linux y al revés.
 
-## Qué cubre
+## Módulos
 
 | | Windows | Linux |
 |---|---|---|
-| **1. Memoria RAM** | DumpIt, WinPmem | AVML, LiME |
-| **2. Triaje** | KAPE | UAC |
-| **3. Discos, particiones y copia lógica** | dc3dd, dd, ewfacquire (E01), FTK Imager, robocopy | dc3dd, dcfldd, dd, ewfacquire (E01), rsync o tar |
-| **3. Evaluación de cifrado** | BitLocker, LUKS, APFS/CoreStorage y el cargador de arranque de VeraCrypt | LUKS, BitLocker, APFS y mapeos dm-crypt abiertos |
-| **4. Máquinas virtuales** | VMware, VirtualBox, Hyper-V, qemu-img | virsh (KVM/QEMU), qemu-img, VBoxManage |
-| **5. Contenedores** | docker | docker, podman |
-| **6. Android** | adb | adb |
-| **7. Bloqueo de escritura** | `Set-Disk -IsReadOnly` | `blockdev --setro` |
+| 1. RAM | DumpIt, WinPmem | AVML, LiME |
+| 2. Triaje | KAPE | UAC |
+| 3. Discos, particiones y copia lógica | dc3dd, dd, ewfacquire (E01), FTK Imager, robocopy | dc3dd, dcfldd, dd, ewfacquire (E01), rsync o tar |
+| 3. Revisar si hay cifrado | BitLocker, LUKS, APFS/CoreStorage, arranque de VeraCrypt | LUKS, BitLocker, APFS, dm-crypt |
+| 4. Máquinas virtuales | VMware, VirtualBox, Hyper-V, qemu-img | virsh (KVM/QEMU), qemu-img, VBoxManage |
+| 5. Contenedores | docker | docker, podman |
+| 6. Android | adb | adb |
+| 7. Bloqueo de escritura | `Set-Disk -IsReadOnly` | `blockdev --setro` |
 
-La versión de Windows está escrita en batch y PowerShell, y la de Linux en bash 4+ sin depender de
-ninguna distribución concreta. Las herramientas de terceros **no vienen en el repositorio**: varias
-no permiten redistribuirse. En [docs/HERRAMIENTAS_TERCEROS.md](docs/HERRAMIENTAS_TERCEROS.md)
-está de dónde descargar cada una, su licencia y la ruta donde el framework la busca.
+La parte de Windows está hecha en batch y PowerShell. La de Linux, en bash 4+, y no depende de
+ninguna distribución en concreto.
 
-## En qué estado está
+Las herramientas de terceros no están en el repo porque varias no se pueden redistribuir. En
+[docs/HERRAMIENTAS_TERCEROS.md](docs/HERRAMIENTAS_TERCEROS.md) tienes de dónde bajar cada una y
+en qué carpeta va.
 
-Todo lo de la tabla anterior está implementado, pero no todo se ha probado en real. Las pruebas se
-hicieron siempre con material de prueba (memorias USB, discos virtuales, una VM y contenedores
-creados para eso, el emulador de Android) y nunca con evidencia real.
+## Qué está probado
+
+Todo lo de arriba está programado, pero no todo lo he probado en real. Las pruebas las hice con
+memorias USB, discos virtuales, una VM, contenedores de prueba y el emulador de Android. Nunca con
+evidencia real.
 
 | Módulo | Windows 11 | Linux (WSL 2) |
 |---|---|---|
-| RAM | Probado (DumpIt, 35 GB) | Probado (AVML y LiME) |
-| Triaje | Probado: KAPE 1.3.0.2 no copió nada en esta build de Windows y AMBARDFIR lo registró como fallido | Probado (UAC) |
-| Discos, E01 y copia lógica | Probado (USB y discos virtuales, disco lleno, archivo bloqueado) | Probado |
-| Máquinas virtuales | Sin probar | Probado con KVM; VBoxManage sin probar |
-| Contenedores | Sin probar | Probado (docker y podman) |
-| Android | Sin probar | Probado con el emulador; sin teléfono físico |
-| Bloqueo de escritura | Probado | Probado |
-| CTRL+C durante una adquisición | Sin probar en real | Probado en 24 distribuciones |
+| RAM | Sí (DumpIt, 35 GB) | Sí (AVML y LiME) |
+| Triaje | Sí, aunque KAPE 1.3.0.2 no copió nada en mi build de Windows (AMBARDFIR lo marcó como fallido) | Sí (UAC) |
+| Discos, E01 y copia lógica | Sí (USB, discos virtuales, disco lleno, archivo bloqueado) | Sí |
+| Máquinas virtuales | No | Sí con KVM. VBoxManage no |
+| Contenedores | No | Sí (docker y podman) |
+| Android | No | Sí con el emulador. Con un teléfono físico no |
+| Bloqueo de escritura | Sí | Sí |
+| CTRL+C en mitad de una adquisición | No | Sí, en 24 distribuciones |
 
-La versión de Linux pasa además sus pruebas estáticas y funcionales en 24 distribuciones (Debian,
-Ubuntu, Fedora, Kali, Arch, openSUSE, SLES, AlmaLinux, Oracle Linux, entre otras), aunque todas
-dentro de WSL: falta probarla en un equipo con Linux instalado directamente. Los resultados, con
-cada defecto encontrado y cómo se corrigió, están en
+La versión de Linux la probé en 24 distribuciones (Debian, Ubuntu, Fedora, Kali, Arch, openSUSE,
+AlmaLinux, Oracle Linux y otras), pero todas en WSL. Me falta probarla en un equipo con Linux
+instalado. Los resultados completos y los fallos que salieron están en
 [docs/INFORME_PRUEBAS.md](docs/INFORME_PRUEBAS.md).
 
-## Primeros pasos
+## Cómo usarlo
 
-Copia el proyecto a un medio externo, en una ruta corta y sin `!`. El framework no debe ejecutarse
-desde el equipo que vas a analizar. Coloca las herramientas que vayas a usar y arráncalo:
+Copia la carpeta a un USB o disco externo, en una ruta corta y sin `!`. No lo ejecutes desde el
+equipo que vas a analizar. Pon las herramientas que vayas a usar y arráncalo:
 
 ```bat
-:: Windows: pide elevación al arrancar
+:: Windows (pide permisos de administrador)
 Windows\AMBARDFIR.bat
 ```
 
@@ -94,44 +92,45 @@ Windows\AMBARDFIR.bat
 sudo bash Linux/ambardfir.sh
 ```
 
-Si falta alguna herramienta, arranca igual: la pantalla inicial dice cuál falta y solo ese módulo
-deja de estar disponible. Para comprobar los registros de un caso después de la adquisición:
+Si te falta alguna herramienta arranca igual. Te dice cuál falta y solo ese módulo queda
+desactivado.
+
+Para revisar los registros de un caso después:
 
 ```bat
 Windows\Verificar-Sellos.bat "E:\AMBARDFIR\Evidencias\CASO-01\Logs"
 ```
 
-[docs/INSTALACION.md](docs/INSTALACION.md) explica cómo preparar el medio del examinador y
-[docs/USO.md](docs/USO.md) recorre cada módulo. La versión de Linux tiene su propia guía en
-[docs/LINUX.md](docs/LINUX.md).
+Más detalle en [INSTALACION](docs/INSTALACION.md), [USO](docs/USO.md) y, para Linux,
+[LINUX](docs/LINUX.md).
 
-## Lo que conviene saber antes de usarlo
+## Ojo con esto
 
-El bloqueo de escritura es por software y no reemplaza a un bloqueador físico. Una copia de la RAM
-con el equipo encendido nunca es atómica. El hash es recomendado, pero el examinador puede omitirlo
-(y queda registrado que lo hizo). Los sellos detectan cambios en lo ya sellado, pero si alguien
-controla todos los archivos podría regenerar la cadena entera: por eso hay que anotar el último hash
-fuera del equipo. Estas y otras limitaciones están descritas con detalle en
-[docs/LIMITACIONES.md](docs/LIMITACIONES.md).
+- El bloqueo de escritura es por software. No sustituye a un bloqueador físico.
+- Copiar la RAM con el equipo encendido nunca da una copia perfecta.
+- El hash viene activado, pero se puede quitar. Si lo quitas queda apuntado.
+- Los sellos detectan cambios, pero alguien con acceso a todos los archivos podría rehacer la
+  cadena entera. Por eso hay que apuntar el último hash fuera del equipo.
+
+La lista completa está en [docs/LIMITACIONES.md](docs/LIMITACIONES.md).
 
 ## Documentación
 
-- [INSTALACION](docs/INSTALACION.md), [USO](docs/USO.md) y [REQUISITOS](docs/REQUISITOS.md):
-  preparación, recorrido por los módulos y compatibilidad.
-- [LINUX](docs/LINUX.md): la versión para Linux.
-- [LIMITACIONES](docs/LIMITACIONES.md): qué no hace o no garantiza.
-- [HERRAMIENTAS_TERCEROS](docs/HERRAMIENTAS_TERCEROS.md): versiones probadas, descargas y licencias.
+- [INSTALACION](docs/INSTALACION.md), [USO](docs/USO.md) y [REQUISITOS](docs/REQUISITOS.md)
+- [LINUX](docs/LINUX.md)
+- [LIMITACIONES](docs/LIMITACIONES.md)
+- [HERRAMIENTAS_TERCEROS](docs/HERRAMIENTAS_TERCEROS.md)
 - [INFORME_PRUEBAS](docs/INFORME_PRUEBAS.md), [INFORME_AUDITORIA](docs/INFORME_AUDITORIA.md) e
-  [INFORME_FINAL](docs/INFORME_FINAL.md): la auditoría de la v3.1 y sus resultados.
-- [REFERENCIAS](docs/REFERENCIAS.md): normas y guías (ISO/IEC 27037, NIST SP 800-86, RFC 3227).
-- [CHANGELOG](CHANGELOG.md): historial de versiones.
+  [INFORME_FINAL](docs/INFORME_FINAL.md): la auditoría de la v3.1
+- [REFERENCIAS](docs/REFERENCIAS.md): ISO/IEC 27037, NIST SP 800-86, RFC 3227
+- [CHANGELOG](CHANGELOG.md)
 
-## Autor y licencia
+## Licencia y contacto
 
-Euclides Junior Ángeles Alcántara, 2026. El código se publica bajo licencia [MIT](LICENSE); cada
-herramienta de terceros conserva la suya. Más sobre el proyecto en
+Hecho por Euclides Junior Ángeles Alcántara, 2026. El código es [MIT](LICENSE). Las herramientas
+de terceros tienen sus propias licencias.
+
+Web del proyecto:
 [euclides-angeles.pages.dev/ambar-forensics](https://euclides-angeles.pages.dev/ambar-forensics/).
-
-Si encuentras un problema de seguridad, escríbeme a EuclidesJ.Angeles@protonmail.com antes de
-abrir un issue público. Y por favor, no subas evidencias, volcados ni registros de casos reales a
-ningún repositorio.
+Si encuentras un fallo de seguridad, escríbeme a EuclidesJ.Angeles@protonmail.com antes de abrir
+un issue. Y no subas evidencias ni registros de casos reales al repo.

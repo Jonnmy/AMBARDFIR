@@ -45,3 +45,29 @@ manifiesto SHA-256.
 - `vdiskmanager\bin\vstor2*.bat/.sys` (driver de montaje de VMware): **nunca se invoca**.
 - `comae\*\Bin2Dmp, Dmp2Bin, Hibr2Bin, Z2Dmp, Dmp2Json`, `ewfexport/ewfinfo/ewfverify`: no se invocan.
 - `Comae.psm1`, `ComaeRespond.ps1`, `Get-KAPEUpdate.ps1`: no se invocan.
+
+## Dónde descargarlas
+
+Fuente oficial y licencia de cada una. Rutas relativas a `Windows/Sistema/herramientas/`.
+
+| Herramienta | Ruta en el proyecto | Fuente oficial | Licencia | Notas |
+|---|---|---|---|---|
+| dc3dd | `Adquisicion/Discos/dc3dd/dc3dd.exe` + DLL de Cygwin (`cygwin1.dll`, `cygiconv-2.dll`, `cygintl-8.dll`, `cyggcc_s-seh-1.dll`) | https://sourceforge.net/projects/dc3dd/ | GPL-3.0 | Las DLL de Cygwin tienen su propia licencia. Los empaquetadores difieren entre "only" y "or later". |
+| dd for Windows | `Adquisicion/Discos/dd/dd.exe` | http://www.chrysocome.net/dd | GPL-2.0 | Según el `Copying.txt` que la acompaña. |
+| libewf (ewfacquire) | `Adquisicion/Discos/ewf/ewfacquire.exe` + `libewf.dll`, `zlib.dll` | https://github.com/libyal/libewf/releases | LGPL-3.0 o posterior | |
+| FTK Imager (CLI) | `Adquisicion/Discos/ftk/ftkimager.exe` + sus DLL | https://www.exterro.com/digital-forensics-software/ftk-imager | Propietaria (Exterro) | No se ha podido confirmar si permite redistribuirla: descárgala de la fuente oficial y acepta su EULA. |
+| HashMyFiles | `Hashes/HashMyFiles/hashmyfiles-x64/HashMyFiles.exe` y `Hashes/HashMyFiles/x32/HashMyFiles.exe` | https://www.nirsoft.net/utils/hash_my_files.html | Freeware (NirSoft) | Puede redistribuirse gratis y sin modificar, con todos sus archivos. Es el único motor de hash del framework. |
+| Android SDK Platform-Tools | `platform-tools/adb.exe` + `AdbWinApi.dll`, `AdbWinUsbApi.dll` | https://developer.android.com/tools/releases/platform-tools | Términos del Android SDK | El paquete de Google se descarga aceptando sus términos; sus componentes de código abierto tienen licencias propias (Apache-2.0, entre otras). |
+| Windows Terminal (opcional) | `Terminal/terminal-<versión>/OpenConsole.exe` | https://github.com/microsoft/terminal/releases | MIT | Solo para abrir el framework en una consola moderna. |
+| KAPE | `Triaje/kape/kape.exe` + `Targets/`, `Modules/` | https://www.kroll.com/en/services/cyber/incident-response-recovery/kroll-artifact-parser-and-extractor-kape | EULA de Kroll | Gratis solo con restricciones. El EULA exige licencia Enterprise para uso comercial, profesional, en redes de terceros o en encargos remunerados. Revísalo antes de usarlo. |
+| 7-Zip (`7zr.exe`) | `Utilidades/7zip/7zr.exe` | https://www.7-zip.org/download.html | GNU LGPL | Una redistribución binaria debe incluir la información de licencia de 7-Zip. |
+| qemu-img | `Virtualizacion/QEMU/qemu-img.exe` + sus DLL | https://qemu.weilnetz.de/w64/ (compilaciones para Windows enlazadas desde qemu.org) | GPL-2.0 | |
+| VirtualBox (opcional) | `Virtualizacion/VirtualBox/VBoxManage.exe` | https://www.virtualbox.org/wiki/Downloads | GPL-3.0 (paquete base, desde la 7.0) | El Extension Pack tiene otra licencia (PUEL) y el framework no lo usa. Se prefiere el VBoxManage instalado en el equipo. |
+| VMware vmrun y vmware-vdiskmanager | `Virtualizacion/VMware/vmrun/vmrun.exe`, `Virtualizacion/VMware/vdiskmanager/bin/vmware-vdiskmanager.exe` | https://www.vmware.com/products/desktop-hypervisor/workstation-and-fusion | Propietaria (Broadcom) | Vienen con VMware Workstation, gratuito para uso personal y comercial desde noviembre de 2024. La descarga requiere una cuenta de Broadcom. Se prefiere la instalación del equipo. |
+| Magnet DumpIt | `Volcados/RAM/comae/x64/DumpIt.exe` (también `x86/` y `ARM64/`) | https://www.magnetforensics.com/resources/magnet-dumpit-for-windows/ | EULA de Magnet Forensics (Magnet Free Tools) | No se ha podido confirmar si permite redistribuirla: descárgala de la fuente oficial. |
+| WinPmem | `Volcados/RAM/winpmem/winpmem_mini_x64_rc2.exe` y `winpmem_mini_x86.exe` | https://github.com/Velocidex/WinPmem/releases | Apache-2.0 | |
+| VmSavedStateDumpProvider | `Volcados/Virtual/vmsavedstate/vmsavedstatedumpprovider.dll` (x64) | https://developer.microsoft.com/windows/downloads/windows-sdk/ | Licencia del Windows SDK | Solo se puede redistribuir si figura en el REDIST.TXT del SDK, y no se ha comprobado. Si el SDK está instalado, el framework la encuentra en `Windows Kits\10\bin\<versión>\x64\`. |
+| Volatility 3 (opcional) | `volatility3-develop/` | https://github.com/volatilityfoundation/volatility3 | Volatility Software License 1.0 | Solo para analizar después lo adquirido; el framework no lo ejecuta. |
+
+Componentes de Windows que se usan y no se distribuyen: robocopy, los módulos de PowerShell
+Hyper-V, Storage y SecureBoot, y WMI. Docker y Hyper-V se usan solo si están instalados.

@@ -1,8 +1,11 @@
 # Limitaciones conocidas — AMBARDFIR v3.1
 
-Cada punto describe un comportamiento observable en el código v3.1 (entre paréntesis, el
-identificador del hallazgo en [INFORME_AUDITORIA.md](INFORME_AUDITORIA.md)). Reconocerlas es parte
-de la defensa: ninguna se oculta ni se presenta como resuelta.
+Lo que AMBARDFIR no hace, no garantiza o hace con matices. Cada punto describe un comportamiento
+que se puede observar en el código de la v3.1; entre paréntesis va el identificador del hallazgo en
+[INFORME_AUDITORIA.md](INFORME_AUDITORIA.md). Ninguno se presenta como resuelto si no lo está.
+
+Los apartados hasta «Referencias» se refieren a la versión de Windows. Las limitaciones propias de
+la versión de Linux están al final y en [LINUX.md](LINUX.md#5-limitaciones).
 
 ## Alcance y garantías
 
@@ -25,9 +28,10 @@ de la defensa: ninguna se oculta ni se presenta como resuelta.
    - usa la hora del reloj del equipo; no hay sellado de tiempo independiente (p. ej. RFC 3161).
 3. **No es una cadena de custodia completa.** No registra precintos, traspasos ni firmas. Caso y
    evidencia pueden quedar como `SIN_CASO`/`SIN_ID` y el examinador es texto libre. (F-13)
-4. **Plataforma.** Solo Windows. No existe orquestador Linux (`forensic.sh`) ni módulo para hosts
-   Linux. Ver compatibilidad probada en [REQUISITOS.md](REQUISITOS.md).
-5. **Ejecuciones reales.** Entre el 25 y el 28/11/2026 se ejecutaron en el equipo del autor, elevado,
+4. **Plataforma.** La versión de Windows adquiere hosts Windows. Para hosts Linux existe desde la
+   v3.1 una versión aparte, `Linux/ambardfir.sh` ([LINUX.md](LINUX.md)). Compatibilidad probada de
+   cada una en [REQUISITOS.md](REQUISITOS.md) y [LINUX.md](LINUX.md).
+5. **Ejecuciones reales en Windows.** Entre el 25 y el 28/11/2026 se ejecutaron en el equipo del autor, elevado,
    el volcado de RAM, el bloqueo de escritura, imágenes dc3dd y E01 de un USB, copia lógica,
    evaluación de cifrado, KAPE y el sellado (resultados en INFORME_PRUEBAS §5). Siguen **sin
    ejecución real** VMware, VirtualBox, Hyper-V, QEMU, Docker y ADB.
@@ -151,5 +155,8 @@ de la defensa: ninguna se oculta ni se presenta como resuelta.
 
 ## Versión para Linux
 
-Las limitaciones propias de `Linux/ambardfir.sh` (WSL, write blocker por software del kernel,
-motor de hash del sistema analizado, módulos sin prueba real) están en [LINUX.md](LINUX.md#limitaciones).
+Las limitaciones propias de `Linux/ambardfir.sh` están en [LINUX.md](LINUX.md#5-limitaciones). Las
+principales: todas las pruebas se hicieron en WSL y no sobre un Linux instalado en hardware físico;
+el bloqueo de escritura es del kernel y se pierde al desconectar el disco; si el medio del examinador
+no trae un `sha256sum` estático, se usa el del sistema analizado; y VBoxManage y un teléfono Android
+físico siguen sin probarse.

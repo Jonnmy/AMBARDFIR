@@ -4,6 +4,9 @@ AMBARDFIR es **portable**: no se instala en el sistema, no escribe en el registr
 (salvo la acción explícita del bloqueo de escritura, que usa `Set-Disk`) y no requiere
 dependencias adicionales más allá de las herramientas de terceros.
 
+Esta guía es para la versión de Windows. La de Linux se prepara de forma parecida y se describe en
+[LINUX.md](LINUX.md#2-instalación).
+
 ## 1. Preparar el medio del examinador
 
 1. Use un medio externo dedicado (USB/SSD) formateado en NTFS o exFAT con espacio suficiente
@@ -14,11 +17,12 @@ dependencias adicionales más allá de las herramientas de terceros.
 
 ## 2. Colocar las herramientas de terceros
 
-- **Paquete completo local**: ya incluye `Windows\Sistema\herramientas\`; no hay que hacer nada.
-- **Repositorio de código**: obtenga cada herramienta de su fabricante (ver
-  [HERRAMIENTAS_TERCEROS.md](HERRAMIENTAS_TERCEROS.md)) y colóquela en la ruta indicada.
+El repositorio no incluye las herramientas de terceros. Obtenga cada una de su fabricante y
+colóquela en la ruta que indica [HERRAMIENTAS_TERCEROS.md](HERRAMIENTAS_TERCEROS.md); basta con
+las de los módulos que vaya a usar. (Si dispone del paquete completo local de la entrega, la
+carpeta `Windows\Sistema\herramientas\` ya viene preparada.)
 
-Compruebe que los binarios son exactamente los auditados:
+Para comprobar que los binarios son exactamente las versiones con las que se probó el framework:
 
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1

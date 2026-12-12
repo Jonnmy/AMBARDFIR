@@ -1,14 +1,20 @@
 # Herramientas de terceros — AMBARDFIR v3.1
 
-AMBARDFIR orquesta estas herramientas; **no son obra del autor**. El repositorio de código
-**no las incluye**: su redistribución pública no está acreditada para varias de ellas (ver la
-columna "Redistribución"). El paquete completo local (para el jurado / uso propio) sí las contiene.
+AMBARDFIR coordina estas herramientas, pero no son parte del proyecto: cada una pertenece a su
+autor o fabricante. Por eso el repositorio **no las incluye**. Para varias no consta que se puedan
+redistribuir públicamente (ver la columna «Redistribución»), y así cada usuario descarga la versión
+vigente y acepta la licencia él mismo.
 
-La identidad exacta de cada binario usado en la defensa está en
-[`MANIFIESTO_HERRAMIENTAS_SHA256.txt`](../MANIFIESTO_HERRAMIENTAS_SHA256.txt) (SHA-256 de los 2 584
-archivos de `Windows\Sistema\herramientas\`, calculado el 15/11/2026). Tras colocar las
-herramientas, compárelas con ese manifiesto (`Pruebas\Verificar-Herramientas.ps1`). En cada sesión
-el framework genera además su propio inventario `Herramientas_SHA256_<fecha>.txt`.
+Las versiones con las que se probó el framework están identificadas por su SHA-256 en
+[`MANIFIESTO_HERRAMIENTAS_SHA256.txt`](../MANIFIESTO_HERRAMIENTAS_SHA256.txt) (2 584 archivos de
+`Windows\Sistema\herramientas\`, calculado el 15/11/2026). Después de colocar las herramientas,
+`Pruebas\Verificar-Herramientas.ps1` las compara con ese manifiesto. Además, en cada sesión el
+framework genera su propio inventario, `Herramientas_SHA256_<fecha>.txt`, con lo que realmente usó.
+
+Este documento cubre la versión de Windows. Las herramientas de la versión de Linux están en
+[Linux/herramientas/README.md](../Linux/herramientas/README.md).
+
+## Versiones probadas
 
 | Herramienta | Versión en el paquete | Ruta esperada | Uso | Redistribución |
 |---|---|---|---|---|
@@ -29,11 +35,11 @@ el framework genera además su propio inventario `Herramientas_SHA256_<fecha>.tx
 | Windows Terminal / OpenConsole | 1.24.11321.0 | `Terminal\` | Consola moderna (opcional) | MIT |
 | Volatility 3 (fuentes) | develop | `volatility3-develop\` | Análisis posterior (no lo ejecuta el framework) | VSL |
 
-Las versiones provienen de la diapositiva 10 del autor, contrastadas con los binarios por la
-auditoría; la columna "Redistribución" es orientativa y **no constituye asesoramiento legal**:
-antes de publicar un paquete con binarios, revise la licencia vigente de cada fabricante.
+Las versiones se contrastaron con los propios binarios durante la auditoría de la v3.1. La columna
+«Redistribución» es orientativa y **no constituye asesoramiento legal**: antes de publicar un
+paquete con binarios, revise la licencia vigente de cada fabricante.
 
-## Firmas digitales (auditoría, prueba T-14)
+## Firmas digitales (prueba T-14 de la auditoría)
 
 Del árbol de herramientas: 184 binarios con firma Authenticode válida, 56 sin firma (dc3dd, dd,
 ewf*, ftkimager, HashMyFiles, 7zr, vm2dmp…) y 1 con error de verificación (qemu-img: certificado
@@ -43,7 +49,8 @@ manifiesto SHA-256.
 ## Componentes incluidos pero no utilizados por el framework
 
 - `vdiskmanager\bin\vstor2*.bat/.sys` (driver de montaje de VMware): **nunca se invoca**.
-- `comae\*\Bin2Dmp, Dmp2Bin, Hibr2Bin, Z2Dmp, Dmp2Json`, `ewfexport/ewfinfo/ewfverify`: no se invocan.
+- `comae\*\Bin2Dmp, Dmp2Bin, Hibr2Bin, Z2Dmp, Dmp2Json`, `ewfexport` y `ewfinfo`: no se invocan.
+  (`ewfverify` sí: desde la v3.1 verifica cada imagen E01.)
 - `Comae.psm1`, `ComaeRespond.ps1`, `Get-KAPEUpdate.ps1`: no se invocan.
 
 ## Dónde descargarlas

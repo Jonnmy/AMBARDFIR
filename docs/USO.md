@@ -1,5 +1,8 @@
 # Manual de uso — AMBARDFIR v3.1
 
+Recorrido por la versión de Windows. La de Linux tiene los mismos menús y flujos, con sus propias
+herramientas: ver [LINUX.md](LINUX.md#3-uso).
+
 ## 1. Arranque
 
 1. Ejecute `Windows\AMBARDFIR.bat` desde el medio del examinador. Pedirá elevación (UAC).
@@ -15,11 +18,16 @@
 ## 2. Menú principal
 
 ```
-1. Volcado de Memoria RAM          5. Docker
-2. Triage (KAPE)                   6. Dispositivos Android (ADB)
-3. Adquisición (Discos/Particiones)7. Write Blocker (Bloqueo/Desbloqueo)
-4. Máquinas Virtuales              8. Ver Registro de Comandos
-9. Idioma / Language               0. Salir
+1. Volcado de Memoria RAM
+2. Triage
+3. Adquisición (Discos/Particiones)
+4. Máquinas Virtuales
+5. Docker
+6. Dispositivos Android (ADB)
+7. Write Blocker (Bloqueo/Desbloqueo de Escritura)
+8. Ver Registro de Comandos Ejecutados
+9. Idioma / Language
+0. Salir
 ```
 
 Orden recomendado (orden de volatilidad, RFC 3227): RAM (1) → triaje en vivo (2) → discos (3).

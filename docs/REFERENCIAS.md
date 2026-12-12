@@ -26,7 +26,7 @@ pudo contrastar cláusula por cláusula (ver nota final).
    Archiving*. IETF, febrero de 2002. <https://www.rfc-editor.org/info/rfc3227/>
    Uso: orden de volatilidad; no confiar en binarios del sistema analizado; documentación.
 
-## Referencias citadas en el código (no verificadas en esta auditoría)
+## Referencias citadas en el código (no verificadas durante la auditoría de la v3.1)
 
 El código fuente menciona además ISO/IEC 27041:2015 (idoneidad de métodos), ISO/IEC 27042:2015
 (análisis e interpretación), NIST SP 800-131A (transición de algoritmos criptográficos), NIST CFTT

@@ -169,7 +169,7 @@ afirmaciones sin respaldo. Las más graves:
 - conteos de citas presentados como prueba de implementación.
 
 En v3.1 se entrega la documentación completa en `docs\`, con referencias verificadas en las fuentes
-primarias y una [fe de erratas](FE_DE_ERRATAS_DIAPOSITIVAS.md). Con ella se generaron copias corregidas de tres presentaciones (39 cambios de texto, lista en `Diapositivas_corregidas_v3.1\CAMBIOS.md`); la cuarta no lo necesitaba.
+primarias y una [fe de erratas](academico/FE_DE_ERRATAS_DIAPOSITIVAS.md). Con ella se generaron copias corregidas de tres presentaciones (39 cambios de texto, lista en `Diapositivas_corregidas_v3.1\CAMBIOS.md`); la cuarta no lo necesitaba.
 
 ## 9. Hallazgos por severidad
 

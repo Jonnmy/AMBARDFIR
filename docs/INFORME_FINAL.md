@@ -1,269 +1,301 @@
-# Informe final — Auditoría integral de AMBARDFIR (v3.0 → v3.1)
+# Informe final de la auditoría (v3.0 a v3.1)
 
-Fecha: 15/11/2026; pruebas reales y su lote de correcciones, 25–28/11/2026; fusión con el repositorio del autor y versión para Linux, 29/11/2026 · Proyecto de grado, Tecnólogo en Informática Forense (ITLA) · Autor: Euclides Junior Ángeles Alcántara
+Proyecto de grado del Tecnólogo en Informática Forense (ITLA). Autor: Euclides Junior Ángeles
+Alcántara.
 
-Leyenda usada en todo el informe: **Inspeccionado** (leído y analizado) · **Probado** (prueba
-ejecutada con resultado registrado) · **Corregido** (cambio en el código con marca `[v3.1 - AUD <ID>]`)
-· **No verificable** (no se pudo ejecutar en este entorno).
+Fechas: auditoría, 15/11/2026; pruebas reales y sus arreglos, 25–28/11/2026; fusión con mi
+repositorio y versión para Linux, 29/11/2026.
 
-## 1. Resumen ejecutivo
+En todo el informe uso estas palabras con un sentido concreto:
+- **Inspeccionado:** leído y analizado.
+- **Probado:** se ejecutó una prueba y el resultado quedó registrado.
+- **Corregido:** cambio en el código con la marca `[v3.1 - AUD <ID>]`.
+- **No verificable:** no se pudo ejecutar en este entorno.
 
-AMBARDFIR es un orquestador CLI (Batch + PowerShell) de herramientas forenses de terceros para
-Windows, VMs, Docker y Android. El código v3.0 es maduro: declara sus limitaciones, registra las
-decisiones del operador y evita falsas afirmaciones de integridad en la imagen de disco. **No se
-encontraron defectos críticos.** Sí se encontraron:
+## 1. Resumen
 
-- defectos ALTOS: sobrescritura y atribución errónea de evidencia, inyección de código por nombres
-  de archivo, robocopy colgado y logs encadenados anunciados pero inexistentes;
-- defectos MEDIOS de seguridad, trazabilidad y tiempo;
-- afirmaciones de las diapositivas sin respaldo en el código.
+AMBARDFIR es un menú de consola (Batch + PowerShell) que lanza herramientas forenses de terceros
+para Windows, VMs, Docker y Android. El código de la v3.0 ya estaba bastante maduro: avisaba de sus
+limitaciones, apuntaba las decisiones del examinador y no daba por buena una imagen de disco sin
+motivo. No salió ningún defecto crítico. Lo que sí salió:
 
-Todo lo prioritario se corrigió y se probó: 5/5 pruebas estáticas y 39/39 funcionales, y las mismas
-pruebas fallan contra el código original. Después, con elevación y autorización del autor, se
-ejecutaron **adquisiciones reales** en su equipo (RAM de 32 GB, USB de 62 GB, bloqueo de escritura,
-E01, copia lógica, KAPE y dos discos virtuales de prueba). Hallaron 8 defectos que las pruebas en
-entorno aislado no podían ver (RR-01…RR-08), entre ellos un falso éxito de KAPE y la protección
-contra sobrescritura omitida con un destino en la raíz de una unidad; todos se corrigieron con
-autorización y se repitieron en real (ver §12 e [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md) §5). Las
-limitaciones restantes están en [LIMITACIONES.md](LIMITACIONES.md).
+- defectos altos: evidencia que se podía sobrescribir o atribuir mal, inyección de código por
+  nombres de archivo, robocopy colgado y unos "logs encadenados" que se anunciaban pero no existían;
+- defectos medios de seguridad, trazabilidad y tiempos;
+- cosas que decían las diapositivas y el código no hacía.
 
-Por último (29/11/2026), la revisión del repositorio público del autor mostró que contenía
-correcciones suyas posteriores a la línea base auditada: `cmd /d`, el bloqueo de KAPE sobre el
-volumen de origen, el ConsoleLog de KAPE junto a la evidencia, el saneado completo de nombres en
-Docker/ADB/VirtualBox y textos en inglés, entre otras. Se fusionaron con la v3.1, con autorización
-del autor; donde las dos versiones corregían lo mismo se conservó la de v3.1, ya probada. Tras la
-fusión: 5/5 estáticas, 39/39 funcionales y cuatro pruebas reales (INFORME_PRUEBAS §5.2). El detalle
-está en el CHANGELOG.
+Todo lo importante se arregló y se probó: 5/5 pruebas estáticas y 39/39 funcionales, y esas mismas
+pruebas fallan con el código original. Después, con permisos de administrador y con mi
+autorización, se hicieron adquisiciones reales en mi equipo (RAM de 32 GB, USB de 62 GB, bloqueo de
+escritura, E01, copia lógica, KAPE y dos discos virtuales de prueba). Salieron 8 defectos que las
+pruebas aisladas no podían ver (RR-01…RR-08). Entre ellos, KAPE daba éxito sin haber copiado nada y
+la protección contra sobrescritura fallaba si el destino era la raíz de una unidad. Se arreglaron
+todos y se repitieron en real (apartado 12 e [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md), apartado 5).
+Lo que queda está en [LIMITACIONES.md](LIMITACIONES.md).
 
-El mismo día se añadió la **versión para Linux** (`Linux/`, [LINUX.md](LINUX.md)), que sigue el mismo
-procedimiento con las herramientas equivalentes de Linux (AVML/LiME, UAC, dc3dd/dcfldd/ewfacquire,
-rsync, blockdev…) y cuyos sellos son compatibles con los de Windows. Se probó en WSL 2 con
-dispositivos loop, un disco SCSI (VHDX de prueba), una VM KVM, un contenedor podman y el emulador
-de Android, todos de prueba:
+El 29/11/2026, revisando mi repositorio de GitHub, se vio que tenía arreglos míos posteriores a la
+versión auditada: `cmd /d`, el bloqueo de KAPE sobre el volumen de origen, el ConsoleLog de KAPE
+junto a la evidencia, la limpieza de nombres en Docker/ADB/VirtualBox y los textos en inglés, entre
+otros. Se fusionaron con la v3.1. Donde las dos versiones arreglaban lo mismo me quedé con la de la
+v3.1, que ya estaba probada. Después de la fusión: 5/5 estáticas, 39/39 funcionales y cuatro pruebas
+reales (INFORME_PRUEBAS, apartado 5.2). El detalle está en el CHANGELOG.
+
+Ese mismo día añadí la versión para Linux (`Linux/`, [LINUX.md](LINUX.md)). Hace lo mismo con las
+herramientas de Linux (AVML/LiME, UAC, dc3dd/dcfldd/ewfacquire, rsync, blockdev…) y sus sellos son
+compatibles con los de Windows. La probé en WSL 2 con dispositivos loop, un disco SCSI (VHDX de
+prueba), una VM KVM, un contenedor podman y el emulador de Android, todo de prueba:
 - pruebas estáticas (8/8, con shellcheck) y funcionales (32/32) en 24 de las 25 distribuciones del
-  catálogo de WSL; en Fedora, cuya imagen no trae `awk`, se comprobó además que sin él el framework
-  se niega a arrancar;
+  catálogo de WSL. En Fedora, cuya imagen no trae `awk`, también se comprobó que sin él AMBARDFIR no
+  arranca;
 - 7/7 de compatibilidad de sellos con Windows;
-- 4/4 de CTRL+C real desde un terminal en las 24 distribuciones (y 0/4 con una copia sin aislamiento, como control);
-- 104 pruebas reales en Debian 13 (RAM con AVML y LiME, triaje, discos, cifrado, VMs, contenedores con docker y podman,
-  Android y write blocker) y una tanda en Oracle Linux 7.9.
+- 4/4 de CTRL+C real desde un terminal en las 24 distribuciones (y 0/4 con una copia sin
+  aislamiento, como control);
+- 104 pruebas reales en Debian 13 (RAM con AVML y LiME, triaje, discos, cifrado, VMs, contenedores
+  con docker y podman, Android y bloqueo de escritura) y una tanda en Oracle Linux 7.9.
 
-Esas pruebas encontraron diez defectos, que se corrigieron (INFORME_PRUEBAS §6). No se probaron
-VBoxManage, un teléfono físico ni Linux sobre hardware físico.
+Esas pruebas encontraron diez defectos, que ya están arreglados (INFORME_PRUEBAS, apartado 6). No
+se probaron VBoxManage, un teléfono físico ni Linux en un equipo físico.
 
-## 2. Arquitectura original
+## 2. Cómo funcionaba la v3.0
 
-`AMBARDFIR.bat` sigue este flujo:
+`AMBARDFIR.bat` sigue estos pasos:
 
-1. Detecta un `!` en la ruta (v3.1).
+1. Comprueba que no haya un `!` en la ruta (v3.1).
 2. Fija el PATH y la página de códigos UTF-8.
-3. Comprueba administrador y se autoeleva con UAC.
-4. Relanza en OpenConsole (opcional) y luego mediante `launch_noctrlc.ps1`, que aísla CTRL+C.
-5. Selección de idioma.
-6. `:STARTUP_SCREEN`: detecta capacidades e identifica caso, evidencia y examinador.
+3. Comprueba si es administrador y, si no, pide permisos con UAC.
+4. Se relanza en OpenConsole (opcional) y luego con `launch_noctrlc.ps1`, que aísla CTRL+C.
+5. Elección de idioma.
+6. `:STARTUP_SCREEN`: revisa qué hay en el equipo y pide caso, evidencia y examinador.
 7. `:CASE_REPO` crea `Evidencias\<CASO>\<EVIDENCIA>` y `Logs\`.
 8. Menú principal con 9 módulos.
 
-Cada herramienta externa se ejecuta así:
+Cada herramienta externa se lanza así:
 
 1. El módulo escribe el comando en un archivo temporal.
-2. `:ACQUIRE` lanza `forensic_wrapper.ps1`, que ejecuta la herramienta aislada de CTRL+C, devuelve 0/1/2 y escribe el código real en `.rc`.
-3. `:LOG_CMD` lo registra en `Forensic_Commands.log`.
-4. `:ACQ_JOURNAL` escribe el asiento de cierre en `Forensic_Journal.log`.
-5. `:HASH_EVIDENCE` calcula el hash con HashMyFiles, el único motor admitido.
-6. En v3.1, `:JOURNAL_SEAL` emite el sello.
+2. `:ACQUIRE` lanza `forensic_wrapper.ps1`, que ejecuta la herramienta aislada de CTRL+C, devuelve
+   0/1/2 y escribe el código real en `.rc`.
+3. `:LOG_CMD` lo apunta en `Forensic_Commands.log`.
+4. `:ACQ_JOURNAL` escribe el cierre en `Forensic_Journal.log`.
+5. `:HASH_EVIDENCE` calcula el hash con HashMyFiles, el único motor que se admite.
+6. En la v3.1, `:JOURNAL_SEAL` hace el sello.
 
-Los errores se tratan con códigos normalizados, guardas de entrada y degradación explícita cuando
-falta PowerShell o WMIC.
+Los errores se manejan con códigos normalizados, comprobando las entradas y avisando cuando falta
+PowerShell o WMIC y hay que funcionar con menos.
 
-## 3. Inventario de archivos y módulos
+## 3. Archivos y módulos
 
-| Componente | Tamaño | Rol |
+| Componente | Tamaño | Para qué |
 |---|---|---|
-| `Windows\AMBARDFIR.bat` | ~17 240 líneas, 574 etiquetas (v3.1) | Orquestador |
-| `Sistema\lib\forensic_wrapper.ps1`, `launch_noctrlc.ps1`, `console_font.ps1`, `hv_savedstate_to_raw.ps1` | — | Auxiliares propios |
-| `Sistema\lib\journal_seal.ps1`, `Windows\Verificar-Sellos.bat` | nuevos en v3.1 | Sellado y verificación |
-| `Utilidades\Listar-DiscosVM.ps1`, `PreAdquisicion-Cifrado.ps1` | — | Inventario de VMs y cifrado (propios) |
-| `Sistema\herramientas\` | 2 584 archivos, ~353 MB | Terceros (ver [HERRAMIENTAS_TERCEROS.md](HERRAMIENTAS_TERCEROS.md)) |
-| `Logs\`, `ConsoleLog` de KAPE, `Validacion_*.txt`, `HashMyFiles.cfg`, `resultado.txt` | — | Residuos de ejecuciones reales con datos personales: **excluidos de la entrega** |
-| 4 presentaciones .pptx | — | Material de defensa. Originales sin modificar; copias corregidas en `Diapositivas_corregidas_v3.1` (fuera de la entrega de código) |
+| `Windows\AMBARDFIR.bat` | ~17 240 líneas, 574 etiquetas (v3.1) | El programa principal |
+| `Sistema\lib\forensic_wrapper.ps1`, `launch_noctrlc.ps1`, `console_font.ps1`, `hv_savedstate_to_raw.ps1` | — | Scripts auxiliares propios |
+| `Sistema\lib\journal_seal.ps1`, `Windows\Verificar-Sellos.bat` | nuevos en la v3.1 | Sellos y su verificación |
+| `Utilidades\Listar-DiscosVM.ps1`, `PreAdquisicion-Cifrado.ps1` | — | Lista de discos de VMs y revisión de cifrado (propios) |
+| `Sistema\herramientas\` | 2 584 archivos, ~353 MB | Herramientas de terceros ([HERRAMIENTAS_TERCEROS.md](HERRAMIENTAS_TERCEROS.md)) |
+| `Logs\`, `ConsoleLog` de KAPE, `Validacion_*.txt`, `HashMyFiles.cfg`, `resultado.txt` | — | Restos de ejecuciones reales con datos personales: fuera de la entrega |
+| 4 presentaciones .pptx | — | Material de la defensa. Los originales no se tocaron; las copias corregidas están en `Diapositivas_corregidas_v3.1`, fuera de la entrega de código |
 
-Código muerto: no hay etiquetas inalcanzables (P-02). Hay binarios incluidos que nunca se invocan:
-el driver vstor2, Bin2Dmp/Hibr2Bin, ewfverify y Comae.psm1.
+No hay código muerto: ninguna etiqueta queda sin usar (P-02). Sí hay binarios incluidos que nunca
+se usan: el driver vstor2, Bin2Dmp/Hibr2Bin y Comae.psm1. (`ewfverify` no se usaba en la v3.0; desde
+la v3.1 verifica cada E01, F-10.)
 
-## 4. Evaluación técnica (Windows Batch / PowerShell)
+## 4. Parte técnica (Batch y PowerShell)
 
-Puntos fuertes **inspeccionados**:
+Lo que estaba bien (inspeccionado):
 
 - uso coherente de la expansión retardada;
-- ausencia de `%errorlevel%` frágil;
-- todos los `setlocal` tienen su `endlocal`;
-- alternativas CIM/WMI sin depender de WMIC;
-- wrapper con contrato de salida claro.
+- no se usa `%errorlevel%` de forma frágil;
+- cada `setlocal` tiene su `endlocal`;
+- alternativas con CIM/WMI sin depender de WMIC;
+- el wrapper devuelve códigos claros.
 
-**Corregidos y probados**:
+Corregido y probado:
 
 - sobrescritura de evidencia (W-01);
 - robocopy sin `/R /W` (F-04);
-- cálculo de tiempos y duraciones (W-05, W-09, W-10);
-- secuestro de binarios por directorio actual (W-02);
+- cálculo de horas y duraciones (W-05, W-09, W-10);
+- programas plantados en la carpeta actual (W-02);
 - rutas con `!`, paréntesis, `&`, `^` o `'` (S-03, W-11, R-01, W-14);
 - `var` en C# 2 (W-17).
 
-## 5. Evaluación forense
+## 5. Parte forense
 
-- **Bien resuelto en v3.0:**
-  - destino de la imagen bloqueado en el mismo disco;
-  - "transferencia íntegra" frente a "copia fiel" según el estado del origen;
-  - detección de sectores sustituidos por ceros en dc3dd;
+- Lo que ya estaba bien en la v3.0:
+  - no deja guardar la imagen en el mismo disco;
+  - distingue "transferencia íntegra" de "copia fiel" según si el origen está encendido o apagado;
+  - detecta en dc3dd los sectores que se rellenan con ceros;
   - `/NOLYTICS` en DumpIt;
-  - declaración de las alteraciones necesarias (driver de RAM, suspensión de VM, `docker exec`);
+  - apunta los cambios inevitables (driver de RAM, suspender una VM, `docker exec`);
   - inventario de herramientas.
-- **Corregido en v3.1:**
+- Lo que se arregló en la v3.1:
   - sobrescritura y atribución de evidencia (W-01, R-F09, R-F08);
-  - destino en el volumen de origen: advertencia, y bloqueo cuando está dentro de la carpeta de origen (F-03, R-F05);
-  - copia parcial marcada (F-04, R-F06);
-  - inventario previo a la primera ejecución, incluyendo el código propio (W-03, W-04);
-  - sellado encadenado de los registros (F-01);
+  - destino en el volumen de origen: aviso, y bloqueo si está dentro de la carpeta de origen (F-03,
+    R-F05);
+  - copia a medias marcada como parcial (F-04, R-F06);
+  - inventario antes de la primera ejecución, incluido el código propio (W-03, W-04);
+  - sellos encadenados de los registros (F-01);
   - comprobación de que el informe de hash cubre todos los archivos (W-18).
-- **Normas:**
-  - RFC 3227: orden de volatilidad y no confiar en binarios del equipo analizado. Implementado parcialmente.
-  - ISO/IEC 27037: principios de minimización y documentación. Implementado parcialmente.
-  - NIST SP 800-86: proceso de recolección y preservación de logs. Implementado parcialmente.
-  - NIST SP 800-101 Rev. 1: el módulo ADB hace extracción lógica (nivel 2). Implementado parcialmente.
-  - Los números de cláusula del código no pudieron verificarse y se retiraron.
-- **Distinción clave para el tribunal:** verificar un hash prueba que el contenido no cambió desde el
-  cálculo. Que el procedimiento no alteró la fuente lo sostienen la apertura de solo lectura donde
-  existe, el diario y las alteraciones declaradas; no el hash.
+- Normas:
+  - RFC 3227: orden de volatilidad y no fiarse de los programas del equipo analizado. Cumplido en
+    parte.
+  - ISO/IEC 27037: tocar lo mínimo y documentar. Cumplido en parte.
+  - NIST SP 800-86: proceso de recolección y conservación de logs. Cumplido en parte.
+  - NIST SP 800-101 Rev. 1: el módulo ADB hace extracción lógica (nivel 2). Cumplido en parte.
+  - Los números de cláusula que citaba el código no se pudieron comprobar y se quitaron.
+- Algo importante para el tribunal: comprobar un hash demuestra que el contenido no cambió desde que
+  se calculó. Que el procedimiento no alteró el origen no lo demuestra el hash, sino abrirlo en solo
+  lectura donde se puede, el diario y los cambios que quedan apuntados.
 
-## 6. Evaluación de seguridad
+## 6. Seguridad
 
-Corregidos y probados:
+Corregido y probado:
 
-- **S-01:** inyección PowerShell por nombre de VMDK. Reproducida en el original.
-- **S-20 y S-21:** inyección de comandos dentro del contenedor o del teléfono, que alteraría la evidencia.
-- **S-02 y R-02:** literales `'…'` sin escapar.
-- **W-02:** secuestro por directorio actual. Reproducido en el original.
-- **W-15 y S-14:** perfil de PowerShell y `cmd.exe` por nombre suelto.
+- **S-01:** inyección de PowerShell con el nombre de un VMDK. Se reprodujo en el original.
+- **S-20 y S-21:** inyección de comandos dentro del contenedor o del teléfono, que alteraría la
+  evidencia.
+- **S-02 y R-02:** textos `'…'` sin escapar.
+- **W-02:** programas plantados en la carpeta actual. Se reprodujo en el original.
+- **W-15 y S-14:** perfil de PowerShell y `cmd.exe` llamado sin ruta.
 
-Pendiente, documentado:
+Pendiente y documentado:
 
-- 56 binarios de terceros sin firma digital; se mitiga con el manifiesto SHA-256.
-- La redistribución pública de KAPE, FTK Imager, DumpIt y VMware no está acreditada; por eso la entrega va en dos paquetes.
+- 56 binarios de terceros sin firma digital. Se compensa con el manifiesto SHA-256.
+- No consta que se puedan redistribuir KAPE, FTK Imager, DumpIt y VMware. Por eso la entrega va en
+  dos paquetes.
 
-## 7. Evaluación de compatibilidad
+## 7. Compatibilidad
 
-- **Probado:** Windows 11 build 26300 con PowerShell 5.1, sin elevación (pruebas automatizadas) y con elevación (adquisiciones reales del 25–28/11/2026).
-- **Uso real del autor:** Windows 10, módulos VMware y Docker.
-- **Teórico, no probado:** Windows 7 con PowerShell 2.0, que ya no se puede instalar en Windows 11. Un análisis estático (prueba P-05) confirma que los scripts declarados para PS 2.0 (sellado, wrapper, lanzador) no usan construcciones de PS 3.0 o posterior; el orquestador solo usa `Get-CimInstance`, `Get-FileHash` y los cmdlets de disco tras comprobar la versión o con alternativa. Dos scripts auxiliares requieren PowerShell 3.0 y 5.0 y lo declaran.
-- **No se afirma compatibilidad** con XP, Vista ni Server.
+- **Probado:** Windows 11 build 26300 con PowerShell 5.1, sin administrador (pruebas automáticas) y
+  como administrador (adquisiciones reales del 25–28/11/2026).
+- **Usado por mí:** Windows 10, con los módulos de VMware y Docker.
+- **En teoría, sin probar:** Windows 7 con PowerShell 2.0, que ya no se puede instalar en Windows 11.
+  Un análisis estático (prueba P-05) confirma que los scripts pensados para PS 2.0 (sellos, wrapper,
+  lanzador) no usan nada de PS 3.0 o posterior. El programa principal solo usa `Get-CimInstance`,
+  `Get-FileHash` y los cmdlets de disco después de comprobar la versión o con una alternativa. Dos
+  scripts auxiliares necesitan PowerShell 3.0 y 5.0, y lo dicen.
+- **No se dice que funcione** en XP, Vista ni Server.
 
-## 8. Evaluación académica y documental
+## 8. Documentación
 
-El proyecto original no tenía README ni manuales: la documentación eran 4 presentaciones con
-afirmaciones sin respaldo. Las más graves:
+El proyecto original no tenía README ni manuales. La documentación eran 4 presentaciones con cosas
+que el código no respaldaba. Las más graves:
 
-- `forensic.sh` y soporte de Linux;
+- `forensic.sh` y soporte para Linux;
 - "cada artefacto se verifica con SHA-256";
 - "docker logs/save";
-- conteos de citas presentados como prueba de implementación.
+- número de citas presentado como prueba de que algo estaba implementado.
 
-En v3.1 se entrega la documentación completa en `docs\`, con referencias verificadas en las fuentes
-primarias y una [fe de erratas](academico/FE_DE_ERRATAS_DIAPOSITIVAS.md). Con ella se generaron copias corregidas de tres presentaciones (39 cambios de texto, lista en `Diapositivas_corregidas_v3.1\CAMBIOS.md`); la cuarta no lo necesitaba.
+En la v3.1 va toda la documentación en `docs\`, con las referencias comprobadas en las fuentes
+originales, y una [fe de erratas](academico/FE_DE_ERRATAS_DIAPOSITIVAS.md). Con ella se hicieron
+copias corregidas de tres presentaciones (39 cambios de texto, lista en
+`Diapositivas_corregidas_v3.1\CAMBIOS.md`); la cuarta no lo necesitaba.
 
-## 9. Hallazgos por severidad
+## 9. Hallazgos por gravedad
 
-| Severidad | Primera auditoría | Segunda auditoría | Corregidos | Pendientes |
+| Gravedad | Primera auditoría | Segunda auditoría | Corregidos | Pendientes |
 |---|---|---|---|---|
 | CRÍTICO | 0 | 0 | — | — |
-| ALTO | 5 (W-01, S-01, F-01, F-02, F-04) | 1 (R-01, regresión) | 5 | F-02 (Linux): se corrige la documentación, no el código |
+| ALTO | 5 (W-01, S-01, F-01, F-02, F-04) | 1 (R-01, regresión) | 5 | F-02 (Linux): en su momento se corrigió la documentación; desde el 29/11/2026 existe la versión para Linux |
 | MEDIO | ~25 | ~8 | la mayoría | S-04, S-06, F-05…F-08, F-10, F-11, F-13…F-15, F-17 |
 | BAJO / INFO | ~25 | ~15 | la mayoría | ver LIMITACIONES |
 
-El detalle de cada hallazgo (archivo, evidencia, causa, impacto, recomendación y verificación)
-está en [INFORME_AUDITORIA.md](INFORME_AUDITORIA.md) y en los anexos A1–A5.
+Cada hallazgo, con su archivo, evidencia, causa, impacto, recomendación y verificación, está en
+[INFORME_AUDITORIA.md](INFORME_AUDITORIA.md) y en los anexos A1–A5.
 
-## 10. Correcciones implementadas
+## 10. Arreglos hechos
 
-Ver [CHANGELOG.md](../CHANGELOG.md). Hay 4 archivos modificados y 6 nuevos; cada cambio en el código
-lleva su identificador. Los cambios que alteran la adquisición se hicieron con autorización expresa
-del autor:
+Están en el [CHANGELOG.md](../CHANGELOG.md). Hay 4 archivos modificados y 6 nuevos, y cada cambio en
+el código lleva su código de hallazgo. Los que cambian la adquisición los autoricé yo antes:
 
-- protección contra sobrescritura;
+- no sobrescribir evidencia;
 - robocopy con `/R:1 /W:1`;
-- aviso de destino = origen;
-- bloqueo del destino dentro del origen;
-- copia parcial también tras un aborto;
+- aviso si el destino es el origen;
+- bloqueo si el destino está dentro del origen;
+- copia parcial también al cortar;
 - RAM con error;
-- módulos de VM y QEMU sin sobrescritura;
-- comprobación de completitud del informe de hash;
+- módulos de VM y QEMU sin sobrescribir;
+- comprobar que el informe de hash está completo;
 - salidas parciales renombradas y espacio libre comprobado antes de QEMU, VMware en caliente y RAM;
-- reverificación de E01 con ewfverify y contraste del estado "estático" con una sonda;
-- avisos de orden de volatilidad en KAPE y copia lógica.
+- volver a verificar el E01 con ewfverify y comprobar con una sonda que el disco está apagado;
+- avisos del orden de volatilidad en KAPE y copia lógica.
 
-SHA-256 obligatorio **no** se autorizó y queda como limitación.
+El SHA-256 obligatorio no lo autoricé y se queda como limitación.
 
 ## 11. Resultados de las pruebas
 
-Detalle en [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md).
+El detalle está en [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md).
 
-- **v3.1:** 5/5 estáticas, 31/31 funcionales y manifiesto de 2 584/2 584 herramientas.
-- **Contra el original:** fallan P-04, P-05 (cuatro `var` de C#), F-01…F-06, F-08, F-09 (secuestro reproducido), F-11 (inyección reproducida) y F-12…F-14.
+- **v3.1:** 5/5 estáticas, 39/39 funcionales (tras la fusión del 29/11/2026) y el manifiesto de
+  herramientas 2 584/2 584.
+- **Con el original:** fallan P-04, P-05 (cuatro `var` de C#), F-01…F-06, F-08, F-09 (se reprodujo
+  el secuestro), F-11 (se reprodujo la inyección) y F-12…F-14.
 
-## 12. Resultados de la segunda auditoría
+## 12. Segunda auditoría y siguientes revisiones
 
-Dos especialistas independientes revisaron las correcciones sin darlas por buenas:
+Dos especialistas independientes revisaron los arreglos sin darlos por buenos:
 
 - validaron la mayoría;
-- detectaron la regresión R-01 (introducida por la corrección W-11), dos literales sin escapar y siete defectos del sellado;
-- señalaron cinco riesgos de adquisición pendientes.
+- encontraron la regresión R-01 (la había metido el arreglo W-11), dos textos sin escapar y siete
+  defectos del sellado;
+- señalaron cinco riesgos pendientes en la adquisición.
 
-Todo lo anterior se corrigió y quedó cubierto por las pruebas F-18…F-30. Un tercer revisor examinó después el lote de correcciones de adquisición (salidas parciales, espacio libre, ewfverify, sonda del estado estático, sellado por sesión): 15 defectos menores y medios, corregidos en su mayoría (ver INFORME_AUDITORIA).
+Todo eso se arregló y quedó cubierto por las pruebas F-18…F-30. Después, un tercer revisor miró los
+arreglos de adquisición (salidas parciales, espacio libre, ewfverify, sonda de disco apagado, sellos
+por sesión) y encontró 15 defectos menores y medios, la mayoría ya arreglados (ver
+INFORME_AUDITORIA).
 
-Cuarto lote (23/11/2026, sin cambios en la forma de adquirir): se cerraron los defectos restantes que no afectan a la adquisición (R3-05, R3-07, R3-13, R3-15, R-F11 y la nota de S-11), con las pruebas F-15, F-22, F-25 y F-26 ampliadas y la nueva F-31. Este lote no lo revisó un auditor independiente.
+Cuarto lote (23/11/2026, sin cambiar cómo se adquiere): se cerraron los defectos que quedaban y no
+afectaban a la adquisición (R3-05, R3-07, R3-13, R3-15, R-F11 y la nota de S-11). Se ampliaron las
+pruebas F-15, F-22, F-25 y F-26 y se añadió la F-31. Este lote no lo revisó ningún auditor
+independiente.
 
-Pruebas reales (25–28/11/2026): volcado de RAM, bloqueo y desbloqueo de escritura (el atributo
-sobrevivió a un reinicio), imágenes dc3dd y E01 de un USB contrastadas con una lectura cruda
-independiente, copia lógica con archivo bloqueado, evaluación de cifrado, KAPE, sellado y, en discos
-virtuales, disco lleno y destino en la raíz de una unidad. Los hallazgos RR-01…RR-08 se corrigieron
-con autorización del autor y se cubrieron con las pruebas F-32…F-37 y repeticiones reales. Este lote
-tampoco lo revisó un auditor independiente.
+Pruebas reales (25–28/11/2026): volcado de RAM, bloqueo y desbloqueo de escritura (el bloqueo
+siguió activo después de reiniciar), imágenes dc3dd y E01 de un USB comparadas con una lectura cruda
+independiente, copia lógica con un archivo bloqueado, revisión de cifrado, KAPE, sellos y, con
+discos virtuales, disco lleno y destino en la raíz de una unidad. Los hallazgos RR-01…RR-08 los
+arreglé con mi autorización y quedaron cubiertos por las pruebas F-32…F-37 y repeticiones reales.
+Este lote tampoco lo revisó ningún auditor independiente.
 
-## 13. Limitaciones pendientes
+## 13. Limitaciones que quedan
 
-Lista completa en [LIMITACIONES.md](LIMITACIONES.md) (29 puntos). Las principales:
+La lista completa está en [LIMITACIONES.md](LIMITACIONES.md). Las principales:
 
-- hash opcional;
-- el sellado requiere anotar el último hash fuera del equipo;
-- solo Windows;
-- sin ejecución real de VMs (VMware, VirtualBox, Hyper-V, QEMU), Docker ni ADB; KAPE 1.3.0.2 no recoge nada en Windows 11 build 26300 (AMBARDFIR ya lo declara FALLIDO);
-- sin hash PRE/POST del origen en los flujos de un solo disco (S-04).
+- el hash es opcional;
+- los sellos necesitan que apuntes el último hash fuera del equipo;
+- en Windows no se han ejecutado en real los módulos de VMs (VMware, VirtualBox, Hyper-V, QEMU),
+  Docker ni ADB;
+- KAPE 1.3.0.2 no recoge nada en Windows 11 build 26300 (AMBARDFIR ya lo marca como FALLIDO);
+- no hay hash del origen antes y después en los flujos de un solo disco (S-04);
+- la versión de Linux solo se ha probado en WSL.
 
-## 14. Evaluación final del proyecto
+## 14. Valoración final
 
-Proyecto **apto para la defensa**, con estas condiciones:
+El proyecto está listo para la defensa, con estas condiciones:
 
-1. Usar las copias corregidas de las diapositivas (o corregir las originales según la fe de erratas) y revisar la redacción de los objetivos frente al anteproyecto aprobado.
-2. Demostrar ante el jurado solo lo probado: RAM, USB (dc3dd/E01), bloqueo de escritura, copia lógica y sellado tienen ejecución real registrada; VMs, Docker y ADB no. En Linux, lo probado en WSL (INFORME_PRUEBAS §6), incluidos LiME, KVM, podman y el emulador de Android, no en hardware físico.
-3. Exponer las limitaciones antes de que las pregunten.
+1. Usar las copias corregidas de las diapositivas (o corregir las originales con la fe de erratas) y
+   revisar cómo están escritos los objetivos frente al anteproyecto aprobado.
+2. Enseñar al jurado solo lo que está probado. En Windows, RAM, USB (dc3dd/E01), bloqueo de
+   escritura, copia lógica y sellos tienen ejecución real registrada; VMs, Docker y ADB no. En Linux,
+   lo probado en WSL (INFORME_PRUEBAS, apartado 6), incluidos LiME, KVM, podman y el emulador de
+   Android, pero no en un equipo físico.
+3. Explicar las limitaciones antes de que pregunten por ellas.
 
-No se otorga una puntuación: la aceptación se basa en las pruebas registradas.
+No pongo ninguna nota: la valoración se basa en las pruebas registradas.
 
-## 15. Estructura de la entrega
+## 15. Qué hay en la entrega
 
 ```
 Entrega_AMBARDFIR_v3.1\
   INFORME_FINAL.md                      este informe
-  1_Repositorio_codigo\                 apto para publicar: código, pruebas, docs, manifiesto (sin binarios de terceros)
-  2_Paquete_completo_local\             mismo contenido + Windows\Sistema\herramientas (uso propio/jurado; NO publicar)
+  1_Repositorio_codigo\                 código, pruebas, docs y manifiesto (sin binarios de terceros)
+  2_Paquete_completo_local\             lo mismo + Windows\Sistema\herramientas (uso propio/jurado; NO publicar)
   SHA256_ENTREGA.txt                    hashes de todos los archivos de la entrega
 ```
 
-## 16. Ubicación y estado de la publicación
+## 16. Dónde está y qué se ha publicado
 
-La entrega completa queda en local, en
+La entrega completa está en mi equipo, en
 `C:\Users\<usuario>\Desktop\Proyecto Final\Entrega_AMBARDFIR_v3.1\`. El original sigue intacto
-(`ProyectoFinal.rar`). Con autorización del autor, el código (el contenido de `1_Repositorio_codigo`,
-sin binarios de terceros) se subió a la rama `v3.1-fusion` de su repositorio
-https://github.com/Jonnmy/AMBARDFIR, con un pull request abierto contra `main` y **sin fusionar**:
-la fusión la decide el autor. El paquete 2 (con herramientas de terceros) no se publica.
+(`ProyectoFinal.rar`). El código (lo que hay en `1_Repositorio_codigo`, sin binarios de terceros)
+está en mi repositorio https://github.com/Jonnmy/AMBARDFIR, que es privado. Primero se subió a la
+rama `v3.1-fusion` y después la fusioné en `main` (pull request #1). El paquete 2, con las
+herramientas de terceros, no se publica.

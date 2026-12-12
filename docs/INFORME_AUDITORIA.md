@@ -1,16 +1,19 @@
-# Informe de auditoría — AMBARDFIR v3.0 → v3.1 (15/11/2026)
+# Auditoría de la v3.0 a la v3.1 (15/11/2026)
 
-Detalle completo con evidencia, causa, impacto y verificación de cada hallazgo: `docs/anexos/A1…A5`
-(tres especialistas en la primera auditoría y dos en la segunda, independiente). Pruebas en
-[INFORME_PRUEBAS.md](INFORME_PRUEBAS.md); pendientes en [LIMITACIONES.md](LIMITACIONES.md).
+Aquí está el resumen de lo que encontró la auditoría y cómo se arregló. Cada hallazgo, con su
+evidencia, causa, impacto y verificación, está en `docs/anexos/A1…A5`: la primera auditoría la
+hicieron tres especialistas y la segunda, independiente, otros dos. Las pruebas están en
+[INFORME_PRUEBAS.md](INFORME_PRUEBAS.md) y lo que queda pendiente en
+[LIMITACIONES.md](LIMITACIONES.md).
 
 ## Resumen
-- Código maduro y bien razonado, con limitaciones declaradas en pantalla y en el diario. **No se
-  detectaron defectos CRÍTICOS.**
-- Riesgo principal para la defensa: afirmaciones de las diapositivas sin respaldo en el código
-  (JSONL encadenado, forensic.sh/Linux, "cada artefacto se verifica con SHA-256"). Ver la fe de erratas.
+- El código estaba bien pensado y las limitaciones ya se avisaban en pantalla y en el diario. No
+  salió ningún defecto crítico.
+- El problema principal para la defensa eran cosas que decían las diapositivas y el código no hacía
+  (JSONL encadenado, forensic.sh/Linux, "cada artefacto se verifica con SHA-256"). Están en la
+  [fe de erratas](academico/FE_DE_ERRATAS_DIAPOSITIVAS.md).
 
-## Hallazgos corregidos en v3.1 (verificados por prueba o inspección)
+## Arreglado en la v3.1 (comprobado con pruebas o revisando el código)
 
 | ID | Sev. | Hallazgo | Verificación |
 |---|---|---|---|
@@ -31,7 +34,7 @@ Detalle completo con evidencia, causa, impacto y verificación de cada hallazgo:
 | R-F01/R-F02 | MEDIO | Sello antes del hash; informe de hash sin sellar | Inspección |
 | S-07/W-12, S-09, R-04…R-09, R-12, R-F04, R-F16, W-11, W-14, W-17 | BAJO | Saneado, codificación, robustez del sellado, citas de cláusulas no verificables | F-14, F-19, F-20, inspección |
 
-## Corregidos tras la autorización expresa del autor (cambian el comportamiento de adquisición)
+## Arreglos que cambian cómo se adquiere (los autoricé yo antes)
 
 | ID | Sev. | Hallazgo | Verificación |
 |---|---|---|---|
@@ -41,9 +44,11 @@ Detalle completo con evidencia, causa, impacto y verificación de cada hallazgo:
 | R-F09 | MEDIO | VMware/VirtualBox: carpeta ocupada → sufijo UTC; VMware en caliente y QEMU ya no borran la imagen previa | F-22, inspección |
 | W-18 | BAJO | Informe de hash en modo carpeta: archivos vs hashes, marca INCOMPLETO | F-23 |
 
-## Tercera revisión independiente (lote posterior a la autorización)
+## Tercera revisión independiente (después de los arreglos autorizados)
 
-Examinó S-05, S-06, F-10, W-16, F-16, R-F10, R-03, R-10, R-13, R-14, R-16 y W-19. Sin errores de sintaxis; 15 defectos (R3-01…R3-15). Informe: `anexos/A6_revision3_lote_adquisicion.md`.
+Revisó S-05, S-06, F-10, W-16, F-16, R-F10, R-03, R-10, R-13, R-14, R-16 y W-19. No encontró
+errores de sintaxis, pero sí 15 defectos (R3-01…R3-15). Su informe está en
+`anexos/A6_revision3_lote_adquisicion.md`.
 
 | ID | Sev. | Hallazgo | Estado |
 |---|---|---|---|
@@ -56,9 +61,10 @@ Examinó S-05, S-06, F-10, W-16, F-16, R-F10, R-03, R-10, R-13, R-14, R-16 y W-1
 | R3-08, R3-10, R3-11, R3-13 (parte) | BAJO | TIMEDIFF con marcas crudas, log de ewfverify sin sellar, variable temporal sin limpiar, paréntesis literales en el testigo | Corregidos |
 | R3-05, R3-07, R3-13 (parte), R3-15 | BAJO | Log de stderr y T_inicio/T_fin con el nombre original; `^ % !` en nombres y recorte de la extensión; hash de copia parcial anunciado como "finalizado correctamente"; carpeta con solo subcarpetas vacías y asiento en el diario de otra evidencia | Corregidos en el cuarto lote (F-22, F-25, F-26, F-31; R3-13 por inspección) |
 
-## Cuarto lote (23/11/2026): defectos que no afectan a la adquisición
+## Cuarto lote (23/11/2026): arreglos que no tocan la adquisición
 
-Sin cambios en la forma de adquirir, en las herramientas ni en sus parámetros. **No revisado por un auditor independiente**; verificado con las pruebas indicadas.
+No cambia cómo se adquiere, ni las herramientas, ni sus parámetros. Este lote no lo revisó ningún
+auditor independiente; se comprobó con las pruebas que pone en la tabla.
 
 | ID | Sev. | Corrección | Verificación |
 |---|---|---|---|
@@ -70,5 +76,16 @@ Sin cambios en la forma de adquirir, en las herramientas ni en sus parámetros. 
 | S-11 | BAJO | El informe QEMU declara que con `-U` sobre un disco en uso la imagen es consistente ante caída | Inspección |
 | W-19 | INFO | Nueva prueba estática P-05 de compatibilidad con PowerShell 2.0 | P-05 (falla con v3.0) |
 
-## Pendientes (documentados en LIMITACIONES.md)
-Todos afectan a la forma de adquirir y requieren autorización expresa del autor: S-04 (hash PRE/POST del origen en flujos de un solo disco), espacio libre en clones completos, F-05/F-06 (copia lógica sin `/B /DCOPY /XJ`), F-08 (bloqueo software), F-11 (dd), F-14 (KAPE), F-17 (ADB sin aislamiento) y F-09 (SHA-256 obligatorio: el autor decidió no aplicarlo). De diseño, sin cambio previsto: F-13 (no es cadena de custodia completa) y F-15 (huella en `%TEMP%`).
+## Pendiente (está en LIMITACIONES.md)
+Todo esto cambia la forma de adquirir, así que no se toca sin que yo lo autorice:
+- S-04 (hash antes y después del origen en los flujos de un solo disco);
+- espacio libre en clones completos;
+- F-05/F-06 (copia lógica sin `/B /DCOPY /XJ`);
+- F-08 (bloqueo por software);
+- F-11 (dd);
+- F-14 (KAPE);
+- F-17 (ADB sin aislamiento);
+- F-09 (SHA-256 obligatorio), que decidí no aplicar.
+
+Y dos que son así por diseño y no voy a cambiar: F-13 (no es una cadena de custodia completa) y
+F-15 (deja rastro en `%TEMP%`).

@@ -1,23 +1,23 @@
-# Informe de pruebas — AMBARDFIR v3.1
+# Pruebas de la v3.1
 
-Fecha: 15/11/2026; cuarto lote, 23/11/2026. Entorno: Windows 11 Pro build 26300, PowerShell 5.1, **sin elevación**, sin
-VMware/VirtualBox/Hyper-V/Docker/adb instalados. Las pruebas de las secciones 1 a 4 no ejecutan
-ninguna herramienta de adquisición, no piden elevación ni tocan un disco: todo ocurre en una carpeta
-temporal aislada. Las adquisiciones **reales** (RAM, USB, discos virtuales), ejecutadas con
-elevación y autorización del autor, están en la sección 5.
+Fechas: 15/11/2026; cuarto lote, 23/11/2026. Entorno: Windows 11 Pro build 26300, PowerShell 5.1,
+sin permisos de administrador y sin VMware/VirtualBox/Hyper-V/Docker/adb instalados. Las pruebas de
+los apartados 1 a 4 no ejecutan ninguna herramienta de adquisición, no piden administrador ni tocan
+ningún disco: todo pasa en una carpeta temporal aparte. Las adquisiciones reales (RAM, USB, discos
+virtuales), hechas como administrador y con mi autorización, están en el apartado 5.
 
-Reproducir:
+Para repetirlas:
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Estatico.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Funcional.ps1 [-OutDir <carpeta>]
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1
 ```
-Las salidas reales de la última ejecución están en `Pruebas\resultados\`.
+Lo que sacó la última ejecución está en `Pruebas\resultados\`.
 
-## 1. Pruebas automatizadas (ejecutadas)
+## 1. Pruebas automáticas
 
-Columna "Original": la misma prueba ejecutada contra el código v3.0 (línea base) para demostrar que
-la prueba detecta el defecto. "—" = la funcionalidad no existía en v3.0.
+La columna "Original" es la misma prueba pasada al código de la v3.0, para demostrar que de verdad
+detecta el fallo. "—" quiere decir que eso no existía en la v3.0.
 
 | ID | Objetivo | Preparación / procedimiento | Resultado esperado | v3.1 | Original |
 |---|---|---|---|---|---|
@@ -67,8 +67,7 @@ la prueba detecta el defecto. "—" = la funcionalidad no existía en v3.0.
 | F-17 | Las pruebas no modifican el proyecto | Hash del .bat al inicio y al final | Iguales | APROBADO | APROBADO |
 | H-01 | Manifiesto de herramientas | `Verificar-Herramientas.ps1` | 2 584 coinciden, 0 incidencias | APROBADO | — |
 
-Resultado final v3.1: **5/5 estáticas y 39/39 funcionales aprobadas** (29/11/2026, tras la fusión con el repositorio del autor; antes, 28/11/2026, tras el lote de
-correcciones de las pruebas reales, RR-05…RR-08 incluidos). P-02 cuenta 585 etiquetas: la fusión añade `SANITIZE_NAME_IN` y `VBOX_PARSE_VM_LINE_IN` y retira `TIH_HMF`, `TIH_PS` y `TIH_CHECK` (el inventario ya no tiene respaldo con PowerShell).
+Resultado final de la v3.1: **5/5 estáticas y 39/39 funcionales** (29/11/2026, después de la fusión con mi repositorio; antes, el 28/11/2026, después de los arreglos de las pruebas reales, RR-05…RR-08 incluidos). P-02 cuenta 585 etiquetas: la fusión añade `SANITIZE_NAME_IN` y `VBOX_PARSE_VM_LINE_IN` y quita `TIH_HMF`, `TIH_PS` y `TIH_CHECK` (el inventario ya no tiene plan B con PowerShell).
 
 ## 2. Pruebas de los especialistas (primera auditoría, código v3.0)
 
@@ -85,36 +84,36 @@ correcciones de las pruebas reales, RR-05…RR-08 incluidos). P-02 cuenta 585 et
 | T-14 | Firmas Authenticode | INFORMATIVO | 184 válidas, 56 sin firma, 1 error (qemu-img) |
 | T-16 | Bloqueo de escritura, adquisiciones reales, hipervisores, disco lleno, cierre a mitad | **BLOQUEADO** | Prohibido sobre equipos reales / sin hardware ni software |
 
-## 3. Verificaciones de la segunda auditoría (código v3.1)
+## 3. Comprobaciones de la segunda auditoría (código v3.1)
 
-Con arneses propios: `docker.exe` y `adb.exe` simulados (verificación de argv de S-20/S-21),
-`robocopy` real con un archivo bloqueado (`/R:1 /W:1`: 1 s, ERROR 32, código 9), ACL de denegación
-sobre `Logs` (W-07), `UTCNOW` con base de un día antes (W-10), 8 escenarios de ataque al sellado.
-Detectaron la regresión R-01 y los defectos R-02…R-09, R-F01…R-F04, corregidos y cubiertos por
-F-18…F-20.
+Con montajes propios: `docker.exe` y `adb.exe` falsos (para ver los argumentos de S-20/S-21),
+`robocopy` real con un archivo bloqueado (`/R:1 /W:1`: 1 s, ERROR 32, código 9), permisos que
+impiden escribir en `Logs` (W-07), `UTCNOW` con una base de un día antes (W-10) y 8 formas de
+atacar los sellos. Encontraron la regresión R-01 y los defectos R-02…R-09 y R-F01…R-F04, ya
+arreglados y cubiertos por F-18…F-20.
 
-## 3b. Tercera revisión independiente (lote de correcciones de adquisición)
+## 3b. Tercera revisión independiente (arreglos de adquisición)
 
-Un tercer revisor examinó el lote posterior a tu autorización (S-05, S-06, F-10, W-16, F-16, R-F10, R-03, R-10, R-13, R-14, R-16, W-19) sin darlo por bueno. No halló errores de sintaxis; halló 15 defectos (R3-01…R3-15). Se corrigieron R3-01…R3-04, R3-06, R3-08…R3-12 y R3-14, y parte de R3-13 (pruebas F-29 y F-30); R3-05, R3-07, R3-15 y el resto de R3-13 quedan documentados en LIMITACIONES.md. Informe: `anexos/A6_revision3_lote_adquisicion.md`.
+Un tercer revisor miró, sin darlos por buenos, los arreglos que había autorizado (S-05, S-06, F-10, W-16, F-16, R-F10, R-03, R-10, R-13, R-14, R-16, W-19). No encontró errores de sintaxis, pero sí 15 defectos (R3-01…R3-15). En ese momento se arreglaron R3-01…R3-04, R3-06, R3-08…R3-12, R3-14 y parte de R3-13 (pruebas F-29 y F-30). R3-05, R3-07, R3-15 y el resto de R3-13 se arreglaron después, en el cuarto lote del 23/11/2026. Su informe está en `anexos/A6_revision3_lote_adquisicion.md`.
 
-## 4. No probado (declarado)
+## 4. Lo que no se probó
 
-- VMs (VMware, VirtualBox, Hyper-V, QEMU), Docker y ADB: aplazado por decisión del autor / sin
-  software ni dispositivo.
-- PowerShell 2.0 / Windows 7 (no instalable en Windows 11; solo el análisis estático P-05).
-- Interrupción por cierre de ventana a mitad de una adquisición real (ver §5 para lo que se hizo
-  sobre discos virtuales).
+- VMs (VMware, VirtualBox, Hyper-V, QEMU), Docker y ADB en Windows: lo dejé para más adelante y no
+  tenía el software ni el dispositivo.
+- PowerShell 2.0 / Windows 7 (no se puede instalar en Windows 11; solo el análisis estático P-05).
+- Cerrar la ventana a mitad de una adquisición real (en el apartado 5 está lo que se hizo con discos
+  virtuales).
 
-## 5. Pruebas reales en el equipo del autor (25–28/11/2026)
+## 5. Pruebas reales en mi equipo (25–28/11/2026)
 
-Entorno: Windows 11 Pro build 26300, PowerShell 5.1, **consola elevada** (el autor aprobó cada
-UAC), 32 GB de RAM, USB Kingston DataTraveler 3.0 de 61 991 813 120 bytes (sin datos del autor
-relevantes; el autor autorizó crear y borrar un archivo de prueba). Copia de trabajo en
-`C:\Pruebas_AMBARDFIR_Reales\AMBARDFIR`; las evidencias generadas **no** forman parte de la
-entrega. Las respuestas a los menús las envió un controlador que espera cada pregunta en pantalla
-(`expect.ps1`); cada sesión tiene transcripción completa. Cada resultado se contrastó con una
-medida **independiente** de la herramienta (lectura cruda .NET del disco, `Get-FileHash`,
-`ewfinfo`), no solo con lo que AMBARDFIR dice de sí mismo.
+Entorno: Windows 11 Pro build 26300, PowerShell 5.1, consola como administrador (aprobé yo cada
+UAC), 32 GB de RAM y un USB Kingston DataTraveler 3.0 de 61 991 813 120 bytes (sin datos míos
+importantes; autoricé crear y borrar un archivo de prueba). La copia de trabajo estaba en
+`C:\Pruebas_AMBARDFIR_Reales\AMBARDFIR`, y las evidencias que salieron no van en la entrega. Las
+respuestas a los menús las mandó un controlador que espera a que salga cada pregunta
+(`expect.ps1`), y cada sesión tiene su transcripción completa. Cada resultado se comparó con una
+medida independiente (lectura cruda del disco con .NET, `Get-FileHash`, `ewfinfo`), no solo con lo
+que dice AMBARDFIR.
 
 | ID | Qué se probó | Resultado medido | Veredicto |
 |---|---|---|---|
@@ -131,19 +130,19 @@ medida **independiente** de la herramienta (lectura cruda .NET del disco, `Get-F
 | RR-03 | Examinador en la cabecera del diario | Visible en los diarios reales | APROBADO tras corregir RR-03 |
 | L-13 | Triaje KAPE (KapeTriage, zip) | KAPE 1.3.0.2 copió **0 de 1 319** archivos ("Solicitud no compatible", RawDiskLib) y salió 0; AMBARDFIR decía "completada exitosamente" | **FALLIDO → corregido (RR-05)** |
 
-Hallazgos que solo aparecieron con hardware real (todos corregidos con autorización, CHANGELOG
-"lote de las pruebas reales"): **RR-01** espacio libre = 0 sin wmic; **RR-02** falso "TRUNCADA" por
-el redondeo CHS de `Win32_DiskDrive.Size` (61 985 710 080 frente a 61 991 813 120 bytes);
-**RR-03** examinador ausente de la cabecera; **RR-04** textos que prometían un SHA-256 dentro del
-E01; **RR-05** falso éxito de KAPE y comparación manual del SHA-256 de los logs EWF; **RR-06**
-protección contra sobrescritura omitida con un destino en la raíz de una unidad; **RR-07** disco
-lleno informado como "no comprobable"; **RR-08** imagen truncada sin marcar.
+Fallos que solo salieron con hardware real (todos arreglados con mi autorización; CHANGELOG, "arreglos
+de las pruebas reales"): **RR-01** espacio libre = 0 sin wmic; **RR-02** falso "TRUNCADA" por el
+redondeo CHS de `Win32_DiskDrive.Size` (61 985 710 080 frente a 61 991 813 120 bytes); **RR-03** el
+examinador no salía en la cabecera; **RR-04** textos que prometían un SHA-256 dentro del E01;
+**RR-05** falso éxito de KAPE y comparación a mano del SHA-256 de los logs EWF; **RR-06** la
+protección contra sobrescritura no saltaba con un destino en la raíz de una unidad; **RR-07** disco
+lleno informado como "no se pudo comprobar"; **RR-08** imagen cortada sin marcar.
 
-### 5.1 Repeticiones y pruebas sobre discos virtuales (28/11/2026)
+### 5.1 Repeticiones y pruebas con discos virtuales (28/11/2026)
 
-Para no repetir lecturas de 62 GB a ~25 MB/s y poder llenar un disco sin riesgo, se crearon dos
-discos virtuales VHDX en el SSD del autor (origen de 2 GiB con 22 archivos conocidos y 400 MB
-pseudoaleatorios; destino de 300 MB). Ningún disco real se escribió.
+Para no volver a leer 62 GB a ~25 MB/s y poder llenar un disco sin riesgo, creé dos discos virtuales
+VHDX en mi SSD (origen de 2 GiB con 22 archivos conocidos y 400 MB aleatorios; destino de 300 MB).
+No se escribió ningún disco real.
 
 | ID | Qué se probó | Resultado medido | Veredicto |
 |---|---|---|---|
@@ -157,15 +156,15 @@ pseudoaleatorios; destino de 300 MB). Ningún disco real se escribió.
 | L-08 | Copia lógica con archivo bloqueado (`/R:1 /W:1`) | 21 de 22 copiados (ERROR 32 en `bloqueado.db`); marcada PARCIAL con testigo y hashes `_PARCIAL` | APROBADO |
 | L-09b | Evaluación de cifrado (repetición) | "Informe generado… no ha habido adquisición"; hash en `<informe>.sha256.txt` | APROBADO |
 
-No probado en real: interrupción de una imagen cerrando la ventana o con CTRL+C (la entrada
-redirigida del controlador no puede enviar CTRL+C). La ruta de error de la herramienta sí se
-ejercitó con el disco lleno (V-03/V-05).
+Sin probar en real: cortar una imagen cerrando la ventana o con CTRL+C (el controlador de las
+respuestas no puede mandar CTRL+C). La ruta de error de la herramienta sí se probó, con el disco
+lleno (V-03/V-05).
 
-### 5.2 Tras la fusión con el repositorio del autor (29/11/2026)
+### 5.2 Después de la fusión con mi repositorio (29/11/2026)
 
-Código fusionado (ver CHANGELOG, "fusión con el repositorio del autor"), con elevación. El destino
-de KAPE fue un disco virtual nuevo de 200 MB (`destino_kape_200MB.vhdx`, letra K:); ningún disco
-real se escribió.
+Código ya fusionado (CHANGELOG, "fusión con mi repositorio"), como administrador. El destino de
+KAPE fue un disco virtual nuevo de 200 MB (`destino_kape_200MB.vhdx`, letra K:). No se escribió
+ningún disco real.
 
 | ID | Qué se probó | Resultado medido | Veredicto |
 |---|---|---|---|
@@ -177,16 +176,16 @@ real se escribió.
 ## 6. Versión para Linux (29/11/2026)
 
 Entorno: WSL 2 en el mismo equipo (kernel `6.18.58.1-microsoft-standard-WSL2`), como root dentro de
-cada distribución. **Ningún disco real se leyó ni se escribió.** Los orígenes y destinos fueron
-dispositivos loop sobre archivos de prueba creados por el propio guion. La memoria volcada es la de
-la VM de WSL; el volcado se borró tras hashearlo. Las sesiones se condujeron por el menú real,
-con las respuestas por la entrada estándar.
+cada distribución. No se leyó ni se escribió ningún disco real. Los orígenes y destinos fueron
+dispositivos loop sobre archivos de prueba que crea el propio guion. La memoria volcada es la de
+la VM de WSL, y el volcado se borró después de sacarle el hash. Las sesiones se hicieron con el menú
+de verdad, pasando las respuestas por la entrada estándar.
 
 ### 6.1 Pruebas estáticas y funcionales por distribución
 
 `test_estatico.sh` (8 pruebas; E-08 es shellcheck: el de la distribución en Debian, 0.10.0, y en las demás el binario estático oficial v0.11.0, con su SHA-256 comprobado) y `test_funcional.sh` (32 pruebas):
 
-Se instalaron **24 de las 25** distribuciones del catálogo de WSL (`wsl --list --online`, 29/11/2026). **RLCPlus-9** no terminó de instalarse: la descarga quedó bloqueada más de 40 minutos y se detuvo, así que no está probada. Columna «Faltan»: utilidades que la imagen de WSL no trae.
+Instalé 24 de las 25 distribuciones del catálogo de WSL (`wsl --list --online`, 29/11/2026). **RLCPlus-9** no terminó de instalarse: la descarga se quedó parada más de 40 minutos y la corté, así que no está probada. La columna «Faltan» son utilidades que la imagen de WSL no trae.
 
 | Nombre WSL | Sistema | bash | Faltan | Estática · funcional |
 |---|---|---|---|---|
@@ -215,17 +214,17 @@ Se instalaron **24 de las 25** distribuciones del catálogo de WSL (`wsl --list 
 | `Ubuntu-24.04` | Ubuntu 24.04.5 LTS | 5.2.21 | — | 8/8 · 32/32 |
 | `Ubuntu-26.04` | Ubuntu 26.04.1 LTS | 5.3.9 | — | 8/8 · 32/32 |
 
-La primera pasada destapó dos defectos, ya corregidos y repetidos en las 24 distribuciones. En Fedora, sin `awk`, los sellos salían inválidos **sin avisar** (12 pruebas fallaban); ahora el framework comprueba sus utilidades imprescindibles y no arranca. En Oracle Linux 7.9, util-linux 2.23 no tiene `setsid -w` (fallaban F-07 y F-08); ahora se recurre al control de trabajos de bash. Primero se comprobó en Fedora la negativa a arrancar sin `awk`. Después se instaló `gawk` (5.3.2 en Fedora 44, 5.4.1 en Fedora 45, con `dnf`), y las 32 funcionales pasan.
+La primera pasada sacó dos fallos, ya arreglados y repetidos en las 24 distribuciones. En Fedora, sin `awk`, los sellos salían mal sin avisar (fallaban 12 pruebas); ahora AMBARDFIR comprueba sus utilidades imprescindibles y no arranca si falta alguna. En Oracle Linux 7.9, util-linux 2.23 no tiene `setsid -w` (fallaban F-07 y F-08); ahora se usa el control de trabajos de bash. En Fedora primero se comprobó que sin `awk` no arranca. Después se instaló `gawk` (5.3.2 en Fedora 44 y 5.4.1 en Fedora 45, con `dnf`) y pasan las 32 funcionales.
 
-Tras las correcciones de §6.3 (tandas 3 y 4), el barrido se repitió en las 24 distribuciones con el resultado de la tabla, más `test_interrupcion.sh` (CTRL+C real).
+Después de los arreglos del apartado 6.3 (tandas 3 y 4), se repitió la pasada en las 24 distribuciones con el resultado de la tabla, más `test_interrupcion.sh` (CTRL+C real).
 
 **CTRL+C (`test_interrupcion.sh`): 4/4 en las 24 distribuciones**, Fedora 44 y 45 incluidas (la prueba no usa `awk`).
 - **Terminal:** `script` de util-linux en 21. En Azure Linux 4 y Fedora 44 y 45, que no traen `script`, se usó el módulo `pty` de python3.
 - **Herramienta simulada:** `env --default-signal=INT` en 21. En AlmaLinux 8, Oracle Linux 7.9 y 8.10 (coreutils sin esa opción) se usó `timeout --foreground`.
 - En Oracle Linux 7.9 (util-linux 2.23, sin `setsid -w`) el modo detectado es `set -m`, probado con su propio bash 4.2.
-- **Control negativo:** con una copia del framework sin el aislamiento del grupo de procesos, la prueba falla 4/4 en Debian (con `script` y con python3), Fedora 44 y Oracle Linux 7.9. Comprueba así las tres combinaciones de terminal y herramienta.
+- **Control negativo:** con una copia de AMBARDFIR sin el aislamiento del grupo de procesos, la prueba falla 4/4 en Debian (con `script` y con python3), Fedora 44 y Oracle Linux 7.9. Así quedan comprobadas las tres combinaciones de terminal y herramienta.
 
-Una primera versión en Python (`test_interrupcion.py`) se retiró: no funcionaba sin python3 y, con la copia sin aislamiento, seguía pasando.
+La primera versión de esta prueba era en Python (`test_interrupcion.py`) y la quité: no iba sin python3 y, con la copia sin aislamiento, seguía pasando cuando debía fallar.
 
 ### 6.2 Compatibilidad de sellos con Windows
 
@@ -240,7 +239,7 @@ Una primera versión en Python (`test_interrupcion.py`) se retiró: no funcionab
 
 Herramientas: dc3dd 7.3.1, dcfldd 1.9.2, ewf-tools 20140816, rsync 3.5.0, qemu-utils 10.0.13 y
 cryptsetup 2.7.5, todas de los paquetes de Debian. AVML 0.21.0 (SHA-256 `e75597dc…4460`) y UAC 3.4.0
-(SHA-256 `d333b729…87db`, igual al publicado) se colocaron en `herramientas/`, el medio del examinador.
+(SHA-256 `d333b729…87db`, igual al publicado) se pusieron en `herramientas/`, como si fuera el medio del examinador.
 
 | ID | Qué se probó | Resultado medido | Veredicto |
 |---|---|---|---|
@@ -260,19 +259,19 @@ cryptsetup 2.7.5, todas de los paquetes de Debian. AVML 0.21.0 (SHA-256 `e75597d
 | R-20 | Integridad del origen | El SHA-256 del loop de origen no cambió en ninguna tanda | APROBADO |
 | R-21 | Tanda 1 en **Oracle Linux 7.9** (bash 4.2, util-linux 2.23 sin `setsid -w`, es decir, la vía de control de trabajos) | 11/15: pasan write blocker, imagen dd = origen con relectura, desbloqueo, sesión con código 0 y sellos. Los 4 restantes (origen montado y disco lleno) **no se pudieron montar**: la imagen de WSL no trae `mkfs.ext4`, así que el guion no creó los sistemas de archivos de prueba. Es un fallo del entorno de prueba, no del framework | PARCIAL (entorno) |
 
-Defectos que encontraron estas pruebas y que se corrigieron (las tandas se repitieron completas tras cada corrección):
+Fallos que salieron en estas pruebas y que ya están arreglados (cada vez que se arreglaba algo se repetían las tandas enteras):
 
 1. El aviso de origen montado no se mostraba: `lsblk` recibía `loop0` en lugar de `/dev/loop0`. Además, el rechazo no quedaba en el diario.
 2. AVML 0.21.0 exige el subcomando `acquire`. La primera ejecución terminó con código 2 y 0 bytes, y el framework lo declaró ERROR sin dejar archivo. Ahora detecta qué interfaz usa la herramienta.
 3. UAC 3.4.0 solo funciona ejecutado desde su carpeta ("Required files not found"). Sin contenedor de salida, el framework lo declaró FALLIDO.
 
-Tras los cambios de §6.1 (comprobación de requisitos y alternativa a `setsid -w`) se repitieron en Debian la tanda 1 (15/15, sin la carpeta del archivo bloqueado), las 32 funcionales y la compatibilidad cruzada (7/7). La tanda 2 no se repitió tras esos cambios: en Debian no tocan la ruta de ejecución, porque `setsid -w` existe.
+Después de los cambios del apartado 6.1 (comprobar las utilidades imprescindibles y la alternativa a `setsid -w`) se repitieron en Debian la tanda 1 (15/15, sin la carpeta del archivo bloqueado), las 32 funcionales y la compatibilidad de sellos (7/7). La tanda 2 no se repitió, porque en Debian esos cambios no tocan cómo se ejecuta la herramienta (`setsid -w` existe).
 
-Observación: en una repetición, el archivo de la prueba R-05 dejó de estar bloqueado aunque el proceso que lo bloqueaba seguía vivo. No se averiguó la causa. Se repitió la prueba con un archivo bloqueado nuevo y pasó. Los resultados finales están en `Pruebas/resultados/RESULTADOS_linux_v31.txt`.
+Una cosa rara: en una repetición, el archivo de la prueba R-05 dejó de estar bloqueado aunque el proceso que lo bloqueaba seguía vivo. No averigüé por qué. Repetí la prueba con un archivo bloqueado nuevo y pasó. Los resultados finales están en `Pruebas/resultados/RESULTADOS_linux_v31.txt`.
 
-#### Tandas 3 y 4: módulos restantes, CTRL+C y disco SCSI (Debian 13 en WSL)
+#### Tandas 3 y 4: el resto de módulos, CTRL+C y disco SCSI (Debian 13 en WSL)
 
-Entorno de prueba, creado solo para estas pruebas:
+Todo esto se creó solo para estas pruebas:
 - **VM KVM:** `amb_vm`, 128 MiB, dos discos qcow2 de datos aleatorios, uno con espacios en la ruta.
 - **libvirt y QEMU:** libvirt 11.3.0 y qemu 10.0.13, de los paquetes de Debian.
 - **Contenedor:** `amb_ct`, alpine, en podman 5.4.2.
@@ -298,7 +297,7 @@ Entorno de prueba, creado solo para estas pruebas:
 | R-41/R-42 | Desbloqueo y sellos | `--getro=0` verificado; cadena verificada | APROBADO |
 | R-43a…R-43l | **Motor docker** (docker.io 26.1.5 de Debian, contenedor alpine de prueba), con podman también instalado | Pregunta el motor; con docker los comandos registrados son `/usr/bin/docker`: inspect/logs/diff/top/imagen, `export` con pausa y reanudación (el contenedor sigue en ejecución), tar con los archivos y hash = SHA-256 independiente, `cp -a` con espacios, ruta inexistente → ERROR, `exec ls` con aviso. Eligiendo podman en la misma instalación se usa `/usr/bin/podman`. Sellos verificados (6). 12/12 | APROBADO |
 
-Defectos que encontraron estas pruebas y que se corrigieron:
+Fallos que salieron en estas pruebas y que ya están arreglados:
 
 4. **La copia de discos de libvirt nunca funcionaba.** `virsh domblklist --details` sangra cada fila con un espacio y el `awk` no quitaba las tres primeras columnas, así que ningún disco se reconocía como archivo local.
 5. **Una segunda adquisición del mismo objetivo sobrescribía evidencia ya sellada** (`definicion.xml`, `dominfo.txt`, `discos.txt`; también los metadatos de contenedores y de Android). La verificación de sellos lo detectó como "truncado". Ahora usan `nombre_unico` o el nuevo `prefijo_unico`.
@@ -306,16 +305,16 @@ Defectos que encontraron estas pruebas y que se corrigieron:
 7. **`adb shell` consumía la entrada del examinador.** El listado previo al `pull` se ejecutaba en primer plano y se tragaba las respuestas siguientes. Ahora recibe `</dev/null`. Además, `acquire` da `</dev/null` a toda herramienta, para que el modo `set -m` (util-linux antiguo) se comporte igual que `setsid -w`.
 8. **Un `adb pull` sin permiso se declaraba EXITO.** Termina con código 0 y "0 files pulled", y el framework lo registraba como adquirido con un hash de carpeta vacía.
 
-Tras las correcciones se repitieron completas las tandas 1 (19/19, con el archivo bloqueado), 2 (26/26) y 3 (32/32), las pruebas I-01…I-04 y el barrido por distribución.
+Después de los arreglos se repitieron enteras las tandas 1 (19/19, con el archivo bloqueado), 2 (26/26) y 3 (32/32), las pruebas I-01…I-04 y la pasada por todas las distribuciones.
 
-**Nota sobre LiME en WSL.** El kernel de WSL usa `CONFIG_MODVERSIONS` y no trae `Module.symvers`. Compilado con GCC 14 (Microsoft usó GCC 13.2.0), el kernel rechazó el módulo (`disagrees about version of symbol module_layout`), y AMBARDFIR lo registró como ERROR sin dejar archivo. Las CRC correctas se tomaron del kernel en ejecución, de dos fuentes:
+**LiME en WSL.** El kernel de WSL usa `CONFIG_MODVERSIONS` y no trae `Module.symvers`. Compilado con GCC 14 (Microsoft usó GCC 13.2.0), el kernel rechazó el módulo (`disagrees about version of symbol module_layout`) y AMBARDFIR lo apuntó como ERROR sin dejar archivo. Las CRC correctas se sacaron del kernel en marcha, de dos sitios:
 - la tabla `__kcrctab`, leída por `/proc/kcore`;
 - los módulos oficiales de `/lib/modules`.
 
-Las 50 CRC presentes en ambas fuentes coinciden sin ninguna discrepancia, incluidas `module_layout` y `_printk`. LiME compila con un aviso de tipos en `tcp.c` (modo de red, que AMBARDFIR no usa), que se rebajó a aviso con `KCFLAGS`. El código de LiME no se modificó. En un Linux con las cabeceras de su distribución este procedimiento no hace falta.
+Las 50 CRC que aparecen en las dos fuentes coinciden todas, `module_layout` y `_printk` incluidas. LiME compila con un aviso de tipos en `tcp.c` (el modo de red, que AMBARDFIR no usa), que se dejó como aviso con `KCFLAGS`. No se cambió nada del código de LiME. En un Linux con las cabeceras de su distribución esto no hace falta.
 
-### 6.4 No probado en Linux
+### 6.4 Lo que no se probó en Linux
 
 - **VBoxManage:** VirtualBox no funciona dentro de WSL.
 - **Un teléfono Android físico o con root:** se usó el emulador.
-- **Linux sobre hardware físico y discos físicos:** el disco probado es un VHDX montado en la VM de WSL (ver [LINUX.md](LINUX.md) §5).
+- **Linux sobre hardware físico y discos físicos:** el disco probado es un VHDX montado en la VM de WSL (ver [LINUX.md](LINUX.md#5-limitaciones)).

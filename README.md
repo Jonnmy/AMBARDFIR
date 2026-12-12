@@ -99,7 +99,7 @@ Guías: [instalación](docs/INSTALACION.md) · [uso](docs/USO.md) · [requisitos
 | 5 | Contenedores | docker | docker, podman |
 | 6 | Android | adb | adb |
 | 7 | Write blocker por software | `Set-Disk -IsReadOnly` | `blockdev --setro` |
-| 8 / 9 | Registro de comandos, idioma | | |
+| 8 / 9 | Registro de comandos e idioma | incluido | incluido |
 
 ## Cómo se probó
 

@@ -9,9 +9,14 @@
 # vm_copia_verificada <archivo_origen> <carpeta_destino> <etiqueta>: copia preservando fechas,
 # hashea origen y copia con SHA-256 y registra si coinciden. 0 = coinciden.
 vm_copia_verificada() {
-    local f="$1" d="$2" lab="$3" n out h1 h2
+    local f="$1" d="$2" lab="$3" n out h1 h2 rc
     n="$(nombre_unico "$d" "$(sanitize_filename "$(basename "$f")")")"; out="$d/$n"
-    acquire "$lab" "$(tool_version "$(command -v cp)")" "$d/${n}_errores.log" -- cp --preserve=timestamps --sparse=always -- "$f" "$out" || return 1
+    acquire "$lab" "$(tool_version "$(command -v cp)")" "$d/${n}_errores.log" -- cp --preserve=timestamps --sparse=always -- "$f" "$out"; rc=$?
+    if [ "$rc" -ne 0 ]; then
+        # Copia abortada o fallida: lo que quedo se documenta con un testigo, sin tocarlo.
+        [ -e "$out" ] && mark_partial "$d" "${n%.*}" cp "$rc" "$f" "$(stat -c %s -- "$f" 2>/dev/null)"
+        return 1
+    fi
     h1="$(sha256sum -- "$f" | cut -d' ' -f1)"; h2="$(sha256sum -- "$out" | cut -d' ' -f1)"
     printf '%s  %s (origen)\n%s  %s (copia)\n' "$h1" "$f" "$h2" "$n" > "$out.sha256.txt"; seal_track "$out.sha256.txt"
     if [ -n "$h1" ] && [ "$h1" = "$h2" ]; then
@@ -56,7 +61,7 @@ vm_libvirt_memoria() {
 }
 
 vm_libvirt_discos() {
-    local dom vs dest f estado
+    local dom vs dest f estado n=0 bad=0
     vm_elegir_dominio dom || return 0
     vs="$(tool_path virsh)"
     estado="$("$vs" domstate -- "$dom" 2>/dev/null)"
@@ -75,13 +80,15 @@ vm_libvirt_discos() {
     # primeras columnas; la ruta se conserva entera (puede tener espacios).
     while IFS= read -r f; do
         [ -f "$f" ] || { log_event "Disco de $dom no es un archivo local ($f): no se copia."; continue; }
-        vm_copia_verificada "$f" "$EVID_DIR" "Disco_VM"
+        n=$((n + 1)); vm_copia_verificada "$f" "$EVID_DIR" "Disco_VM" || bad=$((bad + 1))
+        [ "${ACQ_ABORTED:-0}" = 1 ] && break
     done < <(awk '$1=="file" && $2=="disk" {sub(/^[ \t]+/, ""); sub(/^[^ \t]+[ \t]+[^ \t]+[ \t]+[^ \t]+[ \t]+/, ""); sub(/[ \t\r]+$/, ""); print}' "$lst")
+    log_event "Copia de discos de la VM $dom: $n discos, $bad con hash distinto, error o abortados$([ "${ACQ_ABORTED:-0}" = 1 ] && echo ' (copia ABORTADA por el operador: no se copiaron los discos restantes)')." "Discos_VM" "$([ "$bad" = 0 ] && echo EXITO || echo PARCIAL)"
     pausa; cerrar_evidencia "Discos de VM $dom"
 }
 
 vm_convertir() {
-    local src dest qi vb out rc vsize name
+    local src dest qi vb out rc vsize='' name
     titulo "CONVERTIR DISCO VIRTUAL A RAW" "CONVERT VIRTUAL DISK TO RAW"
     preguntar src "Archivo de disco virtual (0=volver): " "Virtual disk file (0=back): "
     [ "$src" = 0 ] || [ ! -f "$src" ] && return 0

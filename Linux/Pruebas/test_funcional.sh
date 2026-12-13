@@ -132,6 +132,93 @@ AMB_ROOT_OK=0; o="$(printf '\n' | modulo_ram 2>&1)"
 chk "F-29 Modulo RAM exige root" eval 'grep -q "necesita root" <<<"$o"'
 AMB_ROOT_OK=1
 
+# --- Regresiones de la auditoria (sin dispositivos reales: lsblk, docker y adb simulados) ---
+# F-34 disk_roots_dev: LVM sobre sda2 -> sda; md sobre sda2 y sdb1 -> "sda sdb" (lsblk simulado).
+o1="$(lsblk() { case "$*" in *-nrs*) printf 'vg-lv sda2\nsda2 sda\nsda \n' ;; *) return 1 ;; esac; }; disk_roots_dev /dev/mapper/vg-lv)"
+o2="$(lsblk() { case "$*" in *-nrs*) printf 'md0 sda2\nsda2 sda\nsda \nmd0 sdb1\nsdb1 sdb\nsdb \n' ;; *) return 1 ;; esac; }; disk_roots_dev /dev/md0)"
+o3="$(lsblk() { case "$*" in *-nrs*) return 1 ;; *PKNAME*) printf 'sda\n' ;; esac; }; disk_roots_dev /dev/sda2)"
+chk "F-34 disk_roots_dev resuelve hasta el disco ('$o1' / '$o2' / sin -s: '$o3')" eval '[ "$o1" = sda ] && [ "$o2" = "sda sdb" ] && [ "$o3" = sda ] && grep -q "no permite el recorrido inverso" "$LOG_DIR/Forensic_Journal_Global.log"'
+# F-35 check_dest_not_source: se bloquea si los conjuntos de discos se cortan (LVM en sda2 frente a sda).
+( disk_of_path() { case "$1" in *destlvm*|"$SB") printf 'sdc sda' ;; *) printf 'sda' ;; esac; }
+  check_dest_not_source "$SB/destlvm" "$SB/origen" Prueba BLOQUEAR ) >/dev/null 2>&1; c1=$?
+( disk_of_path() { case "$1" in "$SB/origen") printf 'sda' ;; *) printf 'sdc' ;; esac; }
+  check_dest_not_source "$SB" "$SB/origen" Prueba BLOQUEAR ) >/dev/null 2>&1; c2=$?
+chk "F-35 check_dest_not_source con varios discos (comun=$c1 distinto=$c2)" eval '[ $c1 -eq 1 ] && [ $c2 -eq 0 ]'
+# F-36 pedir_destino: un destino bloqueado (mismo disco/sistema de archivos) no crea nada.
+printf '%s\n0\n' "$SB/nuevo_bloq/sub" | { pedir_destino dvar "$SB/x" Prueba BLOQUEAR "$SB/origen" >/dev/null 2>&1; }; pb=$?
+chk "F-36 Destino bloqueado: no se crea ninguna carpeta (rc=$pb)" eval '[ $pb -eq 1 ] && [ ! -e "$SB/nuevo_bloq" ]'
+# F-37 vm_convertir sin qemu-img (VBoxManage simulado) con set -u: vsize no queda sin definir.
+mkdir -p "$SB/bin"; printf 'disco virtual' > "$SB/disco.vdi"
+printf '#!/bin/sh\n[ "$1" = clonemedium ] && cp -- "$3" "$4"\n' > "$SB/bin/VBoxManage"; chmod +x "$SB/bin/VBoxManage"
+o="$( ( set -u; DEFAULT_DEST="$SB/vmdest"
+        tool_path() { case "$1" in qemu-img) return 1 ;; VBoxManage) printf '%s' "$SB/bin/VBoxManage" ;; *) command -v -- "$1" ;; esac; }
+        printf '%s\n\nS\n3\n\n' "$SB/disco.vdi" | vm_convertir ) 2>&1 )"; rv=$?
+chk "F-37 vm_convertir sin qemu-img no aborta por vsize sin definir (rc=$rv)" eval '[ $rv -eq 0 ] && ! grep -q "unbound variable\|variable sin asignar" <<<"$o" && ls "$SB"/vmdest/*/VM_conversion/disco.raw >/dev/null 2>&1'
+# F-38 JSON con saltos de linea (tambien finales): \u000a como en Windows, ida y vuelta exacta.
+s=$'a\nb\n\n'; j="$(json_str "$s")"; r="$(json_unstr "$j"; printf x)"; r="${r%x}"
+mkdir -p "$SB/nl"; nf="$SB/nl/f"$'\n'; printf 'x' > "$nf"
+seal_emit "$SB/nl" "salto" "$nf" >/dev/null; seal_verify "$SB/nl" >/dev/null 2>&1; v=$?
+chk "F-38 json_str/json_unstr con saltos finales ($j) y sello de una ruta con salto (rc=$v)" eval '[ "$j" = "a\\u000ab\\u000a\\u000a" ] && [ "$r" = "$s" ] && [ $v -eq 0 ]'
+# F-39 verificar_sellos.sh --esperado: coincide 0, no coincide 1, hash mal formado 2.
+h="$(tail -n1 "$L2/Forensic_Seals.jsonl" | sed 's/.*"chain":"\([0-9a-f]*\)".*/\1/')"
+bash "$R/verificar_sellos.sh" "$L2" --esperado "$h" >/dev/null; e1=$?
+o="$(bash "$R/verificar_sellos.sh" "$L2" --esperado "$(printf 'f%.0s' {1..64})")"; e2=$?
+bash "$R/verificar_sellos.sh" "$L2" --esperado abc >/dev/null 2>&1; e3=$?
+chk "F-39 verificar_sellos.sh --esperado (0/1/2 = $e1/$e2/$e3)" eval '[ $e1 -eq 0 ] && [ $e2 -eq 1 ] && [ $e3 -eq 2 ] && grep -q "NO COINCIDE" <<<"$o"'
+# F-40 Sin el bloqueo de los sellos no se escribe ningun sello.
+if command -v flock >/dev/null 2>&1; then
+    L3="$SB/lock"; mkdir -p "$L3"; printf 'x\n' > "$L3/Forensic_Journal_Global.log"
+    seal_emit "$L3" "previo" "$L3/Forensic_Journal_Global.log" >/dev/null
+    ( flock 9; sleep 4 ) 9>>"$L3/.Forensic_Seals.lock" & lp=$!; sleep 0.5
+    AMB_SEAL_LOCK_WAIT=1 seal_emit "$L3" "bloqueado" "$L3/Forensic_Journal_Global.log" >/dev/null 2>&1; lk=$?; wait "$lp"
+    chk "F-40 Bloqueo de sellos no obtenido: no se sella (rc=$lk)" eval '[ $lk -ne 0 ] && [ "$(wc -l < "$L3/Forensic_Seals.jsonl")" -eq 1 ]'
+else
+    printf '[OMITIDA] F-40 flock no esta instalado\n'
+fi
+# F-41 Imagen E01: se hashean TODOS los segmentos (.E01, .E02, .EAA), no los registros.
+mkdir -p "$SB/e01"; for x in E01 E02 EAA; do printf '%s' "$x" > "$SB/e01/img.$x"; done; printf 'info' > "$SB/e01/img_ewfinfo.txt"
+HE_MODO=SHA256; hash_evidence "$SB/e01/img" SEGMENTOS "$SB/e01/img.E01.hash.txt" "Prueba" >/dev/null; rs=$?
+chk "F-41 hash_evidence SEGMENTOS: 3 segmentos E01 (rc=$rs)" eval '[ $rs -eq 0 ] && [ "$(grep -c "^[0-9a-f]\{64\} " "$SB/e01/img.E01.hash.txt")" -eq 3 ] && grep -q "img.EAA$" "$SB/e01/img.E01.hash.txt"'
+# F-42 docker y adb simulados: cada consulta registra su codigo REAL (no 0 fijo).
+cat > "$SB/bin/docker" <<'EOS'
+#!/bin/sh
+case "$1" in
+    inspect) [ "$2" = --format ] && echo sha256:img || echo '[{}]'; exit 0 ;;
+    logs) echo registro; exit 0 ;; diff) exit 5 ;; top) echo 'not running' >&2; exit 1 ;; image) exit 0 ;;
+esac
+EOS
+cat > "$SB/bin/adb" <<'EOS'
+#!/bin/sh
+case "$3 $4" in "shell getprop") echo propiedades; exit 0 ;; "shell date") exit 7 ;; *) exit 0 ;; esac
+EOS
+chmod +x "$SB/bin/docker" "$SB/bin/adb"
+EVID_DIR="$SB/dk"; mkdir -p "$EVID_DIR"; DK="$SB/bin/docker"; docker_metadatos 0123456789abcdef >/dev/null 2>&1
+ADB="$SB/bin/adb"; ADBV=simulado; adb_info SERIE >/dev/null 2>&1
+codigo() { awk -v e="[$1]" 'index($0, e) {f=1} f && /codigo      :/ {print $3; exit}' "$LOG_DIR/Forensic_Commands.log"; }
+chk "F-42 docker/adb: codigos reales (diff=$(codigo Contenedor_diff) top=$(codigo Contenedor_top) logs=$(codigo Contenedor_logs) date=$(codigo ADB_fecha) getprop=$(codigo ADB_getprop))" eval '[ "$(codigo Contenedor_diff)" = 5 ] && [ "$(codigo Contenedor_top)" = 1 ] && [ "$(codigo Contenedor_logs)" = 0 ] &&
+    [ "$(codigo ADB_fecha)" = 7 ] && [ "$(codigo ADB_getprop)" = 0 ] && grep -q propiedades "$EVID_DIR"/info_getprop.txt && ! grep -q "inspect/logs/diff" "$LOG_DIR/Forensic_Commands.log"'
+# F-43 Hash de la carpeta de evidencia: excluye su Forensic_Journal.log (que sigue creciendo).
+hash_evidence "$EVID_DIR" DIR "$EVID_DIR/h.txt" "Prueba" >/dev/null; rj=$?
+chk "F-43 Hash DIR de la evidencia sin Forensic_Journal.log (rc=$rj)" eval '[ $rj -eq 0 ] && [ -s "$EVID_DIR/Forensic_Journal.log" ] && ! grep -q "Forensic_Journal.log$" "$EVID_DIR/h.txt"'
+EVID_DIR=''
+# F-44 TERM durante acquire: se termina el grupo de la herramienta, se registra 130 y se sella.
+( trap 'amb_cierre_senal TERM' TERM; acquire "Prueba_term" "sh" "-" -- sh -c 'echo $$ > "$1"; exec sleep 30' sh "$SB/term.pid" ) >/dev/null 2>&1 &
+sp=$!; for i in $(seq 50); do [ -s "$SB/term.pid" ] && break; sleep 0.1; done
+kill -TERM "$sp"; wait "$sp"; rt=$?; sleep 0.5; tp="$(cat "$SB/term.pid" 2>/dev/null)"
+chk "F-44 TERM en acquire: herramienta terminada, codigo 130 y sello (rc=$rt)" eval '[ $rt -eq 130 ] && [ -n "$tp" ] && ! kill -0 "$tp" 2>/dev/null &&
+    grep -q "130 (interrumpido por la senal TERM)" "$LOG_DIR/Forensic_Commands.log" && grep -q "\[Prueba_term\] \[ABORTADO\]" "$LOG_DIR/Forensic_Journal_Global.log" && grep -q "Cierre por senal TERM" "$LOG_DIR/Forensic_Seals.jsonl"'
+# F-45 CTRL+C fuera de acquire: N continua; S marca INCOMPLETO el informe de hash a medias y sella.
+printf 'N\n' | { amb_ctrl_c >/dev/null 2>&1; }; in=$?
+printf '# informe\n' > "$SB/int.hash"
+( HE_REP="$SB/int.hash"; printf 'S\n' | amb_ctrl_c ) >/dev/null 2>&1; is=$?
+chk "F-45 CTRL+C fuera de acquire (N=$in S=$is)" eval '[ $in -eq 0 ] && [ $is -eq 130 ] && grep -q "INCOMPLETO" "$SB/int.hash" && grep -q "Cierre por senal INT" "$LOG_DIR/Forensic_Seals.jsonl"'
+# F-46 Sin realpath -m, dest_inside_source falla CERRADO; y el entorno de prueba tiene las opciones GNU.
+( realpath() { return 1; }; dest_inside_source "$SB/a" "$SB/b" ) >/dev/null 2>&1; ri=$?
+chk "F-46 dest_inside_source sin realpath rechaza (rc=$ri); opciones GNU: '$(amb_faltan_gnu)'" eval '[ $ri -eq 0 ] && [ -z "$(amb_faltan_gnu)" ]'
+# F-47 mark_partial documenta tambien una carpeta a medias (docker cp, adb pull).
+mkdir -p "$SB/mp/copia"; printf 'x' > "$SB/mp/copia/a"; mark_partial "$SB/mp" copia "docker cp" 2 "c:/ruta" "?" >/dev/null
+chk "F-47 mark_partial con carpeta" eval 'grep -q "copia/ - carpeta con 1 archivos" "$SB/mp"/copia_PARCIAL_*.txt'
+
 # F-30 Sesion completa no interactiva (idioma, caso, entorno, inventario, sellos, salida).
 # Si no se es root, AMB_NO_SUDO evita relanzar con sudo.
 out="$(printf '1\nCASO-T\nEV-T\nTester\n8\n\n0\n' | EVID_ROOT="$SB/Evid" AMB_NO_SUDO=1 bash "$R/ambardfir.sh" 2>&1)"; rc=$?

@@ -328,7 +328,9 @@ try {
         $buffer = New-Object byte[] $chunk
         $fs = $null
         try {
-            $fs = [System.IO.File]::Open($OutputRaw, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write)
+            # [v3.1 - AUD N5] CreateNew, no Create: un archivo previo con el mismo nombre
+            # NO se sobrescribe (falla con codigo 7 y el framework elige otro nombre).
+            $fs = [System.IO.File]::Open($OutputRaw, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write)
         } catch {
             Write-Host "${RED}[-] No se pudo crear el archivo de salida: $OutputRaw${RESET}"
             Write-Host "${DIM}    $($_.Exception.Message)${RESET}"
@@ -454,7 +456,7 @@ try {
                 $info += "Salida              : $OutputRaw"
                 $info += "Tamano              : $escrito bytes"
                 if ($sha) { $info += "SHA-256 de la salida: $sha" }
-                $info += "Convertido UTC      : $([DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm:ss'))"
+                $info += "Convertido UTC      : $([DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm:ss', [System.Globalization.CultureInfo]::InvariantCulture))"  # [v3.1 - AUD N7] ':' fijo, sin depender de la cultura
                 $info += "API                 : VmSavedStateDumpProvider (Microsoft) - $resolvedDll"
                 $info += ""
                 $info += "SUPUESTO DECLARADO SOBRE LA DISPOSICION DE LA MEMORIA:"

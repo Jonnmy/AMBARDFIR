@@ -1,0 +1,393 @@
+# AMBARDFIR Linux v3.1 - resultados de las pruebas (29/11/2026, WSL 2, kernel 6.18.58.1-microsoft-standard-WSL2)
+# Nombre del equipo y del usuario sustituidos por <equipo> y <usuario>.
+# Version final: tras las correcciones 4-8 de INFORME_PRUEBAS 6.3 se repitio todo.
+
+## 1. Estaticas (con shellcheck), funcionales y CTRL+C (test_interrupcion.sh) por distribucion
+# Fedora 44/45: con gawk instalado (dnf). shellcheck: el de Debian (0.10.0) o el binario estatico oficial v0.11.0 (SHA-256 b7af85e4...6fe6f6 = el publicado).
+# Pruebas por distribucion - 2026-11-29T15:55:46
+##### AlmaLinux-10
+shellcheck: binario estatico oficial v0.11.0
+SO: AlmaLinux 10.3 (Mauve Lion)
+bash 5.2.26(1)-release | faltan: ninguna
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: AlmaLinux 10.3 (Mauve Lion); bash 5.2.26(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### AlmaLinux-8
+shellcheck: binario estatico oficial v0.11.0
+SO: AlmaLinux 8.10 (Cerulean Leopard)
+bash 4.4.20(1)-release | faltan: ninguna
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: AlmaLinux 8.10 (Cerulean Leopard); bash 4.4.20(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### AlmaLinux-9
+shellcheck: binario estatico oficial v0.11.0
+SO: AlmaLinux 9.9 (Chartreuse Bobcat)
+bash 5.1.8(1)-release | faltan: ninguna
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: AlmaLinux 9.9 (Chartreuse Bobcat); bash 5.1.8(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### AlmaLinux-Kitten-10
+shellcheck: binario estatico oficial v0.11.0
+SO: AlmaLinux Kitten 10 (Lion Cub)
+bash 5.2.26(1)-release | faltan: ninguna
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: AlmaLinux Kitten 10 (Lion Cub); bash 5.2.26(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### archlinux
+shellcheck: binario estatico oficial v0.11.0
+SO: Arch Linux
+bash 5.3.20(1)-release | faltan: hostname
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: Arch Linux; bash 5.3.20(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### AzureLinux-4
+shellcheck: binario estatico oficial v0.11.0
+SO: Azure Linux 4.0 (WSL)
+bash 5.3.9(1)-release | faltan: hostname
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: Azure Linux 4.0 (WSL); bash 5.3.9(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### Debian
+shellcheck: de la distribucion
+SO: Debian GNU/Linux 13 (trixie)
+bash 5.2.37(1)-release | faltan: ninguna
+[PASA] E-08 shellcheck sin errores (0.10.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: Debian GNU/Linux 13 (trixie); bash 5.2.37(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### eLxr
+shellcheck: binario estatico oficial v0.11.0
+SO: eLxr 12 (aria)
+bash 5.2.15(1)-release | faltan: ninguna
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: eLxr 12 (aria); bash 5.2.15(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### FedoraLinux-44
+shellcheck: binario estatico oficial v0.11.0
+SO: Fedora Linux 44 (WSL)
+bash 5.3.9(1)-release | faltan: hostname
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: Fedora Linux 44 (WSL); bash 5.3.9(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### FedoraLinux-45
+shellcheck: binario estatico oficial v0.11.0
+SO: Fedora Linux 45 (WSL)
+bash 5.3.15(1)-release | faltan: hostname
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: Fedora Linux 45 (WSL); bash 5.3.15(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### kali-linux
+shellcheck: binario estatico oficial v0.11.0
+SO: Kali GNU/Linux Rolling
+bash 5.3.9(1)-release | faltan: ninguna
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: Kali GNU/Linux Rolling; bash 5.3.9(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### openSUSE-Leap-16.1
+shellcheck: binario estatico oficial v0.11.0
+SO: openSUSE Leap 16.1
+bash 5.2.37(1)-release | faltan: lsblk findmnt hostname
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: openSUSE Leap 16.1; bash 5.2.37(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### openSUSE-Tumbleweed
+shellcheck: binario estatico oficial v0.11.0
+SO: openSUSE Tumbleweed
+bash 5.3.20(1)-release | faltan: lsblk findmnt hostname
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: openSUSE Tumbleweed; bash 5.3.20(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### OracleLinux_7_9
+shellcheck: binario estatico oficial v0.11.0
+SO: Oracle Linux Server 7.9
+bash 4.2.46(2)-release | faltan: ninguna
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: Oracle Linux Server 7.9; bash 4.2.46(2)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### OracleLinux_8_10
+shellcheck: binario estatico oficial v0.11.0
+SO: Oracle Linux Server 8.10
+bash 4.4.20(1)-release | faltan: hostname
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: Oracle Linux Server 8.10; bash 4.4.20(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### OracleLinux_9_5
+shellcheck: binario estatico oficial v0.11.0
+SO: Oracle Linux Server 9.5
+bash 5.1.8(1)-release | faltan: hostname
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: Oracle Linux Server 9.5; bash 5.1.8(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### RLCPlus-10
+shellcheck: binario estatico oficial v0.11.0
+SO: Rocky Linux from CIQ Plus 10.2 (Red Quartz)
+bash 5.2.26(1)-release | faltan: ninguna
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: Rocky Linux from CIQ Plus 10.2 (Red Quartz); bash 5.2.26(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### SUSE-Linux-Enterprise-15-SP6
+shellcheck: binario estatico oficial v0.11.0
+SO: SUSE Linux Enterprise Server 15 SP6
+bash 4.4.23(1)-release | faltan: ninguna
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: SUSE Linux Enterprise Server 15 SP6; bash 4.4.23(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### SUSE-Linux-Enterprise-15-SP7
+shellcheck: binario estatico oficial v0.11.0
+SO: SUSE Linux Enterprise Server 15 SP7
+bash 4.4.23(1)-release | faltan: hostname
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: SUSE Linux Enterprise Server 15 SP7; bash 4.4.23(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### SUSE-Linux-Enterprise-16.1
+shellcheck: binario estatico oficial v0.11.0
+SO: SUSE Linux Enterprise Server 16.1
+bash 5.2.37(1)-release | faltan: lsblk findmnt hostname
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: SUSE Linux Enterprise Server 16.1; bash 5.2.37(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### Ubuntu
+shellcheck: binario estatico oficial v0.11.0
+SO: Ubuntu 26.04.1 LTS
+bash 5.3.9(1)-release | faltan: ninguna
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: Ubuntu 26.04.1 LTS; bash 5.3.9(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### Ubuntu-22.04
+shellcheck: binario estatico oficial v0.11.0
+SO: Ubuntu 22.04.5 LTS
+bash 5.1.16(1)-release | faltan: ninguna
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: Ubuntu 22.04.5 LTS; bash 5.1.16(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### Ubuntu-24.04
+shellcheck: binario estatico oficial v0.11.0
+SO: Ubuntu 24.04.5 LTS
+bash 5.2.21(1)-release | faltan: ninguna
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: Ubuntu 24.04.5 LTS; bash 5.2.21(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+##### Ubuntu-26.04
+shellcheck: binario estatico oficial v0.11.0
+SO: Ubuntu 26.04.1 LTS
+bash 5.3.9(1)-release | faltan: ninguna
+[PASA] E-08 shellcheck sin errores (0.11.0)
+Resultado: 8 pasan, 0 fallan
+Resultado: 32 pasan, 0 fallan  (sistema: Ubuntu 26.04.1 LTS; bash 5.3.9(1)-release)
+CTRL+C: Resultado: 4 pasan, 0 fallan
+=== FIN
+
+## 1b. CTRL+C: control negativo (copia del framework sin aislamiento del grupo de procesos; debe fallar 4/4)
+# Terminal y metodo por distribucion: script en todas salvo AzureLinux-4 y FedoraLinux-44/45 (python3);
+# env --default-signal=INT en todas salvo AlmaLinux-8, OracleLinux_7_9 y OracleLinux_8_10 (timeout --foreground).
+== FedoraLinux-44
+REAL: (terminal: python3; SIGINT de la herramienta restablecido con: env) Resultado: 4 pasan, 0 fallan
+MUTANTE: [FALLA] I-01 CTRL+C + N: la herramienta sigue y acaba con su codigo real (modo detectado: setsid -w si existe) [FALLA] I-02 CTRL+C + N, CTRL+C + S: aborta, mata el grupo (hijo y nieto), rc=2, ABORTADO (modo detectado) [FALLA] I-03 CTRL+C + N: sigue y acaba (modo util-linux antiguo, set -m) [FALLA] I-04 CTRL+C + S: aborta y mata el grupo (modo util-linux antiguo, set -m) Resultado: 0 pasan, 4 fallan
+== OracleLinux_7_9
+REAL: (terminal: script; SIGINT de la herramienta restablecido con: timeout) Resultado: 4 pasan, 0 fallan
+MUTANTE: [FALLA] I-01 CTRL+C + N: la herramienta sigue y acaba con su codigo real (modo detectado: setsid -w si existe) [FALLA] I-02 CTRL+C + N, CTRL+C + S: aborta, mata el grupo (hijo y nieto), rc=2, ABORTADO (modo detectado) [FALLA] I-03 CTRL+C + N: sigue y acaba (modo util-linux antiguo, set -m) [FALLA] I-04 CTRL+C + S: aborta y mata el grupo (modo util-linux antiguo, set -m) Resultado: 0 pasan, 4 fallan
+== Debian
+REAL: (terminal: script; SIGINT de la herramienta restablecido con: env) Resultado: 4 pasan, 0 fallan
+MUTANTE: [FALLA] I-01 CTRL+C + N: la herramienta sigue y acaba con su codigo real (modo detectado: setsid -w si existe) [FALLA] I-02 CTRL+C + N, CTRL+C + S: aborta, mata el grupo (hijo y nieto), rc=2, ABORTADO (modo detectado) [FALLA] I-03 CTRL+C + N: sigue y acaba (modo util-linux antiguo, set -m) [FALLA] I-04 CTRL+C + S: aborta y mata el grupo (modo util-linux antiguo, set -m) Resultado: 0 pasan, 4 fallan
+== Debian python3
+REAL: (terminal: python3; SIGINT de la herramienta restablecido con: env) Resultado: 4 pasan, 0 fallan
+MUTANTE: [FALLA] I-01 CTRL+C + N: la herramienta sigue y acaba con su codigo real (modo detectado: setsid -w si existe) [FALLA] I-02 CTRL+C + N, CTRL+C + S: aborta, mata el grupo (hijo y nieto), rc=2, ABORTADO (modo detectado) [FALLA] I-03 CTRL+C + N: sigue y acaba (modo util-linux antiguo, set -m) [FALLA] I-04 CTRL+C + S: aborta y mata el grupo (modo util-linux antiguo, set -m) Resultado: 0 pasan, 4 fallan
+
+
+## 2. Compatibilidad de sellos Windows <-> Linux (Test-SellosCruzados.ps1)
+﻿[PASA] X-01 Cadena mixta de 3 sellos (Windows, Linux, Windows)
+[PASA] X-02 Windows verifica la cadena mixta (Remap /mnt/c/=C:\)
+[PASA] X-03 Linux verifica la cadena mixta (remapeo C:\=/mnt/c/)
+[PASA] X-04 Ambos informan el mismo hash del ultimo sello
+[PASA] X-05 Ambos detectan el registro modificado
+[PASA] X-06 Ambos detectan el sello de Linux editado
+[PASA] X-07 Restaurado el original, vuelve a verificar
+Resultado: 7 pasan, 0 fallan (distro Debian)
+
+## 3. Pruebas reales, tanda 1 (Debian 13, con carpeta de Windows con archivo bloqueado)
+origen=/dev/loop15 (f4973922b8364daee8b02163505f1b44e5e06e22c8e4781f7ea02b50074bec9a)  destino_pequeno=/dev/loop16
+[PASA] R-01a Modulo 7 deja /dev/loop15 en solo lectura (--getro=1)
+[PASA] R-01b Una escritura sobre el loop bloqueado falla
+[PASA] R-01c El origen no cambio
+[PASA] R-02 Origen montado detectado como adquisicion en vivo y rechazada (N)
+[PASA] R-03a Imagen dd = origen (SHA-256 independiente f4973922b8364daee8b02163505f1b44e5e06e22c8e4781f7ea02b50074bec9a)
+[PASA] R-03b Informe de hash del framework coincide
+[PASA] R-03c Verificacion por relectura registrada COINCIDE
+[PASA] R-03d Comprobacion de tamano registrada
+[PASA] R-04a Disco lleno: testigo de adquisicion parcial (loop15_PARCIAL_20261129_182014Z.txt)
+[PASA] R-04b Aviso de espacio insuficiente y decision registrados
+[PASA] R-04c Informe de hash marcado PARCIAL
+[PASA] R-05a Copia logica con archivo bloqueado declarada PARCIAL
+[PASA] R-05b Los archivos legibles se copiaron (/root/amb_real/dest/<equipo>/Copia_logica/LinuxCopia2)
+[PASA] R-05d El archivo bloqueado consta en el log de errores
+[PASA] R-05c Listado de metadatos del origen previo a la copia
+[PASA] R-06 Desbloqueo verificado (--getro=0)
+[PASA] R-07a La sesion termina con codigo 0
+[PASA] R-07b Sellos de las dos sesiones verifican (11 sellos)
+[PASA] R-08 El origen no cambio en toda la prueba
+
+Resultado: 19 pasan, 0 fallan (Debian GNU/Linux 13 (trixie); kernel 6.18.58.1-microsoft-standard-WSL2)
+
+## 4. Pruebas reales, tanda 2 (Debian 13: dc3dd, dcfldd, ewfacquire, rsync, LUKS, qemu-img, AVML, UAC)
+origen=/dev/loop0 36f57e2ee03fbab0e7da381b847f45f5b5d833c7577b44d05201e008cf6b5a10  destino=/dev/loop1  luks=/dev/loop3
+[PASA] R-10 dc3dd: imagen = origen (SHA-256 independiente)
+[PASA] R-11 dc3dd: hash del origen leido por dc3dd coincide con la imagen
+[PASA] R-10 dcfldd: imagen = origen (SHA-256 independiente)
+[PASA] R-11 dcfldd: hash del origen leido por dcfldd coincide con la imagen
+[PASA] R-12 Relectura del origen coincide en las dos imagenes
+[PASA] R-13a ewfacquire genero loop0_20261129_182025Z.E01
+[PASA] R-13b ewfverify valida el E01
+[PASA] R-13c Contenido exportado del E01 = origen (SHA-256)
+[PASA] R-13d El E01 lleva los metadatos del caso
+[PASA] R-14a rsync con archivo bloqueado: codigo 23 declarado PARCIAL
+[PASA] R-14b Copiado lo legible; el bloqueado no aparece como copiado
+[PASA] R-15a Detecta el contenedor LUKS2
+[PASA] R-15b Lista el volumen cifrado ABIERTO
+[PASA] R-16a qcow2 convertido a RAW = origen
+[PASA] R-16b Origen de la conversion sin cambios (hash antes/despues)
+[PASA] R-17a AVML volco la memoria de la VM de WSL (16285067648 bytes)
+[PASA] R-17b Hash del volcado coincide con un SHA-256 independiente
+[PASA] R-17c Cabecera LiME (EMiL) correcta
+[PASA] R-17d Metadatos del sistema junto al volcado
+        (volcado borrado tras hashearlo, como se acordo)
+[PASA] R-18a UAC ir_triage genero uac-<equipo>-linux-20261129142226.tar.gz (11634462 bytes)
+[PASA] R-18b Veredicto del triaje leido del log de UAC: Triaje_UAC] [EXITO]
+[PASA] R-18c El contenedor tiene artefactos live_response
+[PASA] R-19a Sesion completa termina con codigo 0
+[PASA] R-19b Sellos verifican (10 sellos)
+[PASA] R-19c Inventario: avml desde el medio del examinador con su SHA-256
+[PASA] R-20 El origen no cambio en toda la prueba
+
+Resultado: 26 pasan, 0 fallan (Debian GNU/Linux 13 (trixie); kernel 6.18.58.1-microsoft-standard-WSL2)
+
+## 5. Pruebas reales, tanda 3 (Debian 13: libvirt/KVM, copia tipo VMware, vmdk, podman, adb con el emulador)
+[PASA] R-22a Copia tipo VMware: 4/4 archivos identicos al origen (SHA-256 independiente)
+[PASA] R-22b Diario: 4 archivos, 0 con hash distinto (EXITO)
+[PASA] R-23a virsh dump --live --memory-only: amb_vm_memoria.elf (134480867 bytes)
+[PASA] R-23b El volcado es un ELF (cabecera 7f 45 4c 46)
+[PASA] R-23c Hash del volcado coincide con un SHA-256 independiente
+[PASA] R-23d readelf: segmentos LOAD de memoria presentes
+[PASA] R-23e dominfo guardado junto al volcado
+[PASA] R-24a Definicion XML de la VM guardada
+[PASA] R-24b Aviso de VM en ejecucion confirmado y registrado
+[PASA] R-24c Disco 1 qcow2 copiado = origen (SHA-256 independiente)
+[PASA] R-24e Disco 2 con espacios en la ruta copiado = origen
+[PASA] R-24d Diario: origen = copia del disco
+[PASA] R-25a vmdk (VMware) convertido a RAW = disco original
+[PASA] R-25b vmdk de origen sin cambios (hash antes/despues)
+[PASA] R-26a VM apagada: se niega a volcar memoria y lo explica
+[PASA] R-26b VM apagada: discos copiados sin aviso (copia consistente), sin sobrescribir la 1.a adquisicion
+[PASA] R-27a Metadatos: inspect, logs, diff, procesos e imagen
+[PASA] R-27b logs y diff reflejan la actividad del contenedor
+[PASA] R-28a export: el tar contiene los archivos del contenedor
+[PASA] R-28b Pausado durante la exportacion y reanudado
+[PASA] R-28c El contenedor sigue en ejecucion al terminar
+[PASA] R-28d Hash del tar coincide con un SHA-256 independiente
+[PASA] R-29a cp -a: carpeta copiada con nombres con espacios
+[PASA] R-29b Ruta inexistente: ERROR registrado, sin evidencia vacia
+[PASA] R-30 exec ls con aviso previo y listado guardado
+[PASA] R-31 Hash final de la carpeta de evidencia
+[PASA] R-32a Informacion del dispositivo (getprop, paquetes, bateria, fecha, logcat)
+[PASA] R-33a adb pull -a: archivo identico al original (SHA-256)
+[PASA] R-33b Nombre con espacios conservado
+[PASA] R-34 Ruta sin permiso (/data/system): 0 archivos, AVISO registrado, sin evidencia vacia
+[PASA] R-35 bugreport: zip valido (2043132 bytes)
+[PASA] R-36 Cadena de sellos de las sesiones verificada (15 sellos)
+
+Resultado: 32 pasan, 0 fallan
+
+## 6. Pruebas reales, tanda 4a: LiME (Debian 13)
+[PASA] R-37a LiME volco la memoria de la VM de WSL (17138577504 bytes)
+[PASA] R-37b Cabecera LiME (EMiL) correcta
+[PASA] R-37c Primer rango del volcado = 1.a zona System RAM de /proc/iomem (00001000-0009ffff)
+[PASA] R-37d Hash del volcado coincide con un SHA-256 independiente
+[PASA] R-37e Modulo lime descargado al terminar y registrado
+[PASA] R-37f Registro de comandos con el .ko y su hash
+        (volcado borrado tras hashearlo, como se acordo)
+[PASA] R-42 Cadena de sellos verificada
+Resultado: 7 pasan, 0 fallan
+
+## 7. Pruebas reales, tanda 4b: disco SCSI de WSL (VHDX de prueba con wsl --mount --bare)
+[PASA] R-38a Write blocker: /dev/sde y /dev/sde1 en solo lectura (blockdev --getro = 1)
+[PASA] R-38b Escritura sobre la particion bloqueada rechazada por el kernel
+[PASA] R-38c El disco no cambio (SHA-256 antes = despues)
+[PASA] R-39a dc3dd: imagen del disco SCSI bloqueado = disco (SHA-256 independiente)
+[PASA] R-39b Hash de dc3dd durante la lectura coincide con la imagen
+[PASA] R-40 Origen con particion montada detectado; rechazo registrado
+[PASA] R-41 Desbloqueo: lectura/escritura restaurada y verificada
+[PASA] R-42 Cadena de sellos verificada
+Resultado: 8 pasan, 0 fallan
+
+## 8. Pruebas reales, tanda 1 en Oracle Linux 7.9 (sin mkfs.ext4 en la imagen; ver INFORME_PRUEBAS R-21)
+origen=/dev/loop0 (cf7fbeec77d5ec752eec5c70f86d5ce4c29e15eb1d17364b37d1dac2bf3782cb)  destino_pequeno=/dev/loop1
+[PASA] R-01a Modulo 7 deja /dev/loop0 en solo lectura (--getro=1)
+[PASA] R-01b Una escritura sobre el loop bloqueado falla
+[PASA] R-01c El origen no cambio
+[FALLA] R-02 Deteccion de origen montado
+        montado=32
+[PASA] R-03a Imagen dd = origen (SHA-256 independiente cf7fbeec77d5ec752eec5c70f86d5ce4c29e15eb1d17364b37d1dac2bf3782cb)
+[PASA] R-03b Informe de hash del framework coincide
+[PASA] R-03c Verificacion por relectura registrada COINCIDE
+[PASA] R-03d Comprobacion de tamano registrada
+[FALLA] R-04a Sin testigo de parcial
+        /root/amb_real/small:
+[FALLA] R-04b Aviso de espacio
+[FALLA] R-04c Hash parcial
+[PASA] R-06 Desbloqueo verificado (--getro=0)
+[PASA] R-07a La sesion termina con codigo 0
+[PASA] R-07b Sellos de las dos sesiones verifican (10 sellos)
+[PASA] R-08 El origen no cambio en toda la prueba
+Resultado: 11 pasan, 4 fallan (Oracle Linux Server 7.9; kernel 6.18.58.1-microsoft-standard-WSL2)
+
+
+## 9. Pruebas reales, motor docker (Debian 13: docker.io 26.1.5 y podman 5.4.2 instalados a la vez; contenedores alpine de prueba)
+docker: Docker version 26.1.5+dfsg1, build a72d7cd
+podman: podman version 5.4.2
+[PASA] R-43a Con docker y podman instalados pregunta el motor; elegido docker, los comandos registrados son de docker
+[PASA] R-43b docker: inspect, logs, diff, procesos e imagen
+[PASA] R-43c docker: logs y diff reflejan la actividad del contenedor
+[PASA] R-43d docker export: el tar contiene los archivos del contenedor
+[PASA] R-43e docker pause/unpause durante la exportacion
+[PASA] R-43f El contenedor sigue en ejecucion al terminar
+[PASA] R-43g Hash del tar coincide con un SHA-256 independiente
+[PASA] R-43h docker cp: carpeta copiada con nombres con espacios
+[PASA] R-43i Ruta inexistente: ERROR registrado, sin evidencia vacia
+[PASA] R-43j docker exec ls con aviso previo y listado guardado
+[PASA] R-43k Elegido podman (2) con los dos instalados: metadatos y export del contenedor podman
+[PASA] R-43l Cadena de sellos de las sesiones verificada (6 sellos)
+
+Resultado: 12 pasan, 0 fallan
+
+## Repeticion del 13/12/2026, tras las correcciones de la auditoria (WSL 2)
+# test_estatico.sh / test_funcional.sh / test_interrupcion.sh, pasan / fallan
+Debian 13 (bash 5.2.37)              8/0  46/0  4/0   (E-08 con shellcheck 0.10.0)
+Ubuntu 24.04.5 (bash 5.2.21)         7/0  46/0  4/0   (sin shellcheck)
+Oracle Linux 7.9 (bash 4.2.46)       7/0  46/0  4/0   (sin shellcheck)
+FedoraLinux-45 (bash 5.3.15)         7/0  46/0  4/0   (sin shellcheck)
+archlinux (bash 5.3.20)              7/0  46/0  4/0   (sin shellcheck)
+Test-SellosCruzados.ps1 -Distro Debian: 7/0.
+# F-34 a F-47 son nuevas; con el codigo anterior (git archive HEAD) fallan las 14.
+# Sin probar en real: LiME con la ruta entre comillas, E01 completo con y sin ewfverify, copia
+# de discos con virsh y CTRL+C real durante sha256sum (F-45 llama al manejador directamente).

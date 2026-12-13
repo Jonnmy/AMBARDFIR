@@ -76,6 +76,48 @@ auditor independiente; se comprobó con las pruebas que pone en la tabla.
 | S-11 | BAJO | El informe QEMU declara que con `-U` sobre un disco en uso la imagen es consistente ante caída | Inspección |
 | W-19 | INFO | Nueva prueba estática P-05 de compatibilidad con PowerShell 2.0 | P-05 (falla con v3.0) |
 
+## Auditoría integral (12–13/12/2026)
+
+Revisé otra vez todo el código, las dos versiones, buscando lo que las revisiones anteriores no
+habían visto. Salieron defectos nuevos que sí cambian cómo se adquiere, y los autoricé el 12/12/2026.
+Todos se probaron con datos sintéticos: ninguna adquisición real, ningún disco, USB ni RAM del
+equipo. Los números de línea cambian con los arreglos; cito la rutina.
+
+**Windows** (`AMBARDFIR.bat`, `journal_seal.ps1`, `hv_savedstate_to_raw.ps1`):
+
+| ID | Sev. | Defecto | Arreglo | Verificación |
+|---|---|---|---|---|
+| N1 | MEDIO | Un `% ! ^ & ( )` en el nombre del caso o de la evidencia cambiaba la ruta al pasar por `call`: el hash se calculaba sobre otra ruta o no se calculaba | `SANITIZE_SEG` pasa por `SN_CORE` en modo estricto y sustituye también `( )` | F-40 |
+| N2 | MEDIO | En la imagen de disco, un destino `\\localhost\C$`, `\\<equipo>` o `\\?\C:` en el disco de origen no se bloqueaba | `ADQ_DVS_UNCRES` lo resuelve a su letra y se compara como local; si no se puede resolver, se bloquea | F-41 |
+| N3 | MEDIO | Los logs de ewfacquire y robocopy e `IMG_VERIFICACION.txt` no entraban en el sellado | Se añaden a la lista del sello; `IMG_VERIFICACION.txt` lleva un sello propio porque se escribe después | Sin prueba propia; el resto sigue pasando |
+| N4 | MEDIO | "Finalizado correctamente" tras una imagen vacía, inexistente o de tamaño distinto | `CHECK_ADQ_COMPLETENESS` pasa PARCIAL o NOVERIF a `HASH_EVIDENCE` y queda en el diario | F-42 |
+| N5 | BAJO-MEDIO | La conversión de Hyper-V sobrescribía y dejaba un `.raw` truncado con nombre de imagen completa | `CreateNew`, nombre nuevo si ya existe y `MARK_PARTIAL` tras un fallo | F-46 (literal) |
+| N6 | BAJO | Si el candado del sello no se conseguía, el sello se escribía igual; un archivo ilegible abortaba todo el sello | Sin candado no hay sello (código 1); el archivo ilegible queda nombrado en el sello | F-43 |
+| N7 | BAJO | Horas locales etiquetadas como UTC; fecha de KAPE dependiente del idioma | La etiqueta dice hora local si no es UTC; KAPE usa `UTCNOW` | Inspección |
+| N8 | BAJO | Nombre de evidencia de KAPE sin sanear y carpeta de destino ya usada sin comprobar | Se sanea y una carpeta con archivos se rechaza | F-44 |
+| N9 | BAJO | `ewfverify.exe` se ejecutaba pero no estaba en el inventario | Añadido | Inspección |
+| N10 | BAJO | `Test-Funcional.ps1` contaba las pruebas no ejecutadas como aprobadas | El resumen separa aprobadas, fallidas y no ejecutadas | Salida de la propia prueba |
+| N11 | BAJO | Un reintento tras un fallo reutilizaba la carpeta y sobrescribía la imagen parcial | `ADQ_RETRY_NEWNAME`: carpeta y nombre nuevos con sufijo UTC | F-45 |
+| W-07 | BAJO | Si el diario no se podía escribir, no se avisaba | Aviso una vez por archivo | Sin prueba propia |
+| W-14 | BAJO | Cancelar el UAC cerraba la sesión sin decir nada | Mensaje, pausa y se sigue con funciones limitadas | No se puede probar sin un UAC real |
+
+**Linux** (`Linux/`):
+
+| ID | Sev. | Defecto | Arreglo | Verificación |
+|---|---|---|---|---|
+| L1 | ALTO | LiME recibía `path=<ruta>` sin comillas: con un espacio en la ruta, el kernel cortaba la ruta y el volcado acababa en otro sitio sin hash | `path="<ruta>"`; una ruta con comillas dobles se rechaza | Sin probar en real (exige cargar un módulo y volcar la RAM) |
+| L2 | ALTO | Un destino en LVM, LUKS o md sobre una partición del disco de origen no se bloqueaba (solo se miraba el padre inmediato) | Se sube hasta los discos físicos y se comparan los conjuntos | F-34, F-35 (`lsblk` simulado) |
+| L3 | MEDIO | Sin `qemu-img`, la conversión de VM terminaba la sesión por una variable sin inicializar (`set -u`) | Se inicializa | F-37 |
+| L4 | MEDIO | CTRL+C fuera de `acquire` (durante el hash) cortaba sin marcar el informe ni sellar; TERM/HUP dejaba la herramienta huérfana | Manejadores para INT, TERM y HUP: marcan INCOMPLETO, matan el grupo de procesos, registran el código y sellan | F-44, F-45 |
+| L5 | MEDIO | Sin `ewfverify` no se avisaba; solo se hasheaba el `.E01` y no los segmentos `.E02…` | Aviso y estado NO VERIFICADO; se hashean todos los segmentos | F-41 |
+| L6 | MEDIO | Se creaba la carpeta y un archivo de prueba en el destino antes de comprobar si estaba en el disco de origen | Primero la comprobación (sobre el padre que existe), después se crea | F-36 |
+| L7 | MEDIO | Docker y ADB registraban código 0 sin haber comprobado los comandos | Cada comando pasa por `acquire` con su código real | F-42 |
+| L8–L15 | BAJO / INFO | Diferencia de hash origen-imagen sin marcar como parcial; `realpath` ausente aceptaba el destino; código 130 en una ejecución que terminó bien; fallos de VM y Docker sin testigo; `rmmod` y `ewfinfo` fuera del registro; saltos de línea en rutas dentro del sello; sello sin candado tras 60 s; el diario dentro del hash de carpeta | Todos arreglados; además `verificar_sellos.sh --esperado <hash>` compara el último sello con el hash anotado fuera del equipo | F-38, F-39, F-40, F-43, F-46, F-47 |
+
+Resultados: Windows 5/5 estáticas y 45 de 46 funcionales (F-27 no se ejecuta sin `qemu-img`); Linux
+46/46 funcionales y 4/4 de CTRL+C en Debian, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch; 7/7
+de sellos cruzados. Detalle en [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md).
+
 ## Pendiente (está en LIMITACIONES.md)
 Todo esto cambia la forma de adquirir, así que no se toca sin que yo lo autorice:
 - S-04 (hash antes y después del origen en los flujos de un solo disco);

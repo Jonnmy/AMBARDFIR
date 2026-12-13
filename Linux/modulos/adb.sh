@@ -9,13 +9,13 @@ adb_q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 adb_info() {
     local s="$1" b
     b="$EVID_DIR/$(prefijo_unico "$EVID_DIR" info)"
-    acquire "ADB_info" "$ADBV" "-" -- sh -c '
-        "$1" -s "$2" shell getprop > "$3_getprop.txt" 2>&1
-        "$1" -s "$2" shell pm list packages -f -U > "$3_paquetes.txt" 2>&1
-        "$1" -s "$2" shell dumpsys battery > "$3_bateria.txt" 2>&1
-        "$1" -s "$2" shell date > "$3_fecha_dispositivo.txt" 2>&1
-        "$1" -s "$2" shell settings get global auto_time >> "$3_fecha_dispositivo.txt" 2>&1
-        "$1" -s "$2" logcat -d -v threadtime,UTC > "$3_logcat.txt" 2>&1' sh "$ADB" "$s" "$b"
+    # Cada consulta por separado: codigo, hora y duracion REALES en Forensic_Commands.log.
+    acquire_salida "ADB_getprop" "$ADBV" "${b}_getprop.txt" -- "$ADB" -s "$s" shell getprop
+    acquire_salida "ADB_paquetes" "$ADBV" "${b}_paquetes.txt" -- "$ADB" -s "$s" shell pm list packages -f -U
+    acquire_salida "ADB_bateria" "$ADBV" "${b}_bateria.txt" -- "$ADB" -s "$s" shell dumpsys battery
+    acquire_salida "ADB_fecha" "$ADBV" "${b}_fecha_dispositivo.txt" -- "$ADB" -s "$s" shell date
+    acquire_salida "ADB_auto_time" "$ADBV" "${b}_fecha_dispositivo.txt" -- "$ADB" -s "$s" shell settings get global auto_time
+    acquire_salida "ADB_logcat" "$ADBV" "${b}_logcat.txt" -- "$ADB" -s "$s" logcat -d -v threadtime,UTC
     printf 'Hora UTC del equipo del examinador al consultar: %s\n' "$(utcnow)" >> "${b}_fecha_dispositivo.txt"
     log_event "ADB $s: propiedades, paquetes, bateria, fecha del dispositivo y logcat recogidos."
 }

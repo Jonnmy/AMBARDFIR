@@ -1,0 +1,51 @@
+# AMBARDFIR Windows v3.1 - Test-Funcional.ps1 (13/12/2026, Windows 11 Pro 10.0.26300, sin elevar)
+# Repeticion tras las correcciones N1-N11 de la auditoria del 12-13/12/2026. Rutas temporales como <temporal>.
+# Resumen: 45 aprobadas, 0 fallidas, 1 no ejecutada (F-27: falta qemu-img.exe), de 46.
+# Test-Estatico.ps1 el mismo dia: 5/5. Test-SellosCruzados.ps1 -Distro Debian: 7/7.
+
+[APROBADO] F-01 - Arranque sin admin, cierre tras 25 lecturas vacias y sello de cierre :: rc=0; sello=True
+[APROBADO] F-02 - Verificacion de 3 sesiones selladas sin alterar :: sellos=3; rc=0
+[APROBADO] F-03 - Anexar al diario tras el sello NO invalida lo sellado :: rc=0
+[APROBADO] F-04 - Modificar 1 byte ya sellado del diario se DETECTA :: rc=1
+[APROBADO] F-05 - Eliminar un sello intermedio se DETECTA :: rc=1
+[APROBADO] F-06 - Editar el contenido de un sello se DETECTA :: rc=1
+[APROBADO] F-07 - Sellado/verificacion con ' & n~ y (); verificacion tras mover con -Remap :: seal='1 fe01101e18e9eb7328f98260ae50ffd0ae36877dd6597bc199f41144873d5607' rc=0 remap rc=0
+[APROBADO] F-08 - Ruta de instalacion con ! se rechaza con mensaje claro (antes desviaba evidencia) :: rc=1
+[APROBADO] F-09 - Binarios plantados en el directorio actual NO se ejecutan :: rc=0; marcador=False
+[APROBADO] F-10 - Entradas con & " ! % en el menu no ejecutan comandos :: rc=0; archivos pwn=0
+[APROBADO] F-11 - Nombre de VMDK con payload PowerShell no se ejecuta y la sonda funciona :: inyecciones=0; salida=PROBED=1 QUIESCED=1
+[APROBADO] F-12 - TIMEDIFF: medianoche, >24 h, fin de mes, bisiesto, fin de ano, orden inverso, octal 08/09 :: fallos: []
+[APROBADO] F-13 - ACQ_DUR cruzando medianoche (23:00 -> 01:00) y caso normal :: D1=02:00:00 D2=01:01:01
+[APROBADO] F-14 - SANITIZE_SEG neutraliza .., nombres reservados y separadores :: fallos: [] salida: S1=[SIN_DATO] S2=[SIN_DATO] S3=[_CON] S4=[_NUL] S5=[a-b-c] S6=[Caso_1] S7=[COM1x]
+[APROBADO] F-15 - Aviso destino=origen: rechaza con N, acepta con S, no molesta con otro volumen ni UNC remoto; detecta UNC al propio equipo (R-F11) :: 
+[APROBADO] F-16 - RAM: rechaza memdump.raw existente y el .bin previo de DumpIt; Enter da un nombre unico :: rechazos=2
+[APROBADO] F-18 - Ruta de instalacion con ( ) & ^ arranca y cierra ordenadamente (regresion R-01) :: rc=0
+[APROBADO] F-19 - Sellos: carpeta "ubead" (\u), barra final en la carpeta y remapeo "X:\=Y:\" via Verificar-Sellos.bat :: verify=0 bat=0 remap=0
+[APROBADO] F-20 - Sello tras una linea danada: se emite (no bloquea) y Verify senala la rotura :: seal='3 a5efc6717f1db26510d40539b768c3de8f3a7754f3870ba09cc42a42c29ab1a1' verify rc=1
+[APROBADO] F-21 - Destino dentro del origen: detecta subcarpeta y misma carpeta; no confunde Caso2 con Caso :: A=[1] B=[1] C=[] D=[] E=[1]
+[APROBADO] F-22 - Carpeta de VM ocupada recibe sufijo UTC; vacia, solo con subcarpetas vacias (R3-15) o inexistente se respeta; DEST intacto :: 
+[APROBADO] F-23 - Informe de hash con 2 hashes para 3 archivos se marca INCOMPLETO :: [-] Informe de hash INCOMPLETO: 3 archivos, 2 hashes. RES=INCOMPLETO EL=1 N=3/2
+[APROBADO] F-24 - RAM con error de la herramienta NO se declara completado; con exito si :: 
+[APROBADO] F-25 - SANITIZE_FILENAME: separadores, reservados, puntos finales, solo puntos y recorte a 64 conservando la extension (R3-07) :: fallos: [] S1=[.._x] S2=[_CON.raw] S3=[_nul] S4=[img] S5=[a_b_c.raw] S6=[normal.raw] S7=[evidencia_sin_nombre] S8=[BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB.raw] S9=[caso.2026.raw]
+[APROBADO] F-26 - Salida parcial renombrada a *_PARCIAL.raw sin perder su contenido; log de errores y T_inicio la acompanan (R3-05) :: [i] Salida parcial conservada como: <temporal>\parcial\disco_caliente_PARCIAL.raw NEW=[<temporal>\parcial\disco_caliente_PARCIAL.raw]
+[NO EJECUTADA] F-27 - CHECK_RAW_SPACE con qemu-img real :: qemu-img no presente (paquete sin herramientas de terceros)
+[APROBADO] F-28 - CHECK_FREE_SPACE: cabe / no cabe (rechazado con N) / destino no medible (continua) :: OK=[1] R=[OK] ┬┐Continuar igualmente? [S/N]: OK=[0] R=[SHORT]  OK=[1] R=[UNKNOWN]
+[APROBADO] F-29 - Sello con lista de 120 diarios (rutas > 8191 caracteres en total) los cubre todos y la propia lista :: rutas=120 caracteres=17280 archivos sellados=121
+[APROBADO] F-30 - Salida parcial bloqueada: no afirma el renombrado y deja un testigo .PARCIAL.txt :: 
+[APROBADO] F-31 - Nombres tecleados con ^ % ! se sanean sin perder caracteres; el diario guarda el original intacto y el examinador declarado en la cabecera (R3-07) :: T1=[a_b.raw] T2=[x_y.raw] T3=[x_y_z.raw] diario=[2026-01-01T00:00:00Z] [<equipo> - <usuario>] [Examinador: Perito & (2)] [SISTEMA] [-] [EVENTO] original 'a^b x%y x!y!z' fin
+[APROBADO] F-32 - Completitud: imagen MAYOR que un origen aproximado no se declara truncada; con cifra exacta o imagen menor si se avisa (RR-02) :: 2999990000/0:True 2999990000/1:True 3000010000/0:True 3000000000/0:True
+[APROBADO] F-33 - Espacio libre, tamano de volumen y tamano EXACTO de disco se obtienen sin wmic dentro de for /f (RR-01/RR-02) :: FREE=[322869186560] VOL=[1022355304448] DISK=[1024209543168]
+[APROBADO] F-34 - KAPE: 0 copiados = FALLIDO, con errores = PARCIAL, sin recuento = NO verificado; solo sin errores se declara completado (RR-05) :: cero:True parcial:True completo:True sinlinea:True
+[APROBADO] F-35 - E01: el SHA-256 del log de ewfacquire y el de ewfverify se comparan solos (igual / distinto / no comparable) (RR-05) :: igual:True distinto:True falta:True
+[APROBADO] F-36 - Destino con barra final: se recorta tras validar y la proteccion contra sobrescritura ve la imagen previa (RR-06) :: A=[S:] B=[C:\Casos\x] C=[\\srv\rec] D=[C:\sin\barra] USADA=[1]
+[APROBADO] F-37 - Imagen de disco incompleta: testigo con archivos y tamanos, la imagen no se renombra ni cambia; sin archivos no hay testigo (RR-08) :: ADQUISICION INCOMPLETA - estos archivos NO son una imagen completa del origen. | Herramienta: dc3dd - codigo de salida: 1 - testigo creado: 20261128_204349Z UTC | Origen: \\.\PHYSICALDRIVE9 - tamano del origen informado: 2147483648 bytes | Archivos que dejo la herramienta en ese momento, sin renombrar ni modificar: |   img.dd - 200 bytes |   img.log - 14 bytes | Si despues se repitio la adquisicion en esta carpeta, el diario Forensic_Journal.log | indica que intento termino bien. El motivo del fallo esta en el log de la herramienta. | 
+[APROBADO] F-38 - KAPE: destino en el volumen de origen bloqueado; otro volumen o red permitidos; el estado del modulo de discos se restaura :: MISMO=[1] DL=[Q] DP=[Q:] OTRO=[0] DL=[Q] DP=[Q:] RED=[0] DL=[Q] DP=[Q:]
+[APROBADO] F-39 - KAPE: solo el ConsoleLog nuevo se mueve junto a la evidencia; los de otros casos se quedan donde estaban :: destino=[2026_nuevo_ConsoleLog.txt] kape=[2026_previo_ConsoleLog.txt]
+[APROBADO] F-40 - N1: SANITIZE_SEG sustituye % ! ^ & ( ) y la ruta llega intacta a un "call" posterior :: fallos: [] S1=[Caso_50_] A1=[Caso_50_] S2=[Caso_A_B] A2=[Caso_A_B] S3=[a_b] A3=[a_b] S4=[x_y_1_] A4=[x_y_1_] S5=[Ca_PATH_so] A5=[Ca_PATH_so]
+[APROBADO] F-41 - N2: UNC al propio equipo (localhost, 127.0.0.1, nombre del equipo, \\?\, \\.\) se resuelve a la unidad local y se bloquea; otra unidad o red se permiten :: fallos: [] asientos de red=2 LH=[0] IP=[0] CN=[0] LP=[0] DV=[0] OTRA=[1] RED=[1] LUNC=[1] SHR=[0] FIS=[0]
+[APROBADO] F-42 - N4: imagen vacia, truncada o ausente NO muestra "finalizado correctamente" y pasa PARCIAL/NOVERIF a HASH_EVIDENCE; la exacta si :: VACIA:True TRUNCADA:True AUSENTE:True EXACTA:True
+[APROBADO] F-43 - N6: sin cerrojo NO se escribe sello (rc=1); un archivo ilegible no aborta el sello y queda nombrado en el motivo; la cadena verifica :: sin cerrojo: rc=1 sello=True; ilegible: rc=0 verify=0
+[APROBADO] F-44 - N8: nombre de contenedor KAPE con & % ! ^ / saneado; carpeta creada y comprobada; una carpeta ya ocupada NO se reutiliza :: BLOQ=0 N=[a_b_c_d_e(f)_g.zip] D=[<temporal>\kape n8 (x) & y\KAPE\<equipo>_20260101_000000Z] | BLOQ=1 N=[otro.zip] D=[]
+[APROBADO] F-45 - N11: tras un fallo el reintento usa carpeta/nombre nuevos (sufijo UTC); la salida parcial y el log de dc3dd del intento fallido quedan intactos :: OK=[1] D=[<temporal>\n11 (x) & y\Img1_20260101_000000Z] I=[Img1_20260101_000000Z] C=[/cygdrive/C/Users/<usuario>/AppData/Local/Temp/tf_out2/n11 (x) & y/Img1_20260101_000000Z/Img1_20260101_000000Z]
+[APROBADO] F-46 - N5: el conversor abre la salida con CreateNew, el .bat elige nombre nuevo si existe y marca *_PARCIAL tras un fallo (comprobacion literal) :: 
+[APROBADO] F-17 - Las pruebas no modifican el orquestador del proyecto (hash al inicio = hash al final) :: inicio=B3742964C1F5B56B fin=B3742964C1F5B56B

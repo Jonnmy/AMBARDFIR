@@ -29,8 +29,8 @@ pudo contrastar cláusula por cláusula (ver nota final).
 ## Referencias citadas en el código (no verificadas durante la auditoría de la v3.1)
 
 El código fuente menciona además ISO/IEC 27041:2015 (idoneidad de métodos), ISO/IEC 27042:2015
-(análisis e interpretación), NIST SP 800-131A (transición de algoritmos criptográficos), NIST CFTT
-y SWGDE. Son referencias existentes y pertinentes, pero **los números de cláusula concretos que
+(análisis e interpretación), NIST SP 800-131A (transición de algoritmos criptográficos), NIST CFTT,
+SWGDE y la *ACPO Good Practice Guide for Digital Evidence* (sus cuatro principios). Son referencias existentes y pertinentes, pero **los números de cláusula concretos que
 aparecen en los comentarios del código (p. ej. "ISO/IEC 27037 7.1.4", "6.8", "7.1.6") no se han
 podido contrastar** con el texto oficial y no deben citarse ante el tribunal sin comprobarlos.
 

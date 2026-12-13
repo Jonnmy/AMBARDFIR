@@ -33,7 +33,9 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
 5. **Ejecuciones reales en Windows.** Entre el 25 y el 28/11/2026 se ejecutaron en el equipo del autor, elevado,
    el volcado de RAM, el bloqueo de escritura, imágenes dc3dd y E01 de un USB, copia lógica,
    evaluación de cifrado, KAPE y el sellado (resultados en INFORME_PRUEBAS §5). Siguen **sin
-   ejecución real** VMware, VirtualBox, Hyper-V, QEMU, Docker y ADB.
+   adquisición real en Windows** VMware, VirtualBox, Hyper-V, QEMU, Docker y ADB. La prueba F-27 sí
+   ejecuta `qemu-img` real sobre discos sintéticos cuando está instalado (no lo estaba el 13/12/2026),
+   pero eso no es adquirir una VM.
 
 ## Adquisición en vivo
 
@@ -44,7 +46,9 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
 7. **Destino en el mismo volumen**: advertencia con confirmación registrada (decisión de diseño),
    salvo en imagen de disco, donde se **bloquea**. La comparación es por letra de unidad; desde v3.1 un recurso UNC
    que apunta al propio equipo (`\\localhost`, `\\<nombre del equipo>`, `\\?\C:\`, recursos compartidos
-   locales) se resuelve a su letra y también se avisa. No se detecta un alias DNS ni una IP de red del
+   locales) se resuelve a su letra y también se avisa. Desde el 13/12/2026, en la imagen de disco ese
+   UNC se compara como una ruta local y se **bloquea** si cae en el disco de origen; si no se puede
+   resolver, también se bloquea (N2). No se detecta un alias DNS ni una IP de red del
    propio equipo (R-F11, corregido en parte). Un destino **dentro de la carpeta de origen**
    en copia lógica sí se bloquea desde v3.1 (R-F05 corregido).
 8. **Orden de volatilidad**: la imagen de disco, KAPE y la copia lógica avisan (sin bloquear) si no
@@ -67,7 +71,8 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
     copia por disco crudo (RawDiskLib) devolvió "Solicitud no compatible" en Windows 11 build 26300,
     y aun así salió con código 0. Desde RR-05 AMBARDFIR lo declara FALLIDO leyendo el ConsoleLog. En
     ese entorno el triaje con KAPE no recoge nada; habría que probar una versión más reciente de
-    KAPE (no evaluado). El veredicto depende de que KAPE mantenga el formato de la línea
+    KAPE (no evaluado). Desde el 13/12/2026 el nombre de la evidencia de KAPE se sanea y una carpeta de
+    destino que ya tiene archivos se rechaza (N8). El veredicto depende de que KAPE mantenga el formato de la línea
     "Copied X out of Y files"; si cambia, se informa "completitud NO verificada", no éxito.
 
 ## Imagen y verificación
@@ -79,22 +84,24 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
     se pregunta al operador y su respuesta se registra como declaración no verificable. La sonda no
     detecta escrituras de procesos sobre un disco sin volúmenes con letra. (F-07, W-16, R3-06)
     Si la herramienta de imagen falla o se aborta, los archivos que dejó quedan marcados con un
-    testigo `_PARCIAL_<fecha>.txt` (RR-08), pero el menú vuelve a la selección de herramienta y un
-    reintento usa **la misma carpeta**: el diario dice qué intento terminó bien. Se recomienda
-    reintentar con otro nombre.
+    testigo `_PARCIAL_<fecha>.txt` (RR-08), y desde el 13/12/2026 un reintento usa una carpeta y un nombre
+    nuevos con sufijo UTC, así que ni la salida parcial ni el log de dc3dd del intento fallido se
+    sobrescriben (N11). Tampoco se muestra "finalizado correctamente" si la imagen está vacía,
+    no existe o no tiene el tamaño del origen (N4).
 13. **Bloqueo de escritura por software** (`Set-Disk -IsReadOnly`): mitigación, no bloqueador físico;
     no cubre escrituras previas al bloqueo, no se vincula a la adquisición y el atributo persiste al
     salir (hay que desbloquear manualmente). (F-08) **Medido en el equipo real (28/11/2026)**: con el
     USB marcado por el menú 7, Windows rechazó una escritura ("El medio está protegido contra
-    escritura") y el atributo **sobrevivió a un reinicio**: el hash del USB fue idéntico 4 días después.
+    escritura"). Que el atributo sobreviviera a un reinicio lo anoté yo, pero no hay ningún registro
+    que lo pruebe; lo que sí está registrado es que el hash del USB fue idéntico 4 días después.
 14. **ewfacquire**: sin compresión (`-c none`, el menú ya lo dice). Desde v3.1 se ejecuta `ewfverify`
     tras la adquisición, que relee el contenedor y comprueba el digest guardado; eso acredita la
     integridad del contenedor desde su creación, no la ausencia de cambios en el origen. (F-10 corregido)
     **Medido (RR-04)**: en formato EWF1 (`.E01` EnCase 6) el contenedor guarda **solo MD5**
     (`ewfinfo`: "Digest hash information: MD5"; `ewfverify`: "SHA256 hash stored in file: N/A"). El
     SHA-256 lo calculan ewfacquire y ewfverify y queda en sus logs, no dentro del contenedor; desde
-    RR-05b AMBARDFIR compara ambos logs y registra el resultado (el log de ewfacquire sigue sin
-    estar en la lista de sellado). Los textos que afirmaban un "SHA-256 interno"
+    RR-05b AMBARDFIR compara ambos logs y registra el resultado (desde el 13/12/2026 el log de
+    ewfacquire, el de robocopy e `IMG_VERIFICACION.txt` también entran en el sellado: N3). Los textos que afirmaban un "SHA-256 interno"
     se corrigieron. No se ha medido el formato EWF2 (`.Ex01`).
 15. **dd**: sin hash ni `conv=noerror`; un error de lectura produce una imagen truncada. (F-11)
 16. **Informe de hash en modo carpeta**: desde v3.1 se compara el número de archivos con el de

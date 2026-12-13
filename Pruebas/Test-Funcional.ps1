@@ -226,7 +226,9 @@ $o = Invoke-Harness 'h_acqdur' @('set "_ACQ_S0=82800"', 'set "_ACQ_S1=3600"', 'c
 Report 'F-13' 'ACQ_DUR cruzando medianoche (23:00 -> 01:00) y caso normal' (($o -match 'D1=02:00:00') -and ($o -match 'D2=01:01:01')) ($o.Trim() -replace "`r?`n", ' ')
 
 # ---- F-14 SANITIZE_SEG (S-07/W-12) -------------------------------------------
-$ss = Get-Routine 'SANITIZE_SEG' 1
+# [N1] :SANITIZE_SEG llama ahora a la via estricta :SN_CORE (literal del .bat).
+$snr = (Get-Routine 'SANITIZE_NAME' 1) + (Get-Routine 'SN_ONE' 1) + @(':SN_FALLBACK', 'set "_SN_OUT=evidencia_sin_nombre"', 'exit /b 0')
+$ss = (Get-Routine 'SANITIZE_SEG' 1) + $snr
 $body = @()
 $vals = @('..', '...', 'CON', 'nul', 'a/b:c', 'Caso 1', 'COM1x')
 $k = 0; foreach ($x in $vals) { $k++; $body += ('set "_v={0}"' -f $x); $body += 'call :SANITIZE_SEG _v'; $body += ('echo S{0}=[!_v!]' -f $k) }
@@ -574,9 +576,136 @@ $ok39 = (Test-Path -LiteralPath (Join-Path $kdst '2026_nuevo_ConsoleLog.txt')) -
 $d39 = 'destino=[' + ((Get-ChildItem -LiteralPath $kdst | ForEach-Object Name) -join ',') + '] kape=[' + ((Get-ChildItem -LiteralPath $kd | ForEach-Object Name) -join ',') + ']'
 Remove-Item -LiteralPath $kl -Recurse -Force -ErrorAction SilentlyContinue
 Report 'F-39' 'KAPE: solo el ConsoleLog nuevo se mueve junto a la evidencia; los de otros casos se quedan donde estaban' $ok39 $d39
+# ---- F-40 N1: SANITIZE_SEG neutraliza % ! ^ & ( ) ------------------------------
+# Antes "Caso 50%" llegaba a las subrutinas como "Caso_50", "Caso!A!B" como "CasoB"
+# y "a^b" como "a^^b". Se teclean (set /p, sin alterar) y, tras sanear, se pasan por
+# un "call :X "!v!"" como hace el .bat: lo recibido debe ser identico a lo saneado.
+$segIn = @('Caso 50%', 'Caso!A!B', 'a^b', 'x&y(1)', 'Ca%PATH%so')
+$segExp = @('Caso_50_', 'Caso_A_B', 'a_b', 'x_y_1_', 'Ca_PATH_so')
+$body = @(); $k = 0
+foreach ($x in $segIn) { $k++; $body += @('set "_v="', 'set /p _v=', 'call :SANITIZE_SEG _v', ('echo S{0}=[!_v!]' -f $k), 'call :ARGCHK "!_v!"', ('echo A{0}=[!_a!]' -f $k)) }
+$o = Invoke-Harness 'h_seg_n1' $body ($ss + @(':ARGCHK', 'set "_a=%~1"', 'exit /b 0')) (($segIn -join "`r`n") + "`r`n")
+$bad = @(); for ($i = 0; $i -lt $segExp.Count; $i++) { $e = [regex]::Escape($segExp[$i]); if (($o -notmatch ("S{0}=\[{1}\]" -f ($i + 1), $e)) -or ($o -notmatch ("A{0}=\[{1}\]" -f ($i + 1), $e))) { $bad += "S$($i+1)" } }
+Report 'F-40' 'N1: SANITIZE_SEG sustituye % ! ^ & ( ) y la ruta llega intacta a un "call" posterior' ($bad.Count -eq 0) ("fallos: [{0}] {1}" -f ($bad -join ','), ((($o -split "`r?`n") | Where-Object { $_ -match '^[SA]\d=' }) -join ' '))
+# ---- F-41 N2: destino UNC al propio equipo en el flujo de disco ---------------
+# Rutina LITERAL :ADQ_CHECK_DEST_NOT_SOURCE completa (hasta :ADQ_DVS_UNC incluida).
+# Sin PowerShell (salvo el caso FIS): se resuelve la unidad por el propio nombre.
+$cs = [array]::IndexOf($BatLines, ':ADQ_CHECK_DEST_NOT_SOURCE'); $ce = [array]::IndexOf($BatLines, ':ADQ_DVS_UNC') + 2
+$cases41 = @(@('LH', '\\localhost\C$\Evid', '0'), @('IP', '\\127.0.0.1\c$\Evid', '0'), @('CN', ('\\' + $env:COMPUTERNAME + '\C$\Evid'), '0'), @('LP', '\\?\C:\Evid', '0'), @('DV', '\\.\C:\Evid', '0'),
+             @('OTRA', '\\localhost\E$\Evid', '1'), @('RED', '\\srv\casos', '1'), @('LUNC', '\\?\UNC\srv\casos', '1'), @('SHR', '\\localhost\compartido\Evid', '0'))
+$body = @('set "DRV_LETTER=C"', 'set "DRV_PATH=C:"')
+foreach ($c in $cases41) { $body += @(('set "DEST=' + $c[1] + '"'), 'call :ADQ_CHECK_DEST_NOT_SOURCE', ('echo ' + $c[0] + '=[!_ADQ_DVS_OK!]')) }
+# Disco FISICO de origen = disco del sistema (consulta de solo lectura con Get-Partition,
+# como F-33): \\localhost\C$ debe bloquearse por el MISMO disco, no darse por red.
+$sysIdx41 = (Get-Partition -DriveLetter ($env:SystemDrive.Substring(0,1)) | Get-Disk).Number
+$body += @('set "DRV_LETTER="', 'set "DRV_PATH=\\.\PHYSICALDRIVE9"', ('set "real_idx=' + $sysIdx41 + '"'), 'set "PS_AVAILABLE=1"', ('set "DEST=\\localhost\' + $env:SystemDrive.Substring(0,1) + '$\Evid"'), 'call :ADQ_CHECK_DEST_NOT_SOURCE', 'echo FIS=[!_ADQ_DVS_OK!]')
+$logF = Join-Path $OutDir 'harness_log.txt'; if (Test-Path $logF) { Remove-Item $logF -Force }
+$o = Invoke-Harness 'h_dvs_n2' $body @($BatLines[$cs..$ce])
+$lg41 = ''; if (Test-Path $logF) { $lg41 = [System.IO.File]::ReadAllText($logF) }
+$bad = @(); foreach ($c in $cases41) { if ($o -notmatch ([regex]::Escape($c[0] + '=[' + $c[2] + ']'))) { $bad += $c[0] } }
+if ($o -notmatch 'FIS=\[0\]') { $bad += 'FIS' }
+$nRed = ([regex]::Matches($lg41, 'no comparte disco fisico')).Count
+Report 'F-41' 'N2: UNC al propio equipo (localhost, 127.0.0.1, nombre del equipo, \\?\, \\.\) se resuelve a la unidad local y se bloquea; otra unidad o red se permiten' (($bad.Count -eq 0) -and ($nRed -eq 2)) ("fallos: [{0}] asientos de red={1} {2}" -f ($bad -join ','), $nRed, ((($o -split "`r?`n") | Where-Object { $_ -match '^[A-Z]+=\[' }) -join ' '))
+# ---- F-42 N4: imagen incompleta -> sin mensaje de exito y estado PARCIAL/NOVERIF --
+# :CHECK_ADQ_COMPLETENESS literal + la linea LITERAL de :CHECK_ADQ que llama a
+# :HASH_EVIDENCE + la cabecera literal de :HASH_EVIDENCE (hasta el menu de algoritmo).
+$cac42 = Get-Routine 'CHECK_ADQ_COMPLETENESS' 12
+$hs = [array]::IndexOf($BatLines, ':HASH_EVIDENCE'); $he = [array]::IndexOf($BatLines, ':HE_ASK_YN') - 1
+$heHead = @($BatLines[$hs..$he]) + @('exit /b 0')
+$heCall = ($BatLines | Where-Object { $_ -match '^call :HASH_EVIDENCE FOLDER "!DEST!" "!IMG_NAME!\.\*"' } | Select-Object -First 1)
+$cd42 = Join-Path $OutDir 'n4 (x) & y'
+$cases42 = @(@{ n = 'VACIA'; f = 0; mode = 'PARCIAL'; want = 'NO se complet'; bad = 'finalizado correctamente' }, @{ n = 'TRUNCADA'; f = 5; mode = 'PARCIAL'; want = 'NO se complet'; bad = 'finalizado correctamente' },
+             @{ n = 'AUSENTE'; f = -1; mode = 'NOVERIF'; want = 'NO se pudo comprobar'; bad = 'finalizado correctamente' }, @{ n = 'EXACTA'; f = 10; mode = ''; want = 'finalizado correctamente'; bad = 'NO se complet' })
+$res42 = @(); $ok42 = [bool]$heCall -and ($heCall -match '"!_CAC_HMODE!"\s*$')
+foreach ($c in $cases42) {
+    if (Test-Path -LiteralPath $cd42) { Remove-Item -LiteralPath $cd42 -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $cd42 | Out-Null
+    if ($c.f -ge 0) { [System.IO.File]::WriteAllBytes((Join-Path $cd42 'img.dd'), (New-Object byte[] $c.f)) }
+    $env:AMB_T_N4 = $cd42
+    $o = Invoke-Harness 'h_cac_n4' @('set "DEST=%AMB_T_N4%"', 'set "IMG_NAME=img"', 'set "SRC_SIZE=10"', 'set "SRC_SIZE_EXACT=1"', 'call :CHECK_ADQ_COMPLETENESS', 'echo MODE=[!_CAC_HMODE!]', $heCall) ($cac42 + $heHead)
+    $env:AMB_T_N4 = $null
+    $hit = ($o -match ('MODE=\[' + $c.mode + '\]')) -and ($o -match $c.want) -and ($o -notmatch $c.bad)
+    $res42 += ('{0}:{1}' -f $c.n, $hit); $ok42 = $ok42 -and $hit
+}
+Remove-Item -LiteralPath $cd42 -Recurse -Force -ErrorAction SilentlyContinue
+Report 'F-42' 'N4: imagen vacia, truncada o ausente NO muestra "finalizado correctamente" y pasa PARCIAL/NOVERIF a HASH_EVIDENCE; la exacta si' $ok42 ($res42 -join ' ')
+# ---- F-43 N6: sello sin cerrojo y archivo ilegible ------------------------------
+$sealPs = Join-Path $Root 'Sistema\lib\journal_seal.ps1'
+function Invoke-Seal([string]$dir, [string]$files, [string]$waitMs) {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $sealPs + '" -Mode Seal -LogDir "' + $dir + '" -Reason n6'
+    $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    $psi.EnvironmentVariables['AMB_SEAL_FILES'] = $files
+    if ($waitMs) { $psi.EnvironmentVariables['AMB_SEAL_WAIT_MS'] = $waitMs }
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $so = $p.StandardOutput.ReadToEndAsync(); $se = $p.StandardError.ReadToEndAsync()
+    if (-not $p.WaitForExit(120000)) { try { $p.Kill() } catch {}; return @{ rc = -999; out = 'TIMEOUT'; err = '' } }
+    return @{ rc = $p.ExitCode; out = $so.Result.Trim(); err = $se.Result }
+}
+$d43 = Join-Path $OutDir "sello n6 (x) & y"; New-Item -ItemType Directory -Force -Path $d43 | Out-Null
+$g43 = Join-Path $d43 'legible.log'; [System.IO.File]::WriteAllText($g43, "a`r`n")
+$l43 = Join-Path $d43 'bloqueado.log'; [System.IO.File]::WriteAllText($l43, "b`r`n")
+$sf43 = Join-Path $d43 'Forensic_Seals.jsonl'
+# (a) cerrojo ocupado por OTRO proceso (este): mismo nombre que calcula journal_seal.ps1.
+$sh = [System.Security.Cryptography.SHA256]::Create()
+$mn = 'Global\AMBARDFIR_SEAL_' + (([BitConverter]::ToString($sh.ComputeHash((New-Object System.Text.UTF8Encoding($false)).GetBytes($sf43.ToLowerInvariant())))) -replace '-', '').ToLowerInvariant().Substring(0, 32)
+$mx = New-Object System.Threading.Mutex($false, $mn)
+[void]$mx.WaitOne(0)
+try { $ra = Invoke-Seal $d43 $g43 '500' } finally { $mx.ReleaseMutex(); $mx.Close() }
+$okA = ($ra.rc -eq 1) -and -not (Test-Path -LiteralPath $sf43) -and ($ra.out -eq '')
+# (b) un archivo de la lista bloqueado en exclusiva: el sello se emite con el resto y lo nombra.
+$lk = [System.IO.File]::Open($l43, 'Open', 'Read', 'None')
+try { $rb = Invoke-Seal $d43 ($g43 + '|' + $l43) '' } finally { $lk.Close() }
+$sl43 = ''; if (Test-Path -LiteralPath $sf43) { $sl43 = [System.IO.File]::ReadAllText($sf43).Trim() }
+$v43 = Seal-Verify $d43
+$okB = ($rb.rc -eq 0) -and ($rb.out -match '^1 [0-9a-f]{64}$') -and (([regex]::Matches($sl43, '"path":')).Count -eq 1) -and $sl43.Contains('legible.log"') -and ($sl43 -match '"reason":"n6 \[NO SELLADO\(S\) por no poder leerse: [^"]*bloqueado\.log\]"') -and ($v43.rc -eq 0)
+Report 'F-43' 'N6: sin cerrojo NO se escribe sello (rc=1); un archivo ilegible no aborta el sello y queda nombrado en el motivo; la cadena verifica' ($okA -and $okB) ("sin cerrojo: rc={0} sello={1}; ilegible: rc={2} verify={3}" -f $ra.rc, (Test-Path -LiteralPath $sf43), $rb.rc, $v43.rc)
+# ---- F-44 N8: KAPE sanea el nombre y no reutiliza una carpeta ocupada -----------
+# Lineas LITERALES del modulo KAPE desde el nombre del contenedor hasta :KAPE_DEST_READY;
+# "goto KAPE_DEST_ASK" (volver a pedir destino) se sustituye por una salida marcada.
+$ks44 = [array]::IndexOf($BatLines, 'set "EVID_NAME=!COMPUTERNAME!_!KAPE_DATE!"'); $ke44 = [array]::IndexOf($BatLines, ':KAPE_DEST_READY')
+$kb44 = @($BatLines[$ks44..$ke44] | ForEach-Object { $_ -replace 'goto KAPE_DEST_ASK', 'goto KT_REPIDE' }) + @('echo BLOQ=0 N=[!EVID_NAME!] D=[!DEST!]', 'goto KT_FIN', ':KT_REPIDE', 'echo BLOQ=1 N=[!EVID_NAME!] D=[!DEST!]', ':KT_FIN')
+$kr44 = Join-Path $OutDir 'kape n8 (x) & y'; if (Test-Path -LiteralPath $kr44) { Remove-Item -LiteralPath $kr44 -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $kr44 | Out-Null
+$env:AMB_T_K8 = $kr44
+$pre = @('set "DEST=%AMB_T_K8%"', 'set "KAPE_DATE=20260101_000000Z"')
+$o1 = Invoke-Harness 'h_kape_n8a' ($pre + $kb44) $sfr16 "a&b%c!d^e(f)/g.zip`r`n"
+$kf44 = Join-Path $kr44 ('KAPE\' + $env:COMPUTERNAME + '_20260101_000000Z')
+$okA44 = ($o1 -match 'BLOQ=0 N=\[a_b_c_d_e\(f\)_g\.zip\]') -and (Test-Path -LiteralPath $kf44)
+[System.IO.File]::WriteAllText((Join-Path $kf44 'previo.zip'), 'extraccion anterior')
+$o2 = Invoke-Harness 'h_kape_n8b' ($pre + $kb44) $sfr16 "otro.zip`r`n"
+$env:AMB_T_K8 = $null
+$okB44 = ($o2 -match 'BLOQ=1') -and ($o2 -match 'nunca se sobrescribe') -and ([System.IO.File]::ReadAllText((Join-Path $kf44 'previo.zip')) -eq 'extraccion anterior') -and (@(Get-ChildItem -LiteralPath $kf44).Count -eq 1)
+Remove-Item -LiteralPath $kr44 -Recurse -Force -ErrorAction SilentlyContinue
+Report 'F-44' 'N8: nombre de contenedor KAPE con & % ! ^ / saneado; carpeta creada y comprobada; una carpeta ya ocupada NO se reutiliza' ($okA44 -and $okB44) ((($o1 + "`n" + $o2) -split "`r?`n" | Where-Object { $_ -match '^BLOQ=' }) -join ' | ')
+# ---- F-45 N11: el reintento tras un fallo usa carpeta y nombre nuevos -----------
+$arn = (Get-Routine 'ADQ_RETRY_NEWNAME' 2) + (Get-Routine 'UNIQUE_DIR' 1) + @(':UTCNOW', 'set "%~1=20260101_000000Z"', 'exit /b 0')
+$cae = [array]::IndexOf($BatLines, ':CHECK_ADQ_ERROR'); $caeTxt = ($BatLines[$cae..($cae + 12)] -join "`n")
+$rd45 = Join-Path $OutDir 'n11 (x) & y'; $old45 = Join-Path $rd45 'Img1'
+if (Test-Path -LiteralPath $rd45) { Remove-Item -LiteralPath $rd45 -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $old45 | Out-Null
+[System.IO.File]::WriteAllText((Join-Path $old45 'Img1.dd'), 'parcial'); [System.IO.File]::WriteAllText((Join-Path $old45 'Img1.log'), 'sha256 del intento fallido')
+$env:AMB_T_N11 = $old45
+$o = Invoke-Harness 'h_arn' @('set "DEST=%AMB_T_N11%"', 'set "IMG_NAME=Img1"', 'call :ADQ_RETRY_NEWNAME', 'echo OK=[!_ARN_OK!]', 'echo D=[!DEST!]', 'echo I=[!IMG_NAME!]', 'echo C=[!cyg_path!]') $arn
+$env:AMB_T_N11 = $null
+$new45 = $old45 + '_20260101_000000Z'
+$ok45 = ($o -match 'OK=\[1\]') -and ($o -match [regex]::Escape("D=[$new45]")) -and ($o -match 'I=\[Img1_20260101_000000Z\]') -and ($o -match 'C=\[/cygdrive/.*/Img1_20260101_000000Z/Img1_20260101_000000Z\]') -and (Test-Path -LiteralPath $new45) -and (@(Get-ChildItem -LiteralPath $new45).Count -eq 0) -and ([System.IO.File]::ReadAllText((Join-Path $old45 'Img1.dd')) -eq 'parcial') -and ([System.IO.File]::ReadAllText((Join-Path $old45 'Img1.log')) -eq 'sha256 del intento fallido') -and ($caeTxt -match 'call :ADQ_MARK_PARTIAL\s+call :ADQ_RETRY_NEWNAME')
+Remove-Item -LiteralPath $rd45 -Recurse -Force -ErrorAction SilentlyContinue
+Report 'F-45' 'N11: tras un fallo el reintento usa carpeta/nombre nuevos (sufijo UTC); la salida parcial y el log de dc3dd del intento fallido quedan intactos' $ok45 ((($o -split "`r?`n") | Where-Object { $_ -match '^(OK|D|I|C)=' }) -join ' ')
+# ---- F-46 N5: la conversion de Hyper-V no sobrescribe y marca la salida parcial -
+# Comprobacion LITERAL (la conversion real necesita el SDK y un estado guardado).
+$hvTxt = [System.IO.File]::ReadAllText((Join-Path $Root 'Sistema\lib\hv_savedstate_to_raw.ps1'))
+$hg = [array]::IndexOf($BatLines, ':HVCV_GENERIC'); $hgTxt = ($BatLines[$hg..($hg + 12)] -join "`n")
+$ok46 = ($hvTxt -match 'FileMode\]::CreateNew') -and ($hvTxt -notmatch 'FileMode\]::Create,') -and ($hgTxt -match 'call :MARK_PARTIAL "!_hvraw!"') -and (($BatLines -join "`n") -match 'if exist "!_hvraw!" call :UTCNOW _hvraw_ts COMPACT')
+Report 'F-46' 'N5: el conversor abre la salida con CreateNew, el .bat elige nombre nuevo si existe y marca *_PARCIAL tras un fallo (comprobacion literal)' $ok46 ''
 # ---- F-17 el proyecto no fue modificado por las pruebas ----------------------
 $after = (Get-FileHash $Bat -Algorithm SHA256).Hash
 Report 'F-17' 'Las pruebas no modifican el orquestador del proyecto (hash al inicio = hash al final)' ($after -eq $BatHashInicial) ("inicio={0} fin={1}" -f $BatHashInicial.Substring(0,16), $after.Substring(0,16))
 [System.IO.File]::WriteAllLines((Join-Path $OutDir 'RESULTADOS.txt'), $script:results)
-if ($script:fail -eq 0) { Write-Output "RESUMEN: todas las pruebas funcionales APROBADAS ($($script:results.Count))"; exit 0 }
-Write-Output "RESUMEN: $script:fail prueba(s) FALLIDA(S) de $($script:results.Count)"; exit 1
+$noEj = @($script:results | Where-Object { $_.StartsWith('[NO EJECUTADA]') }).Count
+$aprob = $script:results.Count - $script:fail - $noEj
+$resumen = "RESUMEN: $aprob aprobadas, $($script:fail) fallidas, $noEj no ejecutadas, de $($script:results.Count)"
+Write-Output $resumen
+if ($script:fail -eq 0) { exit 0 }
+exit 1

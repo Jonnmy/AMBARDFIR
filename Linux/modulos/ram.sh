@@ -57,6 +57,17 @@ modulo_ram() {
         break
     done
     out="$EVID_DIR/$name"
+    # LiME recibe la ruta como parametro del modulo (path=...). El kernel corta el parametro en
+    # el primer espacio salvo que vaya entre comillas dobles: se pasa path="<ruta>". Una ruta
+    # con comillas dobles no se puede pasar asi y se rechaza.
+    if [ "$tool" = LiME ]; then
+        case "$out" in
+            *'"'*)
+                msg_err "La ruta $out contiene comillas dobles: LiME no puede recibirla como parámetro del módulo. Use otro destino." "The path $out contains double quotes: LiME cannot receive it as a module parameter. Use another destination."
+                log_event "Volcado de RAM con LiME rechazado: la ruta $out contiene comillas dobles, que el analizador de parametros del kernel no admite."
+                EVID_DIR=''; pausa; return 0 ;;
+        esac
+    fi
     mem="$(awk '/^MemTotal:/{print $2*1024}' /proc/meminfo 2>/dev/null)"
     check_free_space "$EVID_DIR" "${mem:-0}" "Volcado de RAM" || { EVID_DIR=''; return 0; }
     ram_info_sistema > "$EVID_DIR/${name%.*}_sistema.txt"; seal_track "$EVID_DIR/${name%.*}_sistema.txt"
@@ -74,9 +85,14 @@ modulo_ram() {
         ver="LiME $(basename "$ko") (sha256 $(sha256sum -- "$ko" | cut -c1-16)...)"
         if lsmod 2>/dev/null | grep -q '^lime '; then
             msg_warn "Ya hay un módulo lime cargado; se descarga antes de empezar." "A lime module is already loaded; unloading it first."
-            rmmod lime 2>/dev/null
+            if rmmod lime 2>/dev/null; then
+                log_event "Habia un modulo lime cargado antes del volcado: descargado (rmmod lime, codigo 0)."
+            else
+                log_event "Habia un modulo lime cargado antes del volcado y rmmod lime FALLO (codigo $?): la carga del nuevo modulo puede fallar." "Volcado_RAM" "AVISO"
+            fi
         fi
-        acquire "Volcado_RAM_LiME" "$ver" "$EVID_DIR/${name%.*}_errores.log" -- "$bin" "$ko" "path=$out" "format=$fmt"; rc=$?
+        # path="..." entre comillas dobles: el kernel (next_arg) conserva los espacios de la ruta.
+        acquire "Volcado_RAM_LiME" "$ver" "$EVID_DIR/${name%.*}_errores.log" -- "$bin" "$ko" "path=\"$out\"" "format=$fmt"; rc=$?
         rmmod lime 2>/dev/null && log_event "Modulo lime descargado tras el volcado."
     fi
     if [ "$rc" -eq 2 ] && [ "${ACQ_ABORTED:-0}" = 1 ]; then

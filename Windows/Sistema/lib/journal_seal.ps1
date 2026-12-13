@@ -147,7 +147,21 @@ if ($Mode -eq 'Seal') {
     # bifurcarian la cadena (ambos encadenarian sobre el mismo sello anterior).
     $mName = 'Global\AMBARDFIR_SEAL_' + (Get-StringSha256 $SealFile.ToLowerInvariant()).Substring(0, 32)
     $mutex = New-Object System.Threading.Mutex($false, $mName)
-    try { [void]$mutex.WaitOne(60000) } catch [System.Threading.AbandonedMutexException] { }
+    # [v3.1 - AUD N6] Sin el cerrojo NO se escribe ningun sello. Antes, agotado el plazo,
+    # el sello se escribia sin exclusion mutua y ReleaseMutex lanzaba despues: el .bat
+    # registraba "no se pudo emitir" con el sello YA escrito. Un mutex abandonado por un
+    # proceso muerto si queda en poder de este. AMB_SEAL_WAIT_MS solo lo usan las
+    # pruebas (plazo por defecto: 60 s).
+    $waitMs = 60000
+    if ($env:AMB_SEAL_WAIT_MS -match '^\d+$') { $waitMs = [int]$env:AMB_SEAL_WAIT_MS }
+    $owned = $false
+    try { $owned = $mutex.WaitOne($waitMs) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
+    if (-not $owned) {
+        [Console]::Error.WriteLine('ERROR: no se obtuvo el cerrojo de ' + $SealFile + ' en el plazo; NO se ha escrito ningun sello.')
+        $mutex.Close()
+        exit 1
+    }
+    try {
     $prev = $Genesis
     $seq = 1
     $lines = @(Read-SealLines)  # @(): con un solo sello la funcion devolveria un escalar
@@ -172,10 +186,18 @@ if ($Mode -eq 'Seal') {
     # pasar de 8191 caracteres y la lista se truncaba en silencio. La propia lista
     # tambien se sella.
     $cands = @()
+    # [v3.1 - AUD N6] Un archivo ilegible (bloqueado, sin permiso) abortaba el sello
+    # ENTERO. Ahora se sella el resto y el ilegible queda NOMBRADO en el motivo del
+    # sello ("reason"): el formato JSON no cambia (lo verifica tambien Linux).
+    $unread = @()
     if ($env:AMB_SEAL_FILES) { $cands += ($env:AMB_SEAL_FILES -split '\|') }
     if ($env:AMB_SEAL_LIST -and (Test-Path -LiteralPath $env:AMB_SEAL_LIST -PathType Leaf)) {
         $cands += $env:AMB_SEAL_LIST
-        $cands += @([System.IO.File]::ReadAllLines($env:AMB_SEAL_LIST, $Utf8NoBom) | ForEach-Object { $_.Trim() })
+        try { $cands += @([System.IO.File]::ReadAllLines($env:AMB_SEAL_LIST, $Utf8NoBom) | ForEach-Object { $_.Trim() }) }
+        catch {
+            $unread += ($env:AMB_SEAL_LIST + ' (lista de archivos: su contenido no se pudo leer)')
+            [Console]::Error.WriteLine('AVISO: no se pudo leer la lista ' + $env:AMB_SEAL_LIST + ': ' + $_.Exception.Message)
+        }
     }
     if ($cands.Count -gt 0) {
         $seen = @{}
@@ -183,12 +205,19 @@ if ($Mode -eq 'Seal') {
             if ($p -eq '' -or $seen.ContainsKey($p.ToLowerInvariant())) { continue }
             $seen[$p.ToLowerInvariant()] = $true
             if (Test-Path -LiteralPath $p -PathType Leaf) {
-                $len = (Get-Item -LiteralPath $p).Length
-                $sha = Get-FilePrefixSha256 $p $len
-                $files += ('{"path":' + (ConvertTo-JsonString $p) + ',"bytes":' + $len + ',"sha256":"' + $sha + '"}')
+                try {
+                    $len = (Get-Item -LiteralPath $p).Length
+                    $sha = Get-FilePrefixSha256 $p $len
+                    if ($null -eq $sha) { throw 'lectura incompleta' }
+                    $files += ('{"path":' + (ConvertTo-JsonString $p) + ',"bytes":' + $len + ',"sha256":"' + $sha + '"}')
+                } catch {
+                    $unread += $p
+                    [Console]::Error.WriteLine('AVISO: no se pudo leer ' + $p + ': ' + $_.Exception.Message)
+                }
             }
         }
     }
+    if ($unread.Count -gt 0) { $Reason = $Reason + ' [NO SELLADO(S) por no poder leerse: ' + ($unread -join ' | ') + ']' }
 
     $utc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture)  # [R-08]
     $body = '{"seq":' + $seq +
@@ -204,7 +233,9 @@ if ($Mode -eq 'Seal') {
     $chain = Get-StringSha256 $body
     $line = $body.Substring(0, $body.Length - 1) + ',"chain":"' + $chain + '"}'
     [System.IO.File]::AppendAllText($SealFile, $line + "`r`n", $Utf8NoBom)
-    $mutex.ReleaseMutex(); $mutex.Close()
+    } finally {
+        $mutex.ReleaseMutex(); $mutex.Close()
+    }
     # Salida para el .bat: "<seq> <chain>"
     Write-Output ("{0} {1}" -f $seq, $chain)
     exit 0

@@ -13,18 +13,20 @@ discos_listar() {
 
 # Particiones montadas del disco que contiene <dev> (vacio = no hay ninguna).
 discos_montadas() {
-    local d
-    # disk_of_dev devuelve el NOMBRE de lsblk (loop0, sdb): lsblk necesita la ruta /dev/.
+    local d x l=()
+    # disk_of_dev devuelve los NOMBRES de lsblk (loop0, sdb; varios si es LVM/md sobre
+    # varios discos): lsblk necesita la ruta /dev/.
     d="$(disk_of_dev "$1")"
-    if [ -n "$d" ] && [ -b "/dev/$d" ]; then d="/dev/$d"; else d="$1"; fi
-    lsblk -nrpo NAME,MOUNTPOINT "$d" 2>/dev/null | awk '$2 != "" {print $1" -> "$2}'
+    for x in $d; do [ -b "/dev/$x" ] && l+=("/dev/$x"); done
+    [ "${#l[@]}" -gt 0 ] || l=("$1")
+    lsblk -nrpo NAME,MOUNTPOINT "${l[@]}" 2>/dev/null | awk '$2 != "" {print $1" -> "$2}' | sort -u
 }
 
 # Hash SHA-256 de 64 hex que una herramienta dejo en su log (dc3dd/dcfldd), o vacio.
 discos_hash_log() { [ -f "$1" ] && grep -oiE '\b[0-9a-f]{64}\b' -- "$1" | head -n1 | tr 'A-F' 'a-f'; }
 
 discos_imagen() {
-    local src op tool bin dest base out size mont vivo=0 rc tlog ver fmt img hsrc himg r
+    local src op tool bin dest base out size mont vivo=0 rc tlog ver fmt img hsrc himg r estado='' htgt hmodo
     requiere_root || return 0
     titulo "IMAGEN FISICA DE DISCO" "PHYSICAL DISK IMAGE"
     if grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
@@ -127,21 +129,31 @@ discos_imagen() {
             acquire "Verificar_E01" "$(tool_version "$r")" "-" -- sh -c '"$1" -q "$2" > "$3" 2>&1' sh "$r" "$out" "$EVID_DIR/${base}_ewfverify.txt"
             [ $? -ne 0 ] && { [ "$rc" -eq 0 ] && rc=1; log_event "ewfverify NO valida $out." "Imagen_disco" "ERROR"; }
             seal_track "$EVID_DIR/${base}_ewfverify.txt"
+        else
+            # Sin ewfverify la imagen E01 no se valida: se dice y queda en el diario.
+            estado=NOVERIF
+            msg_warn "ewfverify no está disponible: la imagen E01 NO se ha verificado." "ewfverify is not available: the E01 image has NOT been verified."
+            log_event "ewfverify no disponible: la imagen $out NO se ha verificado (sumas internas del E01 sin comprobar)." "Verificar_E01" "NO_VERIFICADO"
         fi
-        r="$(tool_path ewfinfo)"; [ -n "$r" ] && "$r" "$out" > "$EVID_DIR/${base}_ewfinfo.txt" 2>&1 && seal_track "$EVID_DIR/${base}_ewfinfo.txt"
+        r="$(tool_path ewfinfo)"
+        if [ -n "$r" ]; then
+            acquire "Info_E01" "$(tool_version "$r")" "-" -- sh -c '"$1" "$2" > "$3" 2>&1' sh "$r" "$out" "$EVID_DIR/${base}_ewfinfo.txt"
+            seal_track "$EVID_DIR/${base}_ewfinfo.txt"
+        fi
     fi
     if [ "$tool" = dc3dd ] && [ -f "$tlog" ] && grep -qiE '\b[1-9][0-9]* bad sectors? replaced' -- "$tlog"; then
         msg_warn "dc3dd sustituyó sectores ilegibles por ceros: revise $tlog." "dc3dd replaced unreadable sectors with zeros: check $tlog."
         log_event "dc3dd: sectores defectuosos sustituidos por ceros en $out (ver $tlog)." "Imagen_disco" "PARCIAL"
     fi
+    # E01: se hashean TODOS los segmentos (.E01, .E02 ... .EAA ...), no solo el primero.
+    if [ "$fmt" = E01 ]; then htgt="$EVID_DIR/$base"; hmodo=SEGMENTOS; else htgt="$out"; hmodo=FILE; fi
     if [ "$rc" -ne 0 ]; then
         mark_partial "$EVID_DIR" "$base" "$tool" "$rc" "$src" "$size"
-        hash_evidence "$out" FILE "$out.hash.txt" "Imagen_disco" PARCIAL
+        hash_evidence "$htgt" "$hmodo" "$out.hash.txt" "Imagen_disco" PARCIAL
         pausa; cerrar_evidencia "Imagen de disco incompleta"; return 0
     fi
-    msg_ok "Imagen completada: $out" "Image completed: $out"
-    hash_evidence "$out" FILE "$out.hash.txt" "Imagen_disco"
     # Contraste con el hash del ORIGEN calculado por la propia herramienta durante la lectura.
+    # Va ANTES de dar la imagen por buena: si no coincide, no es una imagen completada.
     if [ "$fmt" = dd ] && [ "$tool" != dd ]; then
         hsrc="$(discos_hash_log "$tlog")"
         if [ -n "$hsrc" ]; then
@@ -150,11 +162,19 @@ discos_imagen() {
                 msg_ok "SHA-256 del origen (leído por $tool) = SHA-256 de la imagen." "Source SHA-256 (read by $tool) = image SHA-256."
                 log_event "Verificacion: SHA-256 del origen calculado por $tool durante la lectura COINCIDE con la imagen ($himg)." "Verificacion" "EXITO"
             else
+                estado=NOVERIF
                 msg_err "El SHA-256 del origen ($hsrc) NO coincide con el de la imagen ($himg)." "Source SHA-256 ($hsrc) does NOT match the image ($himg)."
                 log_event "Verificacion: SHA-256 del origen ($hsrc, $tool) NO COINCIDE con la imagen ($himg)." "Verificacion" "ERROR"
+                mark_partial "$EVID_DIR" "$base" "$tool" "0, pero el hash del origen no coincide con la imagen" "$src" "$size"
             fi
         fi
     fi
+    if [ -z "$estado" ]; then
+        msg_ok "Imagen completada: $out" "Image completed: $out"
+    else
+        msg_warn "Imagen generada pero NO verificada: $out" "Image created but NOT verified: $out"
+    fi
+    hash_evidence "$htgt" "$hmodo" "$out.hash.txt" "Imagen_disco" ${estado:+"$estado"}
     # Verificacion por relectura del origen: solo tiene sentido si el origen no esta en uso.
     if [ "$fmt" = dd ] && [ "$vivo" = 0 ] && confirmar "¿Verificar releyendo el origen completo (SHA-256)? Tarda lo mismo que la adquisición." "Verify by re-reading the whole source (SHA-256)? Takes as long as the acquisition."; then
         hsrc="$(sha256sum -- "$src" | cut -d' ' -f1)"; himg="${himg:-$(sha256sum -- "$out" | cut -d' ' -f1)}"
@@ -164,6 +184,11 @@ discos_imagen() {
         else
             msg_err "Relectura del origen: NO coincide (origen $hsrc, imagen $himg)." "Source re-read: NO match (source $hsrc, image $himg)."
             log_event "Verificacion por relectura de $src: NO COINCIDE (origen $hsrc, imagen $himg)." "Verificacion" "ERROR"
+            [ "$estado" = NOVERIF ] || mark_partial "$EVID_DIR" "$base" "$tool" "0, pero la relectura del origen no coincide con la imagen" "$src" "$size"
+            if [ -f "$out.hash.txt" ]; then
+                printf '# ESTADO: NO VERIFICADO - la relectura del origen (%s) NO coincide con la imagen (%s).\n' "${hsrc:-sin hash}" "$himg" >> "$out.hash.txt"
+                seal_track "$out.hash.txt"
+            fi
         fi
     fi
     pausa

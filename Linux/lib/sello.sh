@@ -27,8 +27,10 @@ sha256_prefix() {
 }
 
 # Escapado JSON identico a ConvertTo-JsonString (byte a byte, sin tocar el UTF-8).
+# Se anade un salto final para que awk vea tambien los saltos de linea FINALES del texto:
+# cada salto entre registros sale como \u000a, igual que en Windows.
 json_str() {
-    printf '%s' "$1" | LC_ALL=C awk 'BEGIN { ORS = ""; for (i = 1; i < 32; i++) ctl[sprintf("%c", i)] = sprintf("\\u%04x", i) }
+    printf '%s\n' "$1" | LC_ALL=C awk 'BEGIN { ORS = ""; for (i = 1; i < 32; i++) ctl[sprintf("%c", i)] = sprintf("\\u%04x", i) }
         { if (NR > 1) printf "\\u000a"
           n = length($0); o = ""
           for (i = 1; i <= n; i++) { c = substr($0, i, 1)
@@ -37,14 +39,16 @@ json_str() {
     return 0
 }
 # Inverso exacto y SECUENCIAL (una sustitucion global confundiria "\\ubead" con \uXXXX).
+# printf -v y no $(...): una sustitucion de orden borraria el \u000a decodificado. Quien
+# recoja el resultado con $(...) debe protegerlo igual (centinela, vease seal_verify).
 json_unstr() {
-    local s="$1" o='' c n
+    local s="$1" o='' c n u
     while [ -n "$s" ]; do
         c="${s:0:1}"
         if [ "$c" = '\' ] && [ "${#s}" -ge 2 ]; then
             n="${s:1:1}"
             if [ "$n" = 'u' ] && [ "${#s}" -ge 6 ]; then
-                o="$o$(printf "\\u${s:2:4}")"; s="${s:6}"; continue
+                printf -v u "\\u${s:2:4}"; o="$o$u"; s="${s:6}"; continue
             fi
             o="$o$n"; s="${s:2}"; continue
         fi
@@ -69,8 +73,12 @@ seal_emit() {
     # Sin awk el escapado JSON saldria vacio y el sello no seria verificable: no se emite.
     command -v awk >/dev/null 2>&1 || { printf 'ERROR: falta awk; no se emite el sello.\n' >&2; return 1; }
     (
-        # Exclusion mutua: dos sellos a la vez bifurcarian la cadena.
-        if command -v flock >/dev/null 2>&1; then flock -w 60 9 || true; fi
+        # Exclusion mutua: dos sellos a la vez bifurcarian la cadena. Sin el bloqueo NO se
+        # escribe: un sello sin exclusion podria bifurcarla.
+        if command -v flock >/dev/null 2>&1 && ! flock -w "${AMB_SEAL_LOCK_WAIT:-60}" 9; then
+            printf 'ERROR: no se obtuvo el bloqueo de %s en %s s; no se emite el sello.\n' "$sf" "${AMB_SEAL_LOCK_WAIT:-60}" >&2
+            exit 1
+        fi
         if [ -s "$sf" ]; then
             last="$(grep -v '^[[:space:]]*$' "$sf" | tail -n1 | tr -d '\r')"
             if [[ "$last" =~ ,\"chain\":\"([0-9a-f]{64})\"\}$ ]]; then prev="${BASH_REMATCH[1]}"
@@ -131,7 +139,8 @@ seal_verify() {
         while [[ "$rest" =~ \{\"path\":\"(([^\"\\]|\\.)*)\",\"bytes\":([0-9]+),\"sha256\":\"([0-9a-f]{64})\"\} ]]; do
             pj="${BASH_REMATCH[1]}"; len="${BASH_REMATCH[3]}"; exp="${BASH_REMATCH[4]}"
             rest="${rest#*"${BASH_REMATCH[0]}"}"
-            path="$(json_unstr "$pj")"
+            # Centinela "x": $(...) no debe comerse los saltos de linea finales de la ruta.
+            path="$(json_unstr "$pj"; printf x)"; path="${path%x}"
             if [ -n "$oldp" ] && [ "${path:0:${#oldp}}" = "$oldp" ]; then
                 path="$newp${path:${#oldp}}"
                 [ "${newp:0:1}" = "/" ] && path="${path//\\//}"
@@ -147,6 +156,8 @@ seal_verify() {
             fi
         done
     done < "$sf"
+    # shellcheck disable=SC2034  # lo lee verificar_sellos.sh (--esperado)
+    SV_ULTIMO="$prev"
     printf 'Sellos verificados: %s. Hash del ultimo sello: %s\n' "$total" "$prev"
     printf 'Compare ese hash con el anotado en el formulario de cadena de custodia: si no coincide,\n'
     printf 'se han eliminado sellos finales o se ha regenerado la cadena completa.\n'
@@ -162,7 +173,11 @@ seal_verify() {
 sellar() {
     [ -n "${LOG_DIR:-}" ] && [ -d "$LOG_DIR" ] || return 0
     local out seq chain
-    out="$(seal_emit "$LOG_DIR" "$1" "$LOG_DIR/Forensic_Journal_Global.log" "$LOG_DIR/Forensic_Commands.log" "${TOOLS_INV:-}")" || return 0
+    if ! out="$(seal_emit "$LOG_DIR" "$1" "$LOG_DIR/Forensic_Journal_Global.log" "$LOG_DIR/Forensic_Commands.log" "${TOOLS_INV:-}")"; then
+        msg_err "No se pudo emitir el sello de registros ($1)." "The log seal could not be emitted ($1)."
+        log_event "ERROR: no se pudo emitir el sello encadenado '$1' (bloqueo de Forensic_Seals.jsonl no obtenido o falta awk). Los registros de este tramo quedaran cubiertos por el siguiente sello." "SELLO" "ERROR"
+        return 1
+    fi
     seq="${out%% *}"; chain="${out#* }"
     printf '%s[i] %s %s: %s%s\n' "$C_DIM" "$(T 'Sello de registros n.' 'Log seal no.')" "$seq" "$chain" "$C_RESET"
     LAST_SEAL="$chain"

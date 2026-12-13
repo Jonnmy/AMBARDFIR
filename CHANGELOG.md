@@ -1,5 +1,37 @@
 # Cambios
 
+## 13/12/2026: arreglos de la auditoría integral (sin cambiar de versión)
+
+Revisé otra vez las dos versiones y arreglé lo que salió. Detalle en
+[docs/INFORME_AUDITORIA.md](docs/INFORME_AUDITORIA.md), apartado «Auditoría integral».
+
+- Windows:
+  - `% ! ^ & ( )` en el nombre del caso ya no cambian la ruta;
+  - en la imagen de disco, un destino UNC al propio equipo se bloquea igual que una ruta local;
+  - ya no aparece "finalizado correctamente" con una imagen vacía, inexistente o incompleta;
+  - un reintento usa una carpeta nueva y no pisa la imagen parcial;
+  - los logs de ewfacquire y robocopy e `IMG_VERIFICACION.txt` entran en el sellado;
+  - sin candado no se escribe el sello;
+  - la conversión de Hyper-V no sobrescribe;
+  - KAPE sanea el nombre y no reutiliza una carpeta ocupada;
+  - las horas locales ya no se etiquetan como UTC;
+  - `ewfverify.exe` entra en el inventario;
+  - si el diario no se puede escribir, se avisa;
+  - cancelar el UAC ya no cierra la sesión sin decir nada.
+- Linux:
+  - LiME recibe la ruta entre comillas (antes, un espacio la cortaba);
+  - un destino en LVM, LUKS o md sobre el disco de origen se bloquea;
+  - CTRL+C, TERM y HUP marcan el informe y sellan antes de salir;
+  - se hashean todos los segmentos E01;
+  - sin `ewfverify` queda NO VERIFICADO;
+  - Docker y ADB registran el código real de cada comando;
+  - no se escribe nada en un destino que luego se bloquea;
+  - `verificar_sellos.sh --esperado <hash>`.
+  - Ahora exige GNU coreutils y findutils: con busybox no funcionaba bien.
+- Pruebas: Windows 5/5 estáticas y 45 de 46 funcionales (F-27 necesita `qemu-img`); Linux 46/46 y
+  4/4 en cinco distribuciones; sellos cruzados 7/7. El resumen de `Test-Funcional.ps1` ya no cuenta
+  como aprobadas las pruebas que no se ejecutan.
+
 ## v3.1, 29/11/2026: versión para Linux
 
 Nueva carpeta `Linux/`. Es AMBARDFIR para Linux: bash 4+, coreutils (o busybox) y util-linux, sin

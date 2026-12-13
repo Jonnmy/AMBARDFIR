@@ -64,13 +64,16 @@ tools_inventory() {
 # (mismo contrato 0/1/2 que forensic_wrapper.ps1; un codigo 2 propio de la
 # herramienta se registra tal cual en Forensic_Commands.log).
 # ---------------------------------------------------------------------------
+# shellcheck disable=SC2034  # ACQ_* y HE_REP los leen amb_cierre_senal/amb_ctrl_c (ambardfir.sh)
 acquire() {
     local label="$1" ver="$2" elog="$3"; shift 4
-    local t0 u0 u1 rc cpid amb_int=0 aborted=0 cmdtxt
+    local t0 u0 u1 rc cpid amb_int=0 aborted=0 cmdtxt prev_int
     cmdtxt="$(printf '%q ' "$@")"
     t0="$(epoch)"; u0="$(utcnow)"
     printf '%s[*] %s: %s%s\n' "$C_TITLE" "$label" "$cmdtxt" "$C_RESET"
     msg_info "CTRL+C no interrumpe la herramienta: pide confirmación antes de abortar." "CTRL+C does not interrupt the tool: it asks for confirmation before aborting."
+    # Se guarda el manejador de CTRL+C de la sesion para restaurarlo al terminar.
+    prev_int="$(trap -p INT)"
     trap 'amb_int=1' INT
     # La herramienta va en su PROPIO grupo de procesos: el CTRL+C del terminal no le llega y,
     # si se confirma el aborto, se termina el grupo entero. "setsid -w" (util-linux 2.25 o
@@ -90,6 +93,9 @@ acquire() {
     fi
     cpid=$!
     [ "$AMB_SETSID_W" = 1 ] || set +m
+    # Datos de la herramienta en curso: si llega TERM/HUP, el manejador de la sesion termina
+    # su grupo de procesos y lo registra (amb_cierre_senal en ambardfir.sh).
+    ACQ_CPID="$cpid"; ACQ_LABEL="$label"; ACQ_VER="$ver"; ACQ_CMD="$cmdtxt"; ACQ_U0="$u0"; ACQ_T0="$t0"
     while :; do
         wait "$cpid"; rc=$?
         if [ "$amb_int" = 1 ]; then
@@ -106,7 +112,11 @@ acquire() {
         fi
         kill -0 "$cpid" 2>/dev/null || break
     done
-    trap - INT
+    # Si la herramienta acabo mientras se atendia un CTRL+C, el ultimo "wait" devolvio 130 (la
+    # senal), no su codigo: se recoge el codigo REAL (bash conserva el estado del hijo).
+    if [ "$aborted" = 0 ]; then wait "$cpid" 2>/dev/null; rc=$?; fi
+    ACQ_CPID=''
+    if [ -n "$prev_int" ]; then eval "$prev_int"; else trap - INT; fi
     u1="$(utcnow)"
     log_cmd "$label" "$ver" "$cmdtxt" "$u0" "$u1" "$(( $(epoch) - t0 ))" "$rc"
     if [ "$aborted" = 1 ]; then
@@ -121,15 +131,30 @@ acquire() {
     return "$rc"
 }
 
+# acquire_salida <etiqueta> <version> <archivo> -- comando args...: como acquire (codigo y
+# duracion REALES en Forensic_Commands.log), pero la salida y los errores de la herramienta
+# se ANADEN a <archivo>, que pasa a la lista de sellos. Para consultas que dejan un informe.
+acquire_salida() {
+    local label="$1" ver="$2" f="$3" rc; shift 4
+    acquire "$label" "$ver" "-" -- sh -c 'o="$1"; shift; exec "$@" >> "$o" 2>&1' sh "$f" "$@"; rc=$?
+    seal_track "$f"
+    return "$rc"
+}
+
 # ---------------------------------------------------------------------------
-# hash_evidence <objetivo> <FILE|DIR> <informe> <etiqueta> [PARCIAL|NOVERIF]
+# hash_evidence <objetivo> <FILE|DIR|SEGMENTOS> <informe> <etiqueta> [PARCIAL|NOVERIF]
+# SEGMENTOS: <objetivo> es la ruta base de una imagen EnCase; se hashean todos sus segmentos
+# (<base>.E01 ... .E99, .EAA ...). DIR sobre la carpeta de evidencia excluye su
+# Forensic_Journal.log, que sigue creciendo (lo cubren los sellos).
 # Algoritmos EXCLUYENTES, SHA-256 por defecto (Enter). La eleccion se reutiliza dentro
 # de la misma operacion (HE_MODO; el llamador lo vacia al empezar).
 # El informe dice que acredita y que no; si el numero de hashes no coincide con el de
 # archivos, se marca INCOMPLETO.
 # ---------------------------------------------------------------------------
+# shellcheck disable=SC2034  # ACQ_* y HE_REP los leen amb_cierre_senal/amb_ctrl_c (ambardfir.sh)
 hash_evidence() {
-    local tgt="$1" modo="$2" rep="$3" label="$4" estado="${5:-}" r tool n_f n_h alg
+    local tgt="$1" modo="$2" rep="$3" label="$4" estado="${5:-}" r tool n_f n_h alg exj=''
+    local -a segs=()
     echo
     if [ -z "${HE_MODO:-}" ]; then
         titulo "HASH DE LA EVIDENCIA" "EVIDENCE HASH"
@@ -141,7 +166,7 @@ hash_evidence() {
             case "$r" in 1) HE_MODO=MD5 ;; 2) HE_MODO=SHA1 ;; 3) HE_MODO=SHA256 ;; 4) HE_MODO=NINGUNO ;; *) continue ;; esac
             break
         done
-        [ "$HE_MODO" = MD5 ] || [ "$HE_MODO" = SHA1 ] && log_event "Hash con $HE_MODO elegido por el operador: algoritmo retirado para integridad (NIST SP 800-131A Rev.2); solo por interoperabilidad."
+        [ "$HE_MODO" = MD5 ] || [ "$HE_MODO" = SHA1 ] && log_event "Hash con $HE_MODO elegido por el operador: algoritmo con colisiones practicas demostradas; solo por interoperabilidad."
     fi
     if [ "$HE_MODO" = NINGUNO ]; then
         msg_warn "La evidencia queda SIN hash por decisión del operador." "The evidence stays WITHOUT hash by operator decision."
@@ -163,13 +188,26 @@ hash_evidence() {
         [ "$estado" = "NOVERIF" ] && printf '# ESTADO: COMPLETITUD NO VERIFICADA - no se pudo medir cuanto recogio la herramienta.\n'
         printf '# Alcance: hash del artefacto YA PRODUCIDO. No acredita coincidencia con ninguna fuente.\n'
     } > "$rep"
+    # Informe en curso: si llega una senal (CTRL+C, TERM) a mitad, se marca INCOMPLETO.
+    HE_REP="$rep"
     if [ "$modo" = DIR ]; then
-        n_f="$(find "$tgt" -type f ! -path "$rep" 2>/dev/null | wc -l)"
-        ( cd -- "$tgt" && find . -type f ! -name "$(basename "$rep")" -print0 | sort -z | xargs -0 -r "$tool" -- ) >> "$rep" 2>/dev/null
+        if [ -n "${EVID_DIR:-}" ] && [ "$tgt" = "$EVID_DIR" ]; then
+            exj=./Forensic_Journal.log
+            printf '# Excluido: Forensic_Journal.log (diario que sigue creciendo; lo cubren los sellos).\n' >> "$rep"
+        fi
+        n_f="$(cd -- "$tgt" 2>/dev/null && find . -type f ! -name "$(basename "$rep")" ! -path "${exj:-/}" 2>/dev/null | wc -l)"
+        ( cd -- "$tgt" && find . -type f ! -name "$(basename "$rep")" ! -path "${exj:-/}" -print0 | sort -z | xargs -0 -r "$tool" -- ) >> "$rep" 2>/dev/null
+        n_h="$(grep -c '^[0-9a-f]\{32,\} ' "$rep")"
+    elif [ "$modo" = SEGMENTOS ]; then
+        for r in "$tgt".[E-Z][0-9A-Z][0-9A-Z]; do [ -f "$r" ] && segs+=("$r"); done
+        n_f="${#segs[@]}"; [ "$n_f" -gt 0 ] || n_f=1
+        printf '# Segmentos de la imagen: %s\n' "${#segs[@]}" >> "$rep"
+        [ "${#segs[@]}" -gt 0 ] && "$tool" -- "${segs[@]}" >> "$rep" 2>/dev/null
         n_h="$(grep -c '^[0-9a-f]\{32,\} ' "$rep")"
     else
         n_f=1; "$tool" -- "$tgt" >> "$rep" 2>/dev/null; n_h="$(grep -c '^[0-9a-f]\{32,\} ' "$rep")"
     fi
+    HE_REP=''
     seal_track "$rep"
     if [ "$n_h" -ne "$n_f" ]; then
         printf '# INCOMPLETO: %s archivos, %s hashes.\n' "$n_f" "$n_h" >> "$rep"
@@ -188,7 +226,7 @@ hash_evidence() {
 mark_partial() {
     local dir="$1" base="$2" w f any=0
     w="$dir/${base}_PARCIAL_$(utcnow COMPACT).txt"
-    for f in "$dir/$base".* "$dir/$base"; do [ -f "$f" ] && any=1; done
+    for f in "$dir/$base".* "$dir/$base"; do [ -e "$f" ] && any=1; done
     [ "$any" = 1 ] || return 0
     {
         printf 'ADQUISICION INCOMPLETA - estos archivos NO son una imagen completa del origen.\n'
@@ -197,6 +235,7 @@ mark_partial() {
         printf 'Archivos que dejo la herramienta en ese momento, sin renombrar ni modificar:\n'
         for f in "$dir/$base".* "$dir/$base"; do
             [ -f "$f" ] && [ "$f" != "$w" ] && case "$f" in *_PARCIAL_*.txt) ;; *) printf '  %s - %s bytes\n' "$(basename "$f")" "$(stat -c %s -- "$f")" ;; esac
+            [ -d "$f" ] && printf '  %s/ - carpeta con %s archivos\n' "$(basename "$f")" "$(find "$f" -type f 2>/dev/null | wc -l)"
         done
         printf 'Si despues se repitio la adquisicion en esta carpeta, el diario Forensic_Journal.log\n'
         printf 'indica que intento termino bien. El motivo del fallo esta en el log de la herramienta.\n'

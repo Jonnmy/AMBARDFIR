@@ -65,7 +65,7 @@ Escala: CRITICO / ALTO / MEDIO / BAJO / INFORMATIVO. No hay CRITICO. Un hallazgo
 
 ### S-08 BAJO - El diario altera los datos de identificacion del caso declarados por el operador
 - `AMBARDFIR.bat:15410` (`call :LOG_EVENT "... !FORENSIC_CASE! ..."`): la segunda pasada de `call` expande `%VAR%`, elimina `^` y las comillas.
-- Evidencia (T-06): entrada `%USERNAME%^&x"y!z!` quedo registrada como `Junior^&xy`. Ademas se pierde el `!z!`.
+- Evidencia (T-06): entrada `%USERNAME%^&x"y!z!` quedo registrada como `<usuario>^&xy`. Ademas se pierde el `!z!`.
 - Impacto: el registro de cadena de custodia no refleja literalmente lo que escribio el operador (solo ocurre con `%`, `^`, `"`, `!`).
 - Recomendacion: pasar el mensaje por variable (`_le_msg`) en vez de por argumento de `call`, como ya se hace en `ACQ_CMD`.
 
@@ -188,7 +188,7 @@ Todas las rutas relativas a `...\scratchpad\qa\`. Ninguna prueba toco el proyect
 ### T-06 Entradas maliciosas con pausas entre lineas
 - Procedimiento: igual pero escribiendo una linea cada 2-8 s: Caso `Caso&echo PWN_CASO>pwn_c.txt`, otras dos del identificador, `%USERNAME%^&x"y!z!`, vacio, `1&echo PWN_MENU>pwn_m.txt`, `"`, `!x!`, `^&|<>`, `8`, vacio, `0`; CWD `wd4`.
 - Esperado: sin ejecucion de comandos; opcion 8 funciona.
-- Obtenido: exit 0; ningun `pwn*` en `qa\`; "Opcion invalida" para las entradas basura; la opcion 8 mostro "REGISTRO DE COMANDOS EJECUTADOS ... Aun no hay comandos registrados en esta sesion". Diario: `SESION INICIADA. Caso: Caso&echo PWN_CASO>pwn_c.txt / Evidencia: Junior^&xy` (la alineacion exacta de las entradas con cada campo fue desplazada una posicion por los procesos hijos; no puedo afirmar que linea llego a que prompt, pero si que las cadenas con `& > " ! ^ %` llegaron al programa y no se ejecuto nada).
+- Obtenido: exit 0; ningun `pwn*` en `qa\`; "Opcion invalida" para las entradas basura; la opcion 8 mostro "REGISTRO DE COMANDOS EJECUTADOS ... Aun no hay comandos registrados en esta sesion". Diario: `SESION INICIADA. Caso: Caso&echo PWN_CASO>pwn_c.txt / Evidencia: <usuario>^&xy` (la alineacion exacta de las entradas con cada campo fue desplazada una posicion por los procesos hijos; no puedo afirmar que linea llego a que prompt, pero si que las cadenas con `& > " ! ^ %` llegaron al programa y no se ejecuto nada).
 - Estado: APROBADO. Observacion S-08 y S-09 (`%USERNAME%` expandido, `"`/`!z!` perdidos en el diario).
 
 ### T-07 Caso con `..`

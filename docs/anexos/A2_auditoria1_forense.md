@@ -112,7 +112,7 @@ Convenciones: "linea N" = AMBARDFIR.bat salvo que se indique otro archivo. Los n
 
 ### F-13 [MEDIO] Identificacion unica y cadena de custodia incompletas
 - Linea: 15390-15410, 15705-15756, 16093.
-- Evidencia: por defecto `FORENSIC_CASE=SIN_CASO`, `FORENSIC_EVID=SIN_ID` (15390-15391); el examinador es texto libre (el log real mezcla "Junior" declarado con cuenta "<usuario>"); no hay validacion de formato ni unicidad; en Herramientas_SHA256.txt aparecio `Evidencia: }`. No se registran: precintado, transferencia de custodia, firma, hora de recepcion, tipo/numero de serie del medio de destino. Journal de adquisicion y UTC: si (UTCNOW etiqueta Z/L).
+- Evidencia: por defecto `FORENSIC_CASE=SIN_CASO`, `FORENSIC_EVID=SIN_ID` (15390-15391); el examinador es texto libre (el log real mezcla "<usuario>" declarado con cuenta "<usuario>"); no hay validacion de formato ni unicidad; en Herramientas_SHA256.txt aparecio `Evidencia: }`. No se registran: precintado, transferencia de custodia, firma, hora de recepcion, tipo/numero de serie del medio de destino. Journal de adquisicion y UTC: si (UTCNOW etiqueta Z/L).
 - Impacto: ISO 27037 pide identificacion unica de cada item y cadena de custodia; aqui hay registro de eventos, no custodia. El reloj del host no se contrasta con una referencia (no se registra desfase).
 - Recomendacion: ID de evidencia obligatorio y unico (rechazar SIN_ID para adquisicion), anotar el desfase del reloj del host frente a una fuente externa, campos de custodia (quien entrega/recibe).
 - Verificar: Caso.txt generado por CASE_REPO; abrir logs con SIN_ID.

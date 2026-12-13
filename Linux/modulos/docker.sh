@@ -31,14 +31,16 @@ docker_elegir() {
 }
 
 docker_metadatos() {
-    local id="$1" b
+    local id="$1" b v img
     b="$EVID_DIR/$(prefijo_unico "$EVID_DIR" "${id:0:12}")"
-    "$DK" inspect -- "$id" > "${b}_inspect.json" 2>&1
-    "$DK" logs --timestamps -- "$id" > "${b}_logs.txt" 2>&1
-    "$DK" diff -- "$id" > "${b}_diff.txt" 2>&1
-    "$DK" top -- "$id" > "${b}_procesos.txt" 2>&1 || printf 'Contenedor detenido: sin procesos.\n' > "${b}_procesos.txt"
-    "$DK" image inspect -- "$("$DK" inspect --format '{{.Image}}' -- "$id")" > "${b}_imagen_inspect.json" 2>&1
-    log_cmd "Metadatos_contenedor" "$(tool_version "$DK")" "$DK inspect/logs/diff/top/image inspect $id" "$(utcnow)" "$(utcnow)" 0 0
+    v="$(tool_version "$DK")"
+    # Cada consulta por separado: codigo, hora y duracion REALES en Forensic_Commands.log.
+    acquire_salida "Contenedor_inspect" "$v" "${b}_inspect.json" -- "$DK" inspect -- "$id"
+    acquire_salida "Contenedor_logs" "$v" "${b}_logs.txt" -- "$DK" logs --timestamps -- "$id"
+    acquire_salida "Contenedor_diff" "$v" "${b}_diff.txt" -- "$DK" diff -- "$id"
+    acquire_salida "Contenedor_top" "$v" "${b}_procesos.txt" -- "$DK" top -- "$id" || printf 'Contenedor detenido o sin acceso a sus procesos (vease el codigo en Forensic_Commands.log).\n' >> "${b}_procesos.txt"
+    img="$("$DK" inspect --format '{{.Image}}' -- "$id" 2>/dev/null)"
+    acquire_salida "Contenedor_imagen_inspect" "$v" "${b}_imagen_inspect.json" -- "$DK" image inspect -- "$img"
     log_event "Metadatos del contenedor $id (inspect, logs, diff, procesos, imagen) en $EVID_DIR."
 }
 
@@ -54,7 +56,10 @@ docker_exportar() {
     acquire "Exportar_contenedor" "$(tool_version "$DK")" "$EVID_DIR/exportar_errores.log" -- "$DK" export -o "$out" -- "$id"; rc=$?
     if [ "${DK_PAUSADO:-0}" = 1 ]; then "$DK" unpause -- "$id" >/dev/null 2>&1 && log_event "Contenedor $id REANUDADO."; DK_PAUSADO=0; fi
     if [ "$rc" -ne 0 ] || [ ! -s "$out" ]; then
-        log_event "Exportacion del contenedor $id FALLIDA (codigo $rc)." "Exportar_contenedor" "ERROR"; return 1
+        log_event "Exportacion del contenedor $id FALLIDA (codigo $rc)." "Exportar_contenedor" "ERROR"
+        # Un tar a medias (abortado o con error) queda documentado con su testigo.
+        [ -e "$out" ] && mark_partial "$EVID_DIR" "$(basename "${out%.*}")" "$(basename "$DK") export" "$rc" "contenedor $id" "?"
+        return 1
     fi
     log_event "Exportacion del contenedor $id: $out. Contiene la capa de escritura y las de la imagen; los volumenes montados NO se incluyen (docker export)."
     hash_evidence "$out" FILE "$out.hash.txt" "Exportar_contenedor"
@@ -68,7 +73,11 @@ docker_copiar() {
     out="$EVID_DIR/$(nombre_unico "$EVID_DIR" "$(sanitize_name "${id:0:12}${p//\//_}")")"
     # docker cp no usa una shell del contenedor: la ruta no se interpreta.
     acquire "Copiar_de_contenedor" "$(tool_version "$DK")" "$EVID_DIR/copiar_errores.log" -- "$DK" cp -a -- "$id:$p" "$out"; rc=$?
-    [ "$rc" -ne 0 ] || [ ! -e "$out" ] && { log_event "Copia de $p desde $id FALLIDA (codigo $rc)." "Copiar_de_contenedor" "ERROR"; return 1; }
+    if [ "$rc" -ne 0 ] || [ ! -e "$out" ]; then
+        log_event "Copia de $p desde $id FALLIDA (codigo $rc)." "Copiar_de_contenedor" "ERROR"
+        [ -e "$out" ] && mark_partial "$EVID_DIR" "$(basename "$out")" "$(basename "$DK") cp" "$rc" "$id:$p" "?"
+        return 1
+    fi
     if [ -d "$out" ]; then hash_evidence "$out" DIR "$out.hash.txt" "Copiar_de_contenedor"; else hash_evidence "$out" FILE "$out.hash.txt" "Copiar_de_contenedor"; fi
 }
 
@@ -93,11 +102,16 @@ modulo_docker() {
     abrir_evidencia "$dest" "Contenedor_${id:0:12}" || return 0
     docker_metadatos "$id"
     while :; do
+        ACQ_ABORTED=0
         printf '1. %s\n2. %s\n3. %s\n0. %s\n' "$(T 'Exportar el sistema de archivos (tar)' 'Export the filesystem (tar)')" \
             "$(T 'Copiar una ruta del contenedor' 'Copy a path from the container')" "$(T 'Listar una carpeta (exec ls)' 'List a folder (exec ls)')" "$(T 'Terminar' 'Finish')"
         preguntar op "Selecciona una opción: " "Select an option: "
         case "$op" in 1) docker_exportar "$id" ;; 2) docker_copiar "$id" ;; 3) docker_listar "$id" ;; *) break ;; esac
         [ -n "${AMB_EOF:-}" ] && break
+        # Abortada por el operador: no se sigue adquiriendo de este contenedor.
+        if [ "${ACQ_ABORTED:-0}" = 1 ]; then
+            log_event "Contenedor $id: operacion ABORTADA por el operador; se cierra la evidencia." "Contenedor" "ABORTADO"; break
+        fi
     done
     hash_evidence "$EVID_DIR" DIR "$EVID_DIR/Contenedor_hashes_$(utcnow COMPACT).txt" "Contenedor"
     pausa; cerrar_evidencia "Contenedor ${id:0:12}"

@@ -32,7 +32,11 @@ preguntar() {
     local __v="$1" __r=''
     printf '%s%s%s' "$C_PROMPT" "$(T "$2" "$3")" "$C_RESET"
     # Fin de la entrada: se marca AMB_EOF para que ningun bucle de menu quede infinito.
-    IFS= read -r __r || { [ -z "$__r" ] && AMB_EOF=1; }
+    # Un read cortado por una senal atrapada (CTRL+C fuera de una adquisicion, codigo >128)
+    # NO es fin de entrada.
+    local __rc=0
+    IFS= read -r __r || __rc=$?
+    if [ "$__rc" -ne 0 ] && [ "$__rc" -le 128 ] && [ -z "$__r" ]; then AMB_EOF=1; fi
     __r="${__r%$'\r'}"
     if [ -z "$__r" ] && [ $# -ge 4 ]; then __r="$4"; fi
     printf -v "$__v" '%s' "$__r"
@@ -72,10 +76,18 @@ amb_account() { id -un 2>/dev/null || printf '%s' "${USER:-?}"; }
 # avisar (p. ej. la imagen de Fedora para WSL no trae awk), asi que no se arranca.
 # RECOMENDADOS: sin ellos hay modulos limitados (discos, write blocker); se avisa y registra.
 # ---------------------------------------------------------------------------
-AMB_REQ_IMPRESCINDIBLES="awk sed grep find sort head tail cut tr wc date stat sha256sum mkdir df id uname xargs"
+AMB_REQ_IMPRESCINDIBLES="awk sed grep find sort head tail cut tr wc date stat sha256sum mkdir df id uname xargs realpath"
 AMB_REQ_RECOMENDADOS="lsblk findmnt blockdev setsid flock timeout"
 # amb_faltan <lista> -> imprime los que faltan (vacio si estan todos)
 amb_faltan() { local t f=''; for t in $1; do command -v "$t" >/dev/null 2>&1 || f="$f $t"; done; printf '%s' "${f# }"; }
+# amb_faltan_gnu -> opciones GNU que el framework usa y que BusyBox no tiene (vacio si estan).
+# realpath -m: sin el, la comprobacion "destino dentro del origen" no se podria hacer.
+amb_faltan_gnu() {
+    local f=''
+    realpath -m -- /amb_prueba/x >/dev/null 2>&1 || f="$f realpath-m"
+    find / -maxdepth 0 -printf '' >/dev/null 2>&1 || f="$f find-printf"
+    printf '%s' "${f# }"
+}
 
 # ---------------------------------------------------------------------------
 # Diario. Formato identico al de Windows:
@@ -158,9 +170,11 @@ trim_dest_slash() {
     printf -v "$__n" '%s' "$__v"
 }
 
-# validate_dest_dir <ruta>: absoluta, sin caracteres de control, creable y escribible.
-# Deja el motivo en VD_WHY y devuelve 0/1. La prueba de escritura usa un nombre unico y
-# se borra: no queda ningun archivo ajeno en la carpeta de la evidencia.
+# validate_dest_dir <ruta> [SIN_CREAR]: absoluta, sin caracteres de control, creable y
+# escribible. Deja el motivo en VD_WHY y devuelve 0/1. La prueba de escritura usa un nombre
+# unico y se borra: no queda ningun archivo ajeno en la carpeta de la evidencia.
+# Con SIN_CREAR solo se comprueba la forma de la ruta (no se crea ni se escribe nada): asi
+# se aplica antes la comprobacion de disco de origen y un destino bloqueado no deja rastro.
 validate_dest_dir() {
     local d="$1" t
     VD_WHY=''
@@ -171,6 +185,7 @@ validate_dest_dir() {
     if printf '%s' "$d" | LC_ALL=C grep -q '[[:cntrl:]]'; then
         VD_WHY="$(T 'La ruta contiene caracteres de control.' 'The path contains control characters.')"; return 1
     fi
+    [ "${2:-}" = SIN_CREAR ] && return 0
     if ! mkdir -p -- "$d" 2>/dev/null; then
         VD_WHY="$(T 'No se pudo crear la carpeta.' 'The folder could not be created.')"; return 1
     fi
@@ -190,11 +205,30 @@ disk_of_path() {
     src="${src%%\[*}"
     case "$src" in /dev/*) disk_of_dev "$src" ;; *) printf '' ;; esac
 }
+# disk_of_dev <dispositivo> -> discos de NIVEL SUPERIOR (sin padre) de los que depende, separados
+# por espacios: sda2 -> sda; un LV de LVM, un mapeo LUKS o un md sobre sda2 y sdb1 -> "sda sdb".
 disk_of_dev() {
-    local d="$1" pk
-    [ -b "$d" ] || { printf ''; return; }
+    [ -b "$1" ] || { printf ''; return; }
+    disk_roots_dev "$1"
+}
+# Recorrido inverso de lsblk (-s): el dispositivo y todos sus antecesores; se quedan los que no
+# tienen padre (PKNAME vacio). Si lsblk no admite -s, se usa el padre inmediato y se registra.
+disk_roots_dev() {
+    local d="$1" l pk
+    l="$(lsblk -nrs -o NAME,PKNAME "$d" 2>/dev/null | awk 'NF == 1 {print $1}' | sort -u | tr '\n' ' ')"
+    l="${l% }"
+    if [ -n "$l" ]; then printf '%s' "$l"; return; fi
+    if command -v lsblk >/dev/null 2>&1; then
+        log_event "LIMITACION: lsblk no permite el recorrido inverso (-s) para $d; se usa solo su disco padre inmediato (LVM, LUKS o md sobre una particion no se resuelven hasta el disco)."
+    fi
     pk="$(lsblk -n -d -o PKNAME "$d" 2>/dev/null | head -n1 | tr -d ' ')"
     if [ -n "$pk" ]; then printf '%s' "$pk"; else lsblk -n -d -o NAME "$d" 2>/dev/null | head -n1 | tr -d ' '; fi
+}
+# padre_existente <ruta> -> la propia ruta o su antecesor mas cercano que ya existe.
+padre_existente() {
+    local p="$1"
+    while [ ! -e "$p" ] && [ "$p" != / ] && [ -n "$p" ]; do p="$(dirname -- "$p")"; done
+    printf '%s' "${p:-/}"
 }
 # Sistema de archivos (numero de dispositivo de stat) de una ruta existente.
 fs_id_of() { stat -c %d -- "$1" 2>/dev/null; }
@@ -206,14 +240,17 @@ fs_id_of() { stat -c %d -- "$1" 2>/dev/null; }
 #   (RAM y copia logica; equivalente de :WARN_DEST_SAME_VOLUME).
 # Devuelve 0 si se puede continuar, 1 si hay que volver a pedir el destino.
 check_dest_not_source() {
-    local dest="$1" src="$2" mod="$3" modo="$4" dd sd mismo=0
-    dd="$(disk_of_path "$dest")"
+    local dest="$1" src="$2" mod="$3" modo="$4" dd sd x mismo=0 pr
+    # El destino puede no existir aun: se mira el antecesor existente (no se crea nada antes).
+    pr="$(padre_existente "$dest")"
+    dd="$(disk_of_path "$pr")"
     if [ -b "$src" ]; then sd="$(disk_of_dev "$src")"; else sd="$(disk_of_path "$src")"; fi
     if [ -n "$dd" ] && [ -n "$sd" ]; then
-        [ "$dd" = "$sd" ] && mismo=1
+        # Mismo disco si los conjuntos de discos de nivel superior se cortan.
+        for x in $dd; do case " $sd " in *" $x "*) mismo=1 ;; esac; done
     else
         # Sin disco resoluble (WSL drvfs, overlay, red): se compara el sistema de archivos.
-        if [ ! -b "$src" ] && [ -e "$src" ] && [ "$(fs_id_of "$dest")" = "$(fs_id_of "$src")" ]; then mismo=1; fi
+        if [ ! -b "$src" ] && [ -e "$src" ] && [ "$(fs_id_of "$pr")" = "$(fs_id_of "$src")" ]; then mismo=1; fi
         if [ "$mismo" = 0 ] && [ -b "$src" ] && [ -z "$dd" ]; then
             log_event "$mod: no se pudo resolver en que disco fisico vive el destino $dest (sistema de archivos sin dispositivo de bloque). No se aplica la comprobacion de disco coincidente."
         fi
@@ -224,7 +261,7 @@ check_dest_not_source() {
         msg_err "El destino está en el MISMO disco que el origen. No se permite." "The destination is on the SAME disk as the source. Not allowed."
         msg_warn "Escribir ahí alteraría el origen mientras se lee (espacio no asignado, journal)." "Writing there would alter the source while it is read (unallocated space, journal)."
         msg_info "Use otro disco físico o un recurso de red." "Use another physical disk or a network share."
-        log_event "BLOQUEADO: se intento fijar el destino $dest en el MISMO disco que el origen $src ($mod). ISO/IEC 27037 exige medio de destino separado. Se vuelve a pedir el destino."
+        log_event "BLOQUEADO: se intento fijar el destino $dest en el MISMO disco que el origen $src ($mod). El destino debe estar en un medio distinto del origen. Se vuelve a pedir el destino."
         return 1
     fi
     msg_warn "ADVERTENCIA: el destino $dest está en el MISMO disco que el origen ($src)." "WARNING: the destination $dest is on the SAME disk as the source ($src)."
@@ -238,10 +275,15 @@ check_dest_not_source() {
 }
 
 # dest_inside_source <destino> <origen>: 0 si el destino es el origen o esta dentro.
+# Si no se pueden resolver las rutas (sin "realpath -m") se FALLA CERRADO: se trata como dentro.
 dest_inside_source() {
     local d s
     d="$(realpath -m -- "$1" 2>/dev/null)"; s="$(realpath -m -- "$2" 2>/dev/null)"
-    [ -z "$d" ] || [ -z "$s" ] && return 1
+    if [ -z "$d" ] || [ -z "$s" ]; then
+        msg_err "No se pudo resolver la ruta real del destino o del origen (realpath -m): se rechaza el destino." "Could not resolve the real path of the destination or source (realpath -m): the destination is rejected."
+        log_event "No se pudo resolver con realpath -m el destino $1 o el origen $2: se rechaza el destino por precaucion."
+        return 0
+    fi
     [ "$d" = "$s" ] && return 0
     case "$d/" in "$s"/*) return 0 ;; esac
     return 1

@@ -12,7 +12,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Estatico.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Funcional.ps1 [-OutDir <carpeta>]
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1
 ```
-Lo que sacó la última ejecución está en `Pruebas\resultados\`.
+Los resultados de la última campaña están en `Pruebas\resultados\`: `RESULTADOS_funcional_v31.txt` (Windows, 46 funcionales, 13/12/2026) y `RESULTADOS_linux_v31.txt` (Linux en WSL). Las rutas temporales y el nombre del equipo están anonimizados. Las estáticas y el manifiesto no guardan archivo: se repiten en segundos con los comandos de arriba (5/5 y 2584/0 el 12/12/2026; las estáticas, otra vez 5/5 el 13/12/2026).
 
 ## 1. Pruebas automáticas
 
@@ -53,7 +53,7 @@ detecta el fallo. "—" quiere decir que eso no existía en la v3.0.
 | F-26 | Salida parcial renombrada (S-05, R3-05) | `disco_caliente.raw` con su log de errores y su T_inicio | `_PARCIAL.raw` con el contenido intacto; log y T_inicio también `_PARCIAL` | APROBADO | — |
 | F-27 | Espacio libre frente al tamaño virtual (S-06) | `qemu-img` real sobre un vmdk sintético de 64 MiB | Lee 67 108 864 bytes (no los 64 KB de la capa de archivo). Sin `qemu-img` (paquete de código) queda NO EJECUTADA | APROBADO | — |
 | F-28 | Espacio libre para el volcado de RAM (S-06) | Cabe / no cabe (responde N) / destino de red | 1 / 0 / continúa | APROBADO | — |
-| F-29 | Sello con 120 diarios, 26 760 caracteres de rutas (R3-03) | Lista en archivo | 121 archivos sellados (120 + la lista) | APROBADO | — |
+| F-29 | Sello con 120 diarios, 26 520 caracteres de rutas (R3-03) | Lista en archivo | 121 archivos sellados (120 + la lista) | APROBADO | — |
 | F-30 | Salida parcial bloqueada (R3-04) | Archivo abierto sin compartir | No afirma el renombrado; deja testigo `.PARCIAL.txt` | APROBADO | — |
 | F-31 | Nombres tecleados con `^ % !` y diario fiel (R3-07) | Entrada real por `set /p` (`a^b.raw`, `x%y.raw`, `x!y!z.raw`); `LOG_EVENT` real con mensaje por variable | `a_b.raw`, `x_y.raw`, `x_y_z.raw`; el diario guarda el original sin alterar | APROBADO | — |
 | F-32 | Completitud con tamaño de origen aproximado (RR-02, hallado en prueba real) | Rutina literal `CHECK_ADQ_COMPLETENESS`; archivo de 3 000 000 000 bytes (>2³¹); origen 2 999 990 000 aprox./exacto, 3 000 010 000, igual | "MAYOR… no es truncado" / "TAMAÑO DISTINTO" / "TRUNCADA" / "idéntico" | APROBADO | — (v3.1 previa: falso "TRUNCADA") |
@@ -64,10 +64,19 @@ detecta el fallo. "—" quiere decir que eso no existía en la v3.0.
 | F-37 | Testigo de imagen incompleta (RR-08) | Rutina literal `ADQ_MARK_PARTIAL`; `img.dd` de 200 bytes y su log en carpeta con `( ) &`; segundo nombre sin archivos | Testigo con nombres y tamaños; hash de la imagen sin cambios; sin testigo si no hay archivos | APROBADO | — |
 | F-38 | KAPE no escribe en el volumen que lee (fusión con el repositorio) | Líneas literales del módulo KAPE y `ADQ_CHECK_DEST_NOT_SOURCE`; origen `C:`, destinos `C:\…`, `E:\…` y `\\srv\…` | `C:` bloqueado; otro volumen y red permitidos; `DRV_LETTER`/`DRV_PATH` restaurados | APROBADO | — |
 | F-39 | ConsoleLog de KAPE junto a la evidencia (fusión con el repositorio) | Líneas literales con `:ACQUIRE` sustituido por un stub que crea un ConsoleLog; carpeta con `( ) &` y un ConsoleLog previo de otro caso | Solo el nuevo se mueve al destino; el previo no se toca | APROBADO | — |
+| F-40 | Nombres con `% ! ^ & ( )` (N1, auditoría del 12/12/2026) | Rutinas literales `SANITIZE_SEG` y `SN_CORE`; nombres con esos caracteres y `%PATH%`, pasados luego por un `call` | Todos sustituidos por `_`; el valor llega intacto tras el `call` | APROBADO | — |
+| F-41 | UNC al propio equipo en la imagen de disco (N2) | Rutina literal `ADQ_DVS_UNCRES`; nueve rutas (`\\localhost`, `\\127.0.0.1`, `\\<equipo>`, `\\?\`, `\\.\`, `\\?\UNC\`, servidor remoto…) y un disco físico consultado con `Get-Partition` (solo lectura) | Las del propio equipo se resuelven a su letra y se bloquean si es la del origen; las que no se resuelven, también; el servidor remoto pasa | APROBADO | — |
+| F-42 | Sin "finalizado correctamente" tras una imagen incompleta (N4) | Rutina literal `CHECK_ADQ_COMPLETENESS`; imagen vacía, truncada, inexistente y exacta | PARCIAL / PARCIAL / NOVERIF / sin marca | APROBADO | — |
+| F-43 | Sellado con el candado ocupado o un archivo ilegible (N6) | `journal_seal.ps1` real; mutex tomado por la prueba; archivo abierto en exclusiva | Código 1 y ningún sello escrito; el archivo ilegible queda nombrado en `reason` y la cadena verifica | APROBADO | — |
+| F-44 | KAPE: nombre saneado y carpeta ocupada (N8) | Líneas literales del módulo KAPE; carpeta con un archivo previo | Nombre saneado; carpeta ocupada rechazada y su contenido intacto | APROBADO | — |
+| F-45 | Reintento tras un fallo de imagen (N11) | Rutina literal `ADQ_RETRY_NEWNAME`; carpeta con una imagen parcial y su log | Carpeta y nombre nuevos con sufijo UTC; los archivos del intento fallido intactos | APROBADO | — |
+| F-46 | Conversión de Hyper-V sin sobrescribir (N5) | Comprobación literal del script y del .bat (la conversión real necesita el SDK de Windows y un estado guardado) | `CreateNew`, nombre nuevo si existe y `MARK_PARTIAL` tras un fallo | APROBADO | — |
 | F-17 | Las pruebas no modifican el proyecto | Hash del .bat al inicio y al final | Iguales | APROBADO | APROBADO |
 | H-01 | Manifiesto de herramientas | `Verificar-Herramientas.ps1` | 2 584 coinciden, 0 incidencias | APROBADO | — |
 
 Resultado final de la v3.1: **5/5 estáticas y 39/39 funcionales** (29/11/2026, después de la fusión con mi repositorio; antes, el 28/11/2026, después de los arreglos de las pruebas reales, RR-05…RR-08 incluidos). P-02 cuenta 585 etiquetas: la fusión añade `SANITIZE_NAME_IN` y `VBOX_PARSE_VM_LINE_IN` y quita `TIH_HMF`, `TIH_PS` y `TIH_CHECK` (el inventario ya no tiene plan B con PowerShell).
+
+Después de la auditoría del 12–13/12/2026 (N1…N11, «Auditoría integral» en [INFORME_AUDITORIA.md](INFORME_AUDITORIA.md)): **5/5 estáticas y 45 de 46 funcionales**, 0 fallidas. La que falta es F-27, que no se ejecuta porque en el equipo no está `qemu-img.exe`. P-02 cuenta ahora 594 etiquetas. F-40…F-46 son nuevas. N3 (sellar los logs de ewfacquire y robocopy), W-07 y W-14 no tienen prueba propia: solo se comprobó que el resto sigue pasando.
 
 ## 2. Pruebas de los especialistas (primera auditoría, código v3.0)
 
@@ -99,7 +108,8 @@ Un tercer revisor miró, sin darlos por buenos, los arreglos que había autoriza
 ## 4. Lo que no se probó
 
 - VMs (VMware, VirtualBox, Hyper-V, QEMU), Docker y ADB en Windows: lo dejé para más adelante y no
-  tenía el software ni el dispositivo.
+  tenía el software ni el dispositivo. F-27 y T-13 sí ejecutan `qemu-img` real, pero sobre discos
+  sintéticos y solo si está instalado; no es una adquisición de una VM.
 - PowerShell 2.0 / Windows 7 (no se puede instalar en Windows 11; solo el análisis estático P-05).
 - Cerrar la ventana a mitad de una adquisición real (en el apartado 5 está lo que se hizo con discos
   virtuales).
@@ -222,6 +232,8 @@ Después de los arreglos del apartado 6.3 (tandas 3 y 4), se repitió la pasada 
 - **Terminal:** `script` de util-linux en 21. En Azure Linux 4 y Fedora 44 y 45, que no traen `script`, se usó el módulo `pty` de python3.
 - **Herramienta simulada:** `env --default-signal=INT` en 21. En AlmaLinux 8, Oracle Linux 7.9 y 8.10 (coreutils sin esa opción) se usó `timeout --foreground`.
 - En Oracle Linux 7.9 (util-linux 2.23, sin `setsid -w`) el modo detectado es `set -m`, probado con su propio bash 4.2.
+
+**Repetición del 13/12/2026**, después de arreglar los defectos de la auditoría («Auditoría integral» en [INFORME_AUDITORIA.md](INFORME_AUDITORIA.md)). `test_funcional.sh` tiene ahora 46 pruebas: F-34…F-47 son nuevas y las 14 fallan con el código anterior. Resultado (estáticas · funcionales · CTRL+C): Debian 13 8/8 · 46/46 · 4/4; Ubuntu 24.04, Oracle Linux 7.9 (bash 4.2), Fedora 45 y Arch 7/7 · 46/46 · 4/4 (sin shellcheck instalado, E-08 se salta). Compatibilidad de sellos con Windows: 7/7. No se repitió en las otras 19 distribuciones. Sin probar en real: LiME con la ruta entre comillas, una imagen E01 completa con y sin `ewfverify`, la copia de discos con `virsh` y un CTRL+C de verdad durante `sha256sum` (F-45 llama directamente al manejador).
 - **Control negativo:** con una copia de AMBARDFIR sin el aislamiento del grupo de procesos, la prueba falla 4/4 en Debian (con `script` y con python3), Fedora 44 y Oracle Linux 7.9. Así quedan comprobadas las tres combinaciones de terminal y herramienta.
 
 La primera versión de esta prueba era en Python (`test_interrupcion.py`) y la quité: no iba sin python3 y, con la copia sin aislamiento, seguía pasando cuando debía fallar.
@@ -253,8 +265,8 @@ cryptsetup 2.7.5, todas de los paquetes de Debian. AVML 0.21.0 (SHA-256 `e75597d
 | R-13 | ewfacquire (E01) | `ewfverify` correcto; contenido exportado con `ewfexport` = origen; caso/examinador en `ewfinfo` | APROBADO |
 | R-15 | Cifrado con un contenedor LUKS2 de prueba abierto | "LUKS version 2"; el mapeo `amb_luks` aparece como volumen cifrado ABIERTO | APROBADO |
 | R-16 | qcow2 → RAW (módulo 4.3) | RAW = origen; el hash del qcow2 no cambió antes y después | APROBADO |
-| R-17 | AVML sobre la VM de WSL | 16 452 840 128 bytes; cabecera LiME; el hash del framework coincide con un SHA-256 independiente; metadatos `_sistema.txt` | APROBADO tras corrección (2) |
-| R-18 | UAC, perfil `ir_triage` | Contenedor de 6 005 587 bytes con `live_response`; veredicto EXITO leído del log de UAC | APROBADO tras corrección (3) |
+| R-17 | AVML sobre la VM de WSL | 16 285 067 648 bytes; cabecera LiME; el hash del framework coincide con un SHA-256 independiente; metadatos `_sistema.txt` | APROBADO tras corrección (2) |
+| R-18 | UAC, perfil `ir_triage` | Contenedor de 11 634 462 bytes con `live_response`; veredicto EXITO leído del log de UAC | APROBADO tras corrección (3) |
 | R-19 | Sesiones completas | Código de salida 0; sellos verificados (10 y 11 sellos); inventario con AVML desde el medio del examinador | APROBADO |
 | R-20 | Integridad del origen | El SHA-256 del loop de origen no cambió en ninguna tanda | APROBADO |
 | R-21 | Tanda 1 en **Oracle Linux 7.9** (bash 4.2, util-linux 2.23 sin `setsid -w`, es decir, la vía de control de trabajos) | 11/15: pasan write blocker, imagen dd = origen con relectura, desbloqueo, sesión con código 0 y sellos. Los 4 restantes (origen montado y disco lleno) **no se pudieron montar**: la imagen de WSL no trae `mkfs.ext4`, así que el guion no creó los sistemas de archivos de prueba. Es un fallo del entorno de prueba, no del framework | PARCIAL (entorno) |

@@ -63,7 +63,7 @@ evidencia real.
 
 | Módulo | Windows 11 | Linux (WSL 2) |
 |---|---|---|
-| RAM | Sí (DumpIt, 35 GB) | Sí (AVML y LiME) |
+| RAM | Sí (DumpIt: 35,4 GB en un equipo de 32 GiB; vuelca el mapa de direcciones físicas, algo mayor que la RAM instalada) | Sí (AVML y LiME) |
 | Triaje | Sí, aunque KAPE 1.3.0.2 no copió nada en mi build de Windows (AMBARDFIR lo marcó como fallido) | Sí (UAC) |
 | Discos, E01 y copia lógica | Sí (USB, discos virtuales, disco lleno, archivo bloqueado) | Sí |
 | Máquinas virtuales | No | Sí con KVM. VBoxManage no |

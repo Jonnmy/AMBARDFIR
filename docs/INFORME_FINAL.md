@@ -33,6 +33,13 @@ la protección contra sobrescritura fallaba si el destino era la raíz de una un
 todos y se repitieron en real (apartado 12 e [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md), apartado 5).
 Lo que queda está en [LIMITACIONES.md](LIMITACIONES.md).
 
+El 12 y 13/12/2026 volví a revisar las dos versiones y salieron defectos nuevos. Los dos más
+serios estaban en Linux: con un espacio en la ruta, LiME dejaba el volcado en otro sitio, y un
+destino en LVM sobre el disco de origen no se bloqueaba. En Windows salieron, entre otros, nombres
+con `%` que cambiaban la ruta, un destino `\\localhost\C$` que no se bloqueaba y un "finalizado
+correctamente" con la imagen incompleta. Los arreglé todos y los probé con datos sintéticos
+([INFORME_AUDITORIA.md](INFORME_AUDITORIA.md), apartado «Auditoría integral»).
+
 El 29/11/2026, revisando mi repositorio de GitHub, se vio que tenía arreglos míos posteriores a la
 versión auditada: `cmd /d`, el bloqueo de KAPE sobre el volumen de origen, el ConsoleLog de KAPE
 junto a la evidencia, la limpieza de nombres en Docker/ADB/VirtualBox y los textos en inglés, entre
@@ -43,14 +50,14 @@ reales (INFORME_PRUEBAS, apartado 5.2). El detalle está en el CHANGELOG.
 Ese mismo día añadí la versión para Linux (`Linux/`, [LINUX.md](LINUX.md)). Hace lo mismo con las
 herramientas de Linux (AVML/LiME, UAC, dc3dd/dcfldd/ewfacquire, rsync, blockdev…) y sus sellos son
 compatibles con los de Windows. La probé en WSL 2 con dispositivos loop, un disco SCSI (VHDX de
-prueba), una VM KVM, un contenedor podman y el emulador de Android, todo de prueba:
+prueba), una VM KVM, contenedores docker y podman y el emulador de Android, todo de prueba:
 - pruebas estáticas (8/8, con shellcheck) y funcionales (32/32) en 24 de las 25 distribuciones del
   catálogo de WSL. En Fedora, cuya imagen no trae `awk`, también se comprobó que sin él AMBARDFIR no
   arranca;
 - 7/7 de compatibilidad de sellos con Windows;
-- 4/4 de CTRL+C real desde un terminal en las 24 distribuciones (y 0/4 con una copia sin
-  aislamiento, como control);
-- 104 pruebas reales en Debian 13 (RAM con AVML y LiME, triaje, discos, cifrado, VMs, contenedores
+- 4/4 de CTRL+C real desde un terminal en las 24 distribuciones. Como control, una copia sin
+  aislamiento dio 0/4 en tres de ellas (Debian, Fedora 44 y Oracle Linux 7.9);
+- 104 comprobaciones reales en Debian 13, agrupadas en unas cuarenta pruebas (RAM con AVML y LiME, triaje, discos, cifrado, VMs, contenedores
   con docker y podman, Android y bloqueo de escritura) y una tanda en Oracle Linux 7.9.
 
 Esas pruebas encontraron diez defectos, que ya están arreglados (INFORME_PRUEBAS, apartado 6). No
@@ -86,7 +93,7 @@ PowerShell o WMIC y hay que funcionar con menos.
 
 | Componente | Tamaño | Para qué |
 |---|---|---|
-| `Windows\AMBARDFIR.bat` | ~17 240 líneas, 574 etiquetas (v3.1) | El programa principal |
+| `Windows\AMBARDFIR.bat` | ~17 500 líneas, 585 etiquetas (v3.1) | El programa principal |
 | `Sistema\lib\forensic_wrapper.ps1`, `launch_noctrlc.ps1`, `console_font.ps1`, `hv_savedstate_to_raw.ps1` | — | Scripts auxiliares propios |
 | `Sistema\lib\journal_seal.ps1`, `Windows\Verificar-Sellos.bat` | nuevos en la v3.1 | Sellos y su verificación |
 | `Utilidades\Listar-DiscosVM.ps1`, `PreAdquisicion-Cifrado.ps1` | — | Lista de discos de VMs y revisión de cifrado (propios) |
@@ -135,11 +142,11 @@ Corregido y probado:
   - sellos encadenados de los registros (F-01);
   - comprobación de que el informe de hash cubre todos los archivos (W-18).
 - Normas:
-  - RFC 3227: orden de volatilidad y no fiarse de los programas del equipo analizado. Cumplido en
-    parte.
-  - ISO/IEC 27037: tocar lo mínimo y documentar. Cumplido en parte.
-  - NIST SP 800-86: proceso de recolección y conservación de logs. Cumplido en parte.
-  - NIST SP 800-101 Rev. 1: el módulo ADB hace extracción lógica (nivel 2). Cumplido en parte.
+  - Ninguna se cumple al completo; AMBARDFIR aplica algunos de sus principios:
+  - RFC 3227: orden de volatilidad y no fiarse de los programas del equipo analizado.
+  - ISO/IEC 27037 (es una guía, no un requisito certificable): tocar lo mínimo y documentar.
+  - NIST SP 800-86: proceso de recolección y conservación de logs.
+  - NIST SP 800-101 Rev. 1: el módulo ADB hace extracción lógica (nivel 2).
   - Los números de cláusula que citaba el código no se pudieron comprobar y se quitaron.
 - Algo importante para el tribunal: comprobar un hash demuestra que el contenido no cambió desde que
   se calculó. Que el procedimiento no alteró el origen no lo demuestra el hash, sino abrirlo en solo
@@ -166,7 +173,8 @@ Pendiente y documentado:
 
 - **Probado:** Windows 11 build 26300 con PowerShell 5.1, sin administrador (pruebas automáticas) y
   como administrador (adquisiciones reales del 25–28/11/2026).
-- **Usado por mí:** Windows 10, con los módulos de VMware y Docker.
+- **Usado por mí:** Windows 10, con los módulos de VMware y Docker, pero con la v3.0 (agosto de 2026,
+  capturas de la presentación). La v3.1 no se ha vuelto a probar con VMware ni Docker en Windows.
 - **En teoría, sin probar:** Windows 7 con PowerShell 2.0, que ya no se puede instalar en Windows 11.
   Un análisis estático (prueba P-05) confirma que los scripts pensados para PS 2.0 (sellos, wrapper,
   lanzador) no usan nada de PS 3.0 o posterior. El programa principal solo usa `Get-CimInstance`,
@@ -226,6 +234,9 @@ El detalle está en [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md).
 
 - **v3.1:** 5/5 estáticas, 39/39 funcionales (tras la fusión del 29/11/2026) y el manifiesto de
   herramientas 2 584/2 584.
+- **Tras la auditoría integral (13/12/2026):** Windows 5/5 estáticas y 45 de 46 funcionales (F-27
+  no se ejecuta porque falta `qemu-img`); Linux 46/46 funcionales y 4/4 de CTRL+C en cinco
+  distribuciones; sellos cruzados 7/7.
 - **Con el original:** fallan P-04, P-05 (cuatro `var` de C#), F-01…F-06, F-08, F-09 (se reprodujo
   el secuestro), F-11 (se reprodujo la inyección) y F-12…F-14.
 

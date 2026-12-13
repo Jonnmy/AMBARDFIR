@@ -31,6 +31,24 @@ Presentaciones: **P** = `0 - Proyecto Final Forense.pptx` · **D** = `Defensa-AM
 | D s12 | "NIST SP 800-131A desaconseja MD5/SHA-1" | "MD5 y SHA-1 tienen colisiones prácticas demostradas; SHA-256 es la elección conservadora" | No verificada |
 | D s16; R s2 | "el diario registra comando exacto y versión" | Correcto, con el matiz de que algunas herramientas figuran como "versión no declarada" (solo SHA-256) | Correcto con matiz |
 
+## Copias finales del 12/12/2026
+
+Desde el 29/11/2026 existe la versión para Linux, así que tres filas de la tabla de arriba han
+cambiado: "hosts Windows y Linux" (P s2, s4, s5, s6) ya es correcto; "forensic.sh (Linux)"
+(P s11) se llama `ambardfir.sh`; y "Linux basados en Debian" (G s7) pasa a "Linux, probado en 24
+distribuciones, todas en WSL". Las copias de `Diapositivas_v3.1_final` (junto a la entrega, fuera
+del repositorio) recogen eso y además:
+
+- P s11: "Orquestador: AMBARDFIR.bat (Windows) / ambardfir.sh (Linux)".
+- P s6: el alcance nombra KVM, podman y Android "probado solo con emulador".
+- G s13: decía que se ejecuta `systeminfo`; el código no lo hace. Ahora: "primero comprueba el
+  sistema (versión de Windows y arquitectura)".
+- D s3: los conteos de menciones dicen que son del código de Windows, y se añaden los de Linux.
+- D s18, s19: límites "Linux probado solo en WSL · Android solo con emulador".
+- R s5: Hyper-V usa los cmdlets oficiales; la cadena WMI solo se usó para validar.
+
+Los originales y las copias del 23/11/2026 no se tocaron.
+
 ## Frase sugerida para el sellado (defensa oral)
 
 > "Los registros son texto plano. Cada adquisición y el cierre generan un sello con el SHA-256 y la

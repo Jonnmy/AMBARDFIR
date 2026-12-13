@@ -9,8 +9,9 @@
 #  proteccion contra sobrescritura, destino separado del origen, testigo de parcial,
 #  CTRL+C con confirmacion). Las herramientas son las equivalentes de Linux.
 #
-#  Requisitos: bash 4+, coreutils o busybox, util-linux (lsblk, findmnt, blockdev,
-#  setsid). Cualquier distribucion: no depende de apt, dnf, zypper ni pacman.
+#  Requisitos: bash 4+, GNU coreutils y findutils (realpath -m, find -printf, du -b; BusyBox
+#  no basta), util-linux (lsblk, findmnt, blockdev, setsid). Cualquier distribucion: no
+#  depende de apt, dnf, zypper ni pacman.
 # =============================================================================
 if [ -z "${BASH_VERSION:-}" ] || [ "${BASH_VERSINFO[0]:-0}" -lt 4 ]; then
     echo "AMBARDFIR necesita bash 4 o posterior. / AMBARDFIR needs bash 4 or later." >&2
@@ -61,6 +62,14 @@ comprobar_ruta_framework() {
     if [ -n "$_f" ]; then
         echo "Faltan utilidades imprescindibles: $_f. Instálelas (o lleve versiones estáticas en Linux/herramientas/bin) antes de usar AMBARDFIR: sin ellas el diario, los hashes o los sellos serían incorrectos." >&2
         echo "Missing required utilities: $_f. Install them (or carry static builds in Linux/herramientas/bin) before using AMBARDFIR." >&2
+        exit 1
+    fi
+    # Opciones GNU imprescindibles (BusyBox no las tiene): sin "realpath -m" no se puede
+    # comprobar que el destino no esta dentro del origen.
+    _f="$(amb_faltan_gnu)"
+    if [ -n "$_f" ]; then
+        echo "Faltan opciones GNU imprescindibles: $_f. AMBARDFIR necesita GNU coreutils y findutils (BusyBox no basta)." >&2
+        echo "Missing required GNU options: $_f. AMBARDFIR needs GNU coreutils and findutils (BusyBox is not enough)." >&2
         exit 1
     fi
     if printf '%s' "$AMB_ROOT" | LC_ALL=C grep -q '[[:cntrl:]]'; then
@@ -150,9 +159,12 @@ pedir_destino() {
     while :; do
         preguntar d "Ruta de destino [Enter = $def] (0=cancelar): " "Destination path [Enter = $def] (0=cancel): " "$def"
         [ "$d" = "0" ] || [ -n "${AMB_EOF:-}" ] && return 1
-        if ! validate_dest_dir "$d"; then msg_err "$VD_WHY" "$VD_WHY"; continue; fi
+        # Primero la forma de la ruta y el disco de origen; solo despues se crea la carpeta:
+        # un destino bloqueado no deja ninguna carpeta ni archivo en ese disco.
+        if ! validate_dest_dir "$d" SIN_CREAR; then msg_err "$VD_WHY" "$VD_WHY"; continue; fi
         trim_dest_slash d
         if [ "$modo" != "-" ] && [ -n "$src" ] && ! check_dest_not_source "$d" "$src" "$mod" "$modo"; then continue; fi
+        if ! validate_dest_dir "$d"; then msg_err "$VD_WHY" "$VD_WHY"; continue; fi
         printf -v "$__var" '%s' "$d"
         return 0
     done
@@ -192,6 +204,41 @@ salir() {
     printf '  %s%s%s\n' "$C_OK" "${LAST_SEAL:-?}" "$C_RESET"
     msg_info "Verificación: Linux/verificar_sellos.sh \"$LOG_DIR\"" "Verification: Linux/verificar_sellos.sh \"$LOG_DIR\""
     exit 0
+}
+
+# ---------------------------------------------------------------------------
+# Senales fuera de una adquisicion. Dentro de acquire, CTRL+C lo atiende acquire.
+# amb_cierre_senal <senal>: termina el grupo de procesos de la herramienta en curso (si la
+# hay) y lo registra, marca INCOMPLETO el informe de hash a medias, sella y sale con 130.
+# ---------------------------------------------------------------------------
+amb_cierre_senal() {
+    local s="$1"
+    trap '' INT TERM HUP
+    echo
+    if [ -n "${ACQ_CPID:-}" ] && kill -0 "$ACQ_CPID" 2>/dev/null; then
+        kill -TERM -- "-$ACQ_CPID" 2>/dev/null || kill -TERM "$ACQ_CPID" 2>/dev/null
+        log_cmd "$ACQ_LABEL" "$ACQ_VER" "$ACQ_CMD" "$ACQ_U0" "$(utcnow)" "$(( $(epoch) - ACQ_T0 ))" "130 (interrumpido por la senal $s)"
+        log_event "$ACQ_LABEL INTERRUMPIDO por la senal $s: se termino el grupo de procesos de la herramienta. La salida queda INCOMPLETA." "$ACQ_LABEL" "ABORTADO"
+        seal_track "$LOG_DIR/Forensic_Commands.log"
+        ACQ_CPID=''
+    fi
+    if [ -n "${HE_REP:-}" ] && [ -f "$HE_REP" ]; then
+        printf '# INCOMPLETO: calculo de hash interrumpido por la senal %s.\n' "$s" >> "$HE_REP"
+        seal_track "$HE_REP"
+        log_event "Informe de hash $HE_REP INCOMPLETO: calculo interrumpido por la senal $s." "HASH" "INCOMPLETO"
+    fi
+    log_event "Sesion interrumpida por la senal $s."
+    sellar "Cierre por senal $s"
+    exit 130
+}
+# CTRL+C fuera de acquire (hash, relectura del origen, copia de VM, menus): se pregunta.
+amb_ctrl_c() {
+    echo
+    log_event "CTRL+C recibido fuera de una adquisicion${HE_REP:+ durante el calculo del hash ($HE_REP)}. Si habia una operacion en curso (hash, relectura, copia) se ha interrumpido." "SESION" "INTERRUMPIDO"
+    if confirmar "¿Cerrar AMBARDFIR? (se sellan los registros)" "Close AMBARDFIR? (the logs are sealed)"; then
+        amb_cierre_senal INT
+    fi
+    msg_warn "Se continúa. La operación interrumpida queda registrada como INCOMPLETA." "Continuing. The interrupted operation is logged as INCOMPLETE."
 }
 
 menu_principal() {
@@ -236,8 +283,11 @@ main() {
     verificacion_arranque
     tools_inventory
     sellar "Inicio de la sesion"
-    # Fin de la entrada (p. ej. entrada redirigida agotada): se cierra ordenadamente.
-    trap 'echo; log_event "Sesion interrumpida por senal."; sellar "Cierre por senal"; exit 130' TERM HUP
+    # TERM/HUP: cierre ordenado con sello (y la herramienta en curso terminada y registrada).
+    # INT fuera de acquire: se pregunta; el informe de hash a medias queda INCOMPLETO.
+    trap 'amb_cierre_senal TERM' TERM
+    trap 'amb_cierre_senal HUP' HUP
+    trap 'amb_ctrl_c' INT
     menu_principal
 }
 

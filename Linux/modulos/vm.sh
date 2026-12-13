@@ -18,9 +18,16 @@ vm_copia_verificada() {
         return 1
     fi
     h1="$(sha256sum -- "$f" | cut -d' ' -f1)"; h2="$(sha256sum -- "$out" | cut -d' ' -f1)"
-    printf '%s  %s (origen)\n%s  %s (copia)\n' "$h1" "$f" "$h2" "$n" > "$out.sha256.txt"; seal_track "$out.sha256.txt"
-    if [ -n "$h1" ] && [ "$h1" = "$h2" ]; then
+    printf '%s  %s (origen)\n%s  %s (copia)\n' "${h1:-NO_CALCULADO}" "$f" "${h2:-NO_CALCULADO}" "$n" > "$out.sha256.txt"; seal_track "$out.sha256.txt"
+    if es_sha256 "$h1" && [ "$h1" = "$h2" ]; then
         log_event "$lab: $f copiado a $out; SHA-256 origen = copia ($h1)." "$lab" "EXITO"; return 0
+    fi
+    if ! es_sha256 "$h1" || ! es_sha256 "$h2"; then
+        # Hash interrumpido (CTRL+C) o con error de lectura: la copia queda SIN verificar, que
+        # no es lo mismo que "el archivo cambio durante la copia".
+        msg_warn "No se pudo calcular el hash de $f o de su copia (interrumpido o error de lectura): copia SIN verificar." "The hash of $f or of its copy could not be computed (interrupted or read error): copy NOT verified."
+        log_event "$lab: $f copiado a $out, pero el SHA-256 del origen (${h1:-no calculado}) o de la copia (${h2:-no calculado}) no se pudo calcular (calculo interrumpido o error de lectura). Copia SIN verificar." "$lab" "NO_VERIFICADO"
+        return 1
     fi
     msg_err "El hash de la copia de $f NO coincide con el origen (¿VM en ejecución?)." "The hash of the copy of $f does NOT match the source (VM running?)."
     log_event "$lab: SHA-256 de $f ($h1) NO COINCIDE con la copia ($h2). El archivo cambio durante la copia (VM en ejecucion) o hubo error de lectura." "$lab" "PARCIAL"

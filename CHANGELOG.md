@@ -1,5 +1,23 @@
 # Cambios
 
+## 13/12/2026: revisión independiente del lote anterior (sin cambiar de versión)
+
+Revisión independiente del lote de la auditoría integral. Detalle en
+[docs/INFORME_AUDITORIA.md](docs/INFORME_AUDITORIA.md), apartado «Revisión independiente».
+
+- Linux:
+  - un hash de verificación interrumpido (CTRL+C y "no cerrar") o con error de lectura ya no se
+    registra como "NO COINCIDE" ni deja un testigo de parcial: queda NO VERIFICADO;
+  - un destino dentro de la carpeta de origen se rechaza antes de crear nada en ella;
+  - el manejador de CTRL+C de la sesión se restaura tras cada herramienta sin depender de
+    `$(trap -p INT)`.
+- Windows:
+  - una ruta UNC al propio equipo por IP, FQDN, 127.x o `::1`, o una letra asignada a un recurso
+    del propio equipo, se comprueba como destino local;
+  - sin tamaño del origen, o con errores de lectura o fallo de ewfverify, el hash ya no sale con
+    "finalizado correctamente" (los logs de ewf se revisan antes del hash).
+- Pruebas: Linux 49/49 (F-48, F-49, F-50 nuevas). Windows sin ejecutar en esta revisión.
+
 ## 13/12/2026: arreglos de la auditoría integral (sin cambiar de versión)
 
 Revisé otra vez las dos versiones y arreglé lo que salió. Detalle en

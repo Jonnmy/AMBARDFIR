@@ -158,7 +158,13 @@ discos_imagen() {
         hsrc="$(discos_hash_log "$tlog")"
         if [ -n "$hsrc" ]; then
             himg="$(sha256sum -- "$out" | cut -d' ' -f1)"
-            if [ "$hsrc" = "$himg" ]; then
+            if ! es_sha256 "$himg"; then
+                # Calculo interrumpido (CTRL+C) o error de lectura: no hay hash con que comparar.
+                # Eso NO es "no coincide": la imagen queda sin verificar, sin testigo de parcial.
+                himg=''; estado=NOVERIF
+                msg_warn "No se pudo calcular el SHA-256 de la imagen (interrumpido o error de lectura): el contraste con el origen NO se ha hecho." "The image SHA-256 could not be computed (interrupted or read error): the comparison with the source was NOT done."
+                log_event "Verificacion: SHA-256 de la imagen $out NO calculado (calculo interrumpido o error de lectura). El contraste con el SHA-256 del origen ($hsrc, $tool) queda SIN HACER." "Verificacion" "NO_VERIFICADO"
+            elif [ "$hsrc" = "$himg" ]; then
                 msg_ok "SHA-256 del origen (leído por $tool) = SHA-256 de la imagen." "Source SHA-256 (read by $tool) = image SHA-256."
                 log_event "Verificacion: SHA-256 del origen calculado por $tool durante la lectura COINCIDE con la imagen ($himg)." "Verificacion" "EXITO"
             else
@@ -177,8 +183,18 @@ discos_imagen() {
     hash_evidence "$htgt" "$hmodo" "$out.hash.txt" "Imagen_disco" ${estado:+"$estado"}
     # Verificacion por relectura del origen: solo tiene sentido si el origen no esta en uso.
     if [ "$fmt" = dd ] && [ "$vivo" = 0 ] && confirmar "¿Verificar releyendo el origen completo (SHA-256)? Tarda lo mismo que la adquisición." "Verify by re-reading the whole source (SHA-256)? Takes as long as the acquisition."; then
-        hsrc="$(sha256sum -- "$src" | cut -d' ' -f1)"; himg="${himg:-$(sha256sum -- "$out" | cut -d' ' -f1)}"
-        if [ -n "$hsrc" ] && [ "$hsrc" = "$himg" ]; then
+        hsrc="$(sha256sum -- "$src" | cut -d' ' -f1)"
+        es_sha256 "$hsrc" && himg="${himg:-$(sha256sum -- "$out" | cut -d' ' -f1)}"
+        if ! es_sha256 "$hsrc" || ! es_sha256 "$himg"; then
+            # Relectura interrumpida (CTRL+C) o con error de lectura: sin resultado. No es una
+            # discrepancia y no se marca la imagen como parcial.
+            msg_warn "Relectura del origen INTERRUMPIDA o fallida: no hay resultado de verificación." "Source re-read INTERRUPTED or failed: there is no verification result."
+            log_event "Verificacion por relectura de $src NO completada (calculo interrumpido o error de lectura): sin resultado; la relectura no confirma ni desmiente la imagen." "Verificacion" "NO_VERIFICADO"
+            if [ -f "$out.hash.txt" ]; then
+                printf '# Verificacion por relectura del origen: INTERRUMPIDA o fallida, sin resultado.\n' >> "$out.hash.txt"
+                seal_track "$out.hash.txt"
+            fi
+        elif [ "$hsrc" = "$himg" ]; then
             msg_ok "Relectura del origen: COINCIDE ($hsrc)." "Source re-read: MATCH ($hsrc)."
             log_event "Verificacion por relectura de $src: SHA-256 COINCIDE con la imagen ($hsrc)." "Verificacion" "EXITO"
         else

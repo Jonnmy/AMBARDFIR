@@ -163,6 +163,13 @@ pedir_destino() {
         # un destino bloqueado no deja ninguna carpeta ni archivo en ese disco.
         if ! validate_dest_dir "$d" SIN_CREAR; then msg_err "$VD_WHY" "$VD_WHY"; continue; fi
         trim_dest_slash d
+        # Destino dentro de una carpeta de origen (copia logica, archivos de VM): se rechaza
+        # ANTES de crear nada, para no dejar una carpeta nueva dentro del propio origen.
+        if [ -n "$src" ] && [ ! -b "$src" ] && dest_inside_source "$d" "$src"; then
+            msg_err "El destino está dentro del origen: no se permite." "The destination is inside the source: not allowed."
+            log_event "BLOQUEADO: destino $d dentro del origen $src ($mod). No se ha creado nada en el destino. Se vuelve a pedir el destino."
+            continue
+        fi
         if [ "$modo" != "-" ] && [ -n "$src" ] && ! check_dest_not_source "$d" "$src" "$mod" "$modo"; then continue; fi
         if ! validate_dest_dir "$d"; then msg_err "$VD_WHY" "$VD_WHY"; continue; fi
         printf -v "$__var" '%s' "$d"
@@ -287,7 +294,9 @@ main() {
     # INT fuera de acquire: se pregunta; el informe de hash a medias queda INCOMPLETO.
     trap 'amb_cierre_senal TERM' TERM
     trap 'amb_cierre_senal HUP' HUP
-    trap 'amb_ctrl_c' INT
+    # AMB_INT_TRAP: acquire lo restaura al terminar cada herramienta.
+    AMB_INT_TRAP='amb_ctrl_c'
+    trap -- "$AMB_INT_TRAP" INT
     menu_principal
 }
 

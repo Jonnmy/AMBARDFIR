@@ -118,6 +118,19 @@ Resultados: Windows 5/5 estáticas y 45 de 46 funcionales (F-27 no se ejecuta si
 46/46 funcionales y 4/4 de CTRL+C en Debian, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch; 7/7
 de sellos cruzados. Detalle en [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md).
 
+## Revisión independiente (13/12/2026)
+
+Revisión del diff del lote anterior (commit `e401133`) por un revisor distinto del autor. El
+sellado, los wrappers y el resto de arreglos se dieron por buenos; se corrigió lo siguiente.
+
+| ID | Sev. | Defecto | Arreglo | Verificación |
+|---|---|---|---|---|
+| R1 | MEDIO | Linux: con L4, un CTRL+C durante un hash de verificación (relectura del origen, contraste dcfldd/dc3dd, copia de VM) seguido de "no cerrar" dejaba el hash vacío, que se trataba como "NO COINCIDE" y creaba el testigo de parcial | `es_sha256`: sin hash válido el resultado es NO VERIFICADO, sin testigo | F-49 |
+| R2 | BAJO-MEDIO | Linux: la comprobación "destino dentro del origen" se hacía después de crear la carpeta (copia lógica, archivos de VM) | `pedir_destino` la hace antes de crear nada | F-48 |
+| R3 | BAJO-MEDIO | Windows (N2 incompleto): IP propia, FQDN, 127.x, `::1` o una letra asignada a `\\localhost\C$` pasaban por recurso de red | `:UNC_HOST_LOCAL` (resolución con PowerShell) y `:ADQ_DVS_MAPPED`; también en `:WARN_DEST_SAME_VOLUME` | Sin ejecutar en Windows |
+| R4 | BAJO | Windows (N4 incompleto): sin tamaño del origen, o con errores de lectura o fallo de ewfverify, se mostraba "finalizado correctamente" | `CAC_NOSRC` = NOVERIF; `EWF_POSTLOG` y `EWF_VERIFY` antes del hash y fijan el estado | Sin ejecutar en Windows |
+| R5 | BAJO | Linux: el manejador de CTRL+C se restauraba con `$(trap -p INT)`, que depende de la versión de bash | `AMB_INT_TRAP` | F-50 |
+
 ## Pendiente (está en LIMITACIONES.md)
 Todo esto cambia la forma de adquirir, así que no se toca sin que yo lo autorice:
 - S-04 (hash antes y después del origen en los flujos de un solo disco);

@@ -79,6 +79,9 @@ amb_account() { id -un 2>/dev/null || printf '%s' "${USER:-?}"; }
 AMB_REQ_IMPRESCINDIBLES="awk sed grep find sort head tail cut tr wc date stat sha256sum mkdir df id uname xargs realpath"
 AMB_REQ_RECOMENDADOS="lsblk findmnt blockdev setsid flock timeout"
 # amb_faltan <lista> -> imprime los que faltan (vacio si estan todos)
+# es_sha256 <texto>: 0 si es un SHA-256 (64 hex en minusculas). Un calculo interrumpido
+# (CTRL+C) o con error de lectura deja la salida vacia: eso NO es "hash distinto".
+es_sha256() { [[ "${1:-}" =~ ^[0-9a-f]{64}$ ]]; }
 amb_faltan() { local t f=''; for t in $1; do command -v "$t" >/dev/null 2>&1 || f="$f $t"; done; printf '%s' "${f# }"; }
 # amb_faltan_gnu -> opciones GNU que el framework usa y que BusyBox no tiene (vacio si estan).
 # realpath -m: sin el, la comprobacion "destino dentro del origen" no se podria hacer.

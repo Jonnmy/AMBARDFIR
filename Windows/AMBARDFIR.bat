@@ -2474,6 +2474,11 @@ if not "!ADQ_EL!"=="0" goto CHECK_ADQ_ERROR
 :: de RAM si comprobaba el tamano; el de disco, no.
 call :CHECK_ADQ_COMPLETENESS
 call :LOG_EVENT "Adquisicion de disco finalizada con codigo 0. Estado del origen: !ADQ_SRC_STATE_TXT!"
+:: [v3.1 - REV 13/12] El log de ewfacquire (errores de lectura) y ewfverify se
+:: comprueban ANTES del hash: si fallan, el hash no se presenta como "finalizado
+:: correctamente". Antes iban despues y el mensaje ya se habia mostrado.
+if "!ADQ_TOOL!"=="ewf" call :EWF_POSTLOG
+if "!ADQ_TOOL!"=="ewf" call :EWF_VERIFY
 :: [v3.1 - AUD N4] Con la imagen vacia, ausente o de tamano distinto al del origen, el
 :: hash se presentaba igualmente con "La adquisicion ha finalizado correctamente".
 :: :CHECK_ADQ_COMPLETENESS deja el estado en _CAC_HMODE (PARCIAL / NOVERIF / vacio)
@@ -2487,8 +2492,6 @@ if "!ADQ_TOOL!"=="dc3dd" call :VERIFY_DC3DD
 :: herramienta y forma parte del expediente: se referencia en el diario para que quede
 :: localizable, en vez de quedar suelto y sin mencion en ninguna parte.
 if "!ADQ_TOOL!"=="ftk" if exist "!DEST!\!IMG_NAME!!ext_real!.txt" call :LOG_EVENT "Informe propio de ftkimager disponible en !DEST!\!IMG_NAME!!ext_real!.txt: contiene los MD5/SHA1 que la herramienta calculo durante la adquisicion y el resultado de --verify, tal como los declara ella misma."
-if "!ADQ_TOOL!"=="ewf" call :EWF_POSTLOG
-if "!ADQ_TOOL!"=="ewf" call :EWF_VERIFY
 :: [v3.1 - AUD N3] El informe de verificacion se escribe DESPUES del sello de la
 :: adquisicion: se emite un sello que ya lo cubre.
 if exist "!DEST!\!IMG_NAME!_VERIFICACION.txt" call :JOURNAL_SEAL "Tras la verificacion de la imagen de disco" "!DEST!\!IMG_NAME!_VERIFICACION.txt"
@@ -2637,6 +2640,9 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] siempre la imagen MENOR; el t
 call :LOG_EVENT "Completitud: la imagen cruda (!_cac_size! bytes) es MAYOR que el tamano de origen informado por el sistema (!SRC_SIZE! bytes). Esa cifra es APROXIMADA: Win32_DiskDrive calcula por geometria CHS redondeando a cilindros completos y, para un volumen, se obtiene el tamano del sistema de archivos. Un truncado deja siempre la imagen MENOR, asi que esta diferencia NO indica truncado. El tamano exacto es el recuento de sectores que registra la herramienta de imagen. No se afirma coincidencia exacta de tamano."
 exit /b 0
 :CAC_NOSRC
+:: [v3.1 - REV 13/12] Sin tamano del origen la completitud no esta contrastada: el
+:: hash no puede presentarse con "finalizado correctamente".
+set "_CAC_HMODE=NOVERIF"
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![+] Acquisition finished (!_cac_size! bytes). Source size unknown: size!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![+] Adquisición finalizada (!_cac_size! bytes). Tamaño del origen desconocido:!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] completeness could NOT be contrasted.!C_RESET!
@@ -2712,6 +2718,7 @@ if errorlevel 1 goto EWF_POSTLOG_CLEAN
 set "_ewf_nerr="
 for /f "usebackq tokens=3" %%N in (`findstr /c:"total number:" "!EWF_LOG!"`) do if not defined _ewf_nerr set "_ewf_nerr=%%N"
 if not defined _ewf_nerr set "_ewf_nerr=(numero no determinado)"
+set "_CAC_HMODE=PARCIAL"
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] ewfacquire recorded READ ERRORS on the source. Total reported: !_ewf_nerr!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] ewfacquire registró ERRORES DE LECTURA sobre el origen. Total: !_ewf_nerr!!C_RESET!
@@ -2736,6 +2743,7 @@ exit /b 0
 :EWF_VERIFY
 set "_ewv_exe=!BASE_PATH!\Adquisicion\Discos\ewf\ewfverify.exe"
 if not exist "!_ewv_exe!" (
+    if not defined _CAC_HMODE set "_CAC_HMODE=NOVERIF"
     call :LOG_EVENT "ewfverify no esta presente: el contenedor E01 NO se ha reverificado tras la adquisicion."
     exit /b 0
 )
@@ -2760,6 +2768,7 @@ if "!_ewv_el!"=="0" (
     exit /b 0
 )
 if "!_ewv_el!"=="2" (
+    if not defined _CAC_HMODE set "_CAC_HMODE=NOVERIF"
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] ewfverify aborted: the E01 container was NOT re-verified.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] ewfverify abortado: el contenedor E01 NO se ha reverificado.!C_RESET!
     call :LOG_EVENT "Verificacion ewfverify ABORTADA por el operador: el contenedor !_cac_img! queda SIN reverificar."
@@ -2767,6 +2776,7 @@ if "!_ewv_el!"=="2" (
 )
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] ewfverify FAILED: the container does not verify. See !_ewv_log!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] ewfverify FALLO: el contenedor no verifica. Vea !_ewv_log!!C_RESET!
+set "_CAC_HMODE=PARCIAL"
 call :LOG_EVENT "ewfverify FALLO (codigo !_ewv_el!) sobre !_cac_img!: los digests guardados NO coinciden o el contenedor no se pudo leer. NO debe presentarse como imagen integra. Log: !_ewv_log!"
 call :JOURNAL_SEAL "Tras ewfverify" "!_ewv_log!"
 exit /b 0
@@ -2796,6 +2806,7 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] SHA-256 MISMATCH: acquisition log 
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] SHA-256 DISTINTO: log de adquisicion !_esc_a!!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR!    verification log !_esc_b!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR!    log de verificacion !_esc_b!!C_RESET!
+set "_CAC_HMODE=PARCIAL"
 call :LOG_EVENT "SHA-256 DISTINTO entre el log de ewfacquire (!_esc_a!, calculado al leer el origen) y el de ewfverify (!_esc_b!, recalculado al releer el contenedor). NO debe presentarse como imagen integra hasta aclararlo. Logs: !EWF_LOG! / !_ewv_log!"
 exit /b 0
 :ESC_EQ
@@ -4710,7 +4721,12 @@ exit /b 0
 :ADQ_CHECK_DEST_NOT_SOURCE
 set "_ADQ_DVS_OK=1"
 set "_adq_dl=!DEST:~0,1!"
+set "_adq_up=!DEST!"
 if "!DEST:~0,2!"=="\\" goto ADQ_DVS_UNCRES
+:: [v3.1 - REV 13/12] Una letra asignada a un recurso de red (net use Z: \\localhost\C$)
+:: se comprueba como la ruta UNC a la que apunta: antes Z: no coincidia con C: y pasaba.
+call :ADQ_DVS_MAPPED
+if defined _adq_up_map goto ADQ_DVS_UNCRES
 if not defined DRV_LETTER goto ADQ_DVS_PHYS
 :: Origen = particion logica: basta comparar la letra de unidad.
 if /I "!_adq_dl!"=="!DRV_LETTER!" goto ADQ_DVS_SAME
@@ -4779,15 +4795,12 @@ exit /b 0
 :: ---------------------------------------------------------------------------
 :ADQ_DVS_UNCRES
 set "_adq_uh=" & set "_adq_us=" & set "_adq_udl="
-for /f "tokens=1,2 delims=\" %%H in ("!DEST!") do set "_adq_uh=%%H" & set "_adq_us=%%I"
+for /f "tokens=1,2 delims=\" %%H in ("!_adq_up!") do set "_adq_uh=%%H" & set "_adq_us=%%I"
 :: \\?\UNC\servidor\recurso es la forma larga de un UNC normal: cuenta el servidor.
-if "!_adq_uh!"=="?" if /i "!_adq_us!"=="UNC" for /f "tokens=3,4 delims=\" %%H in ("!DEST!") do set "_adq_uh=%%H" & set "_adq_us=%%I"
-set "_adq_uloc="
-if /i "!_adq_uh!"=="localhost" set "_adq_uloc=1"
-if /i "!_adq_uh!"=="127.0.0.1" set "_adq_uloc=1"
-if /i "!_adq_uh!"=="!COMPUTERNAME!" set "_adq_uloc=1"
-if "!_adq_uh!"=="?" set "_adq_uloc=1"
-if "!_adq_uh!"=="." set "_adq_uloc=1"
+if "!_adq_uh!"=="?" if /i "!_adq_us!"=="UNC" for /f "tokens=3,4 delims=\" %%H in ("!_adq_up!") do set "_adq_uh=%%H" & set "_adq_us=%%I"
+:: [v3.1 - REV 13/12] Nombre, IP propia, FQDN, 127.x y ::1: ver :UNC_HOST_LOCAL.
+call :UNC_HOST_LOCAL _adq_uh
+set "_adq_uloc=!_UHL!"
 if not defined _adq_uloc goto ADQ_DVS_UNC
 if not defined _adq_us goto ADQ_DVS_UNCBLOCK
 if "!_adq_us:~1!"==":" set "_adq_udl=!_adq_us:~0,1!"
@@ -4814,6 +4827,54 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] It could be on the source disk. U
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Podria estar en el disco de origen. Use una letra de unidad o un recurso de otro equipo.!C_RESET!
 call :LOG_EVENT "BLOQUEADO: el destino !DEST! es una ruta UNC al propio equipo y no se pudo resolver en que unidad local vive, asi que no se puede descartar que este en el disco de origen !DRV_PATH!. Se vuelve a pedir el destino."
 echo.
+exit /b 0
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - REV 13/12] ADQ_DVS_MAPPED - Si la letra del destino (!_adq_dl!) es una
+:: unidad de red asignada, deja en !_adq_up_map! su ruta UNC y en !_adq_up! la ruta
+:: completa del destino traducida a UNC. Sin PowerShell no se comprueba (como antes).
+:: Subrutina PLANA.
+:: ---------------------------------------------------------------------------
+:ADQ_DVS_MAPPED
+set "_adq_up_map="
+if not defined PS_AVAILABLE exit /b 0
+set "AMB_DL=!_adq_dl!"
+for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "Get-WmiObject Win32_LogicalDisk | Where-Object { $_.DeviceID -eq ($env:AMB_DL + ':') } | ForEach-Object { $_.ProviderName }" 2^>nul`) do set "_adq_up_map=%%P"
+set "AMB_DL="
+if not defined _adq_up_map exit /b 0
+set "_adq_up=!_adq_up_map!!DEST:~2!"
+call :LOG_EVENT "Destino !DEST!: la unidad !_adq_dl!: es una unidad de red asignada a !_adq_up_map!; se comprueba como la ruta UNC !_adq_up!."
+exit /b 0
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - REV 13/12] UNC_HOST_LOCAL <nombre_de_variable> - !_UHL!=1 si el servidor
+:: de una ruta UNC es ESTE equipo. La revision independiente del 13/12 encontro que
+:: solo se reconocian localhost, 127.0.0.1, el nombre del equipo, \\?\ y \\.\: la
+:: IP propia, el FQDN, otra 127.x o ::1 (forma ipv6-literal.net) pasaban por recurso
+:: de red con el destino en el disco de origen. Con PowerShell se resuelve el nombre
+:: y se compara con las direcciones del equipo y con las de bucle local. El servidor
+:: se lee por variable (sin call con el texto). Subrutina PLANA.
+:: ---------------------------------------------------------------------------
+:UNC_HOST_LOCAL
+set "_UHL="
+set "_uhl_h=!%~1!"
+if not defined _uhl_h exit /b 0
+if /i "!_uhl_h!"=="localhost" set "_UHL=1"
+if /i "!_uhl_h!"=="localhost." set "_UHL=1"
+if /i "!_uhl_h!"=="127.0.0.1" set "_UHL=1"
+if /i "!_uhl_h!"=="!COMPUTERNAME!" set "_UHL=1"
+if "!_uhl_h!"=="?" set "_UHL=1"
+if "!_uhl_h!"=="." set "_UHL=1"
+if defined _UHL exit /b 0
+if not defined PS_AVAILABLE exit /b 0
+set "AMB_UH=!_uhl_h!"
+:: Codigo 0 = este equipo; 1 = otro equipo; 2 = el nombre no se resuelve (otro equipo:
+:: la escritura fallaria igualmente).
+powershell -NoProfile -Command "$h=$env:AMB_UH.Trim('[',']').TrimEnd('.'); if($h -match '\.ipv6-literal\.net$'){$h=($h -replace '\.ipv6-literal\.net$','').Replace('-',':').Replace('s','%%')}; $loc=@(); try{$loc+=@([Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName()) | ForEach-Object { $_.ToString() })}catch{}; try{$loc+=@(Get-WmiObject Win32_NetworkAdapterConfiguration -Filter 'IPEnabled=TRUE' | ForEach-Object { $_.IPAddress } | Where-Object { $_ })}catch{}; try{$a=@([Net.Dns]::GetHostAddresses($h))}catch{exit 2}; foreach($x in $a){ if([Net.IPAddress]::IsLoopback($x) -or ($loc -contains $x.ToString())){exit 0} }; exit 1" >nul 2>&1
+set "_uhl_rc=!errorlevel!"
+set "AMB_UH="
+if "!_uhl_rc!"=="0" set "_UHL=1"
+if defined _UHL call :LOG_EVENT "Ruta UNC con servidor !_uhl_h!: resuelto como ESTE equipo (direccion propia o de bucle local); se trata como destino local."
 exit /b 0
 
 :: ---------------------------------------------------------------------------
@@ -4854,12 +4915,8 @@ goto WDS_CMP
 :WDS_UNC
 set "_wds_h=" & set "_wds_s=" & set "_wds_dl="
 for /f "tokens=1,2 delims=\" %%H in ("!_wds_dest!") do set "_wds_h=%%H" & set "_wds_s=%%I"
-set "_wds_loc="
-if /i "!_wds_h!"=="localhost" set "_wds_loc=1"
-if /i "!_wds_h!"=="127.0.0.1" set "_wds_loc=1"
-if /i "!_wds_h!"=="!COMPUTERNAME!" set "_wds_loc=1"
-if "!_wds_h!"=="?" set "_wds_loc=1"
-if "!_wds_h!"=="." set "_wds_loc=1"
+call :UNC_HOST_LOCAL _wds_h
+set "_wds_loc=!_UHL!"
 if not defined _wds_loc exit /b 0
 if not defined _wds_s exit /b 0
 if "!_wds_s:~1!"==":" set "_wds_dl=!_wds_s:~0,1!"

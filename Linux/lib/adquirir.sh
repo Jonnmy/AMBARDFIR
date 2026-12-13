@@ -67,13 +67,14 @@ tools_inventory() {
 # shellcheck disable=SC2034  # ACQ_* y HE_REP los leen amb_cierre_senal/amb_ctrl_c (ambardfir.sh)
 acquire() {
     local label="$1" ver="$2" elog="$3"; shift 4
-    local t0 u0 u1 rc cpid amb_int=0 aborted=0 cmdtxt prev_int
+    local t0 u0 u1 rc cpid amb_int=0 aborted=0 cmdtxt
     cmdtxt="$(printf '%q ' "$@")"
     t0="$(epoch)"; u0="$(utcnow)"
     printf '%s[*] %s: %s%s\n' "$C_TITLE" "$label" "$cmdtxt" "$C_RESET"
     msg_info "CTRL+C no interrumpe la herramienta: pide confirmación antes de abortar." "CTRL+C does not interrupt the tool: it asks for confirmation before aborting."
-    # Se guarda el manejador de CTRL+C de la sesion para restaurarlo al terminar.
-    prev_int="$(trap -p INT)"
+    # Al terminar se restaura el manejador de CTRL+C de la sesion, que main deja en
+    # AMB_INT_TRAP. No se lee con "$(trap -p INT)": que un subshell muestre los manejadores
+    # del padre depende de la version de bash, y si falla la sesion perderia su manejador.
     trap 'amb_int=1' INT
     # La herramienta va en su PROPIO grupo de procesos: el CTRL+C del terminal no le llega y,
     # si se confirma el aborto, se termina el grupo entero. "setsid -w" (util-linux 2.25 o
@@ -116,7 +117,7 @@ acquire() {
     # senal), no su codigo: se recoge el codigo REAL (bash conserva el estado del hijo).
     if [ "$aborted" = 0 ]; then wait "$cpid" 2>/dev/null; rc=$?; fi
     ACQ_CPID=''
-    if [ -n "$prev_int" ]; then eval "$prev_int"; else trap - INT; fi
+    if [ -n "${AMB_INT_TRAP:-}" ]; then trap -- "$AMB_INT_TRAP" INT; else trap - INT; fi
     u1="$(utcnow)"
     log_cmd "$label" "$ver" "$cmdtxt" "$u0" "$u1" "$(( $(epoch) - t0 ))" "$rc"
     if [ "$aborted" = 1 ]; then

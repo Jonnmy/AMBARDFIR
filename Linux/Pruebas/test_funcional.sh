@@ -219,6 +219,19 @@ chk "F-46 dest_inside_source sin realpath rechaza (rc=$ri); opciones GNU: '$(amb
 mkdir -p "$SB/mp/copia"; printf 'x' > "$SB/mp/copia/a"; mark_partial "$SB/mp" copia "docker cp" 2 "c:/ruta" "?" >/dev/null
 chk "F-47 mark_partial con carpeta" eval 'grep -q "copia/ - carpeta con 1 archivos" "$SB/mp"/copia_PARCIAL_*.txt'
 
+# F-48 pedir_destino: un destino DENTRO de la carpeta de origen se rechaza sin crear nada en ella.
+mkdir -p "$SB/orig_dir"; printf 'x' > "$SB/orig_dir/a"
+printf '%s\nS\n0\n' "$SB/orig_dir/dentro/sub" | { pedir_destino dvar "$SB/x" Prueba AVISAR "$SB/orig_dir" >/dev/null 2>&1; }; pd=$?
+chk "F-48 Destino dentro del origen: rechazado sin crear carpeta (rc=$pd)" eval '[ $pd -eq 1 ] && [ ! -e "$SB/orig_dir/dentro" ]'
+# F-49 Hash interrumpido en la copia verificada de VM: NO_VERIFICADO, no "NO COINCIDE".
+mkdir -p "$SB/vmc"; printf 'disco' > "$SB/vmc/d.vmdk"; mkdir -p "$SB/vmcd"
+( sha256sum() { return 130; }; vm_copia_verificada "$SB/vmc/d.vmdk" "$SB/vmcd" "Disco_VM" ) >/dev/null 2>&1; vh=$?
+chk "F-49 Hash interrumpido en copia de VM: sin verificar, no discrepancia (rc=$vh)" eval '[ $vh -eq 1 ] &&
+    grep -q "\[Disco_VM\] \[NO_VERIFICADO\]" "$LOG_DIR/Forensic_Journal_Global.log" && ! grep -q "d.vmdk.*NO COINCIDE" "$LOG_DIR/Forensic_Journal_Global.log"'
+# F-50 Tras acquire se restaura el manejador de CTRL+C de la sesion (AMB_INT_TRAP).
+ti="$( AMB_INT_TRAP='amb_ctrl_c'; trap -- "$AMB_INT_TRAP" INT; acquire "Prueba_trap" "sh" "-" -- true >/dev/null 2>&1; trap -p INT )"
+chk "F-50 CTRL+C de la sesion restaurado tras acquire ($ti)" eval '[[ "$ti" == *amb_ctrl_c* ]]'
+
 # F-30 Sesion completa no interactiva (idioma, caso, entorno, inventario, sellos, salida).
 # Si no se es root, AMB_NO_SUDO evita relanzar con sudo.
 out="$(printf '1\nCASO-T\nEV-T\nTester\n8\n\n0\n' | EVID_ROOT="$SB/Evid" AMB_NO_SUDO=1 bash "$R/ambardfir.sh" 2>&1)"; rc=$?

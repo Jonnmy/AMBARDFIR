@@ -118,16 +118,20 @@ Resultados: Windows 5/5 estáticas y 45 de 46 funcionales (F-27 no se ejecuta si
 46/46 funcionales y 4/4 de CTRL+C en Debian, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch; 7/7
 de sellos cruzados. Detalle en [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md).
 
+Después de quitar las limitaciones de diseño el 20–21/12/2026: Windows 5/5 estáticas y 58 de 59
+funcionales (59 de 59 con `qemu-img` real); Linux 54/54 y 4/4 en las mismas cinco distribuciones;
+9/9 de sellos cruzados.
+
 ## Pendiente (está en LIMITACIONES.md)
 Todo esto cambia la forma de adquirir, así que no se toca sin que yo lo autorice:
-- S-04 (hash antes y después del origen en los flujos de un solo disco);
+- ~~S-04 (hash antes y después del origen en los flujos de un solo disco)~~: corregido el 20/12/2026 para discos (relectura del origen);
 - espacio libre en clones completos;
-- F-05/F-06 (copia lógica sin `/B /DCOPY /XJ`);
+- ~~F-05/F-06 (copia lógica sin `/B /DCOPY /XJ`)~~: corregido el 20/12/2026 (flags y comparación con el origen archivo por archivo);
 - F-08 (bloqueo por software);
-- F-11 (dd);
+- ~~F-11 (dd)~~: corregido el 20/12/2026 (relectura del origen);
 - F-14 (KAPE);
 - F-17 (ADB sin aislamiento);
-- F-09 (SHA-256 obligatorio), que decidí no aplicar.
+- ~~F-09 (SHA-256 obligatorio)~~: lo autoricé y está corregido el 20/12/2026.
 
 Y dos que son así por diseño y no voy a cambiar: F-13 (no es una cadena de custodia completa) y
 F-15 (deja rastro en `%TEMP%`).

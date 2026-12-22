@@ -6,6 +6,8 @@
     Forensic_Seals.jsonl sellos emitidos por Windows (journal_seal.ps1) y por Linux
     (lib/sello.sh dentro de WSL) y comprueba que cada sistema verifica los del otro,
     con remapeo de rutas, y que ambos detectan la misma manipulacion.
+    X-08/X-09 prueban la mitad Linux del cerrojo entre sistemas Forensic_Seals.lock
+    (solo via WSL; el archivo "de Windows" lo escribe esta prueba, no journal_seal.ps1).
     No toca discos, memoria ni evidencia real.
     Uso:  powershell -ExecutionPolicy Bypass -File Test-SellosCruzados.ps1 [-Distro Debian]
 #>
@@ -33,9 +35,9 @@ function SealWin($reason, [string[]]$files) {
     $o = & $psx -NoProfile -ExecutionPolicy Bypass -File $seal -Mode Seal -LogDir $sb -Reason $reason
     return $LASTEXITCODE
 }
-function SealLin($reason, [string[]]$files) {
+function SealLin($reason, [string[]]$files, [string]$envx = '') {
     $fl = ($files | ForEach-Object { "'" + ((ToWsl $_) -replace "'", "'\''") + "'" }) -join ' '
-    $cmd = "export LC_ALL=C.UTF-8 FORENSIC_CASE='caso linux' FORENSIC_EVID=EV-02 FORENSIC_EXAMINER='Examinador Ñ'; . '$lx/lib/comun.sh'; . '$lx/lib/sello.sh'; seal_emit '$sbL' '$reason' $fl >/dev/null"
+    $cmd = "export LC_ALL=C.UTF-8 FORENSIC_CASE='caso linux' FORENSIC_EVID=EV-02 FORENSIC_EXAMINER='Examinador Ñ' $envx; . '$lx/lib/comun.sh'; . '$lx/lib/sello.sh'; seal_emit '$sbL' '$reason' $fl >/dev/null 2>/dev/null"
     & wsl.exe -d $Distro -u root -e bash -c $cmd
     return $LASTEXITCODE
 }
@@ -77,6 +79,23 @@ try {
     [IO.File]::WriteAllText($sf, $orig, (New-Object Text.UTF8Encoding($false)))
     $rw = VerWin $mapL2W
     if ($rw[0] -eq 0) { Ok 'X-07 Restaurado el original, vuelve a verificar' } else { Ko 'X-07 Restauracion' $rw[1] }
+    # Cerrojo entre sistemas: un Forensic_Seals.lock reciente con contenido de Windows impide
+    # sellar en Linux (codigo 1, ningun sello nuevo, el cerrojo ajeno no se toca).
+    $lk = Join-Path $sb 'Forensic_Seals.lock'
+    $n0 = [IO.File]::ReadAllLines($sf).Count
+    $lkTxt = 'windows|' + $env:COMPUTERNAME + '|' + $PID + '|' + [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
+    [IO.File]::WriteAllText($lk, $lkTxt + "`n", (New-Object Text.UTF8Encoding($false)))
+    $rc = SealLin 'Sello Linux con cerrojo de Windows' @($j, $c) 'AMB_SEAL_LOCK_WAIT=2'
+    $n1 = [IO.File]::ReadAllLines($sf).Count
+    $still = (Test-Path -LiteralPath $lk) -and ([IO.File]::ReadAllText($lk).Trim() -eq $lkTxt)
+    if ($rc -eq 1 -and $n1 -eq $n0 -and $still) { Ok 'X-08 Cerrojo reciente de Windows: Linux no sella (codigo 1, sin sello nuevo)' } else { Ko 'X-08 Cerrojo reciente' "rc=$rc sellos $n0 -> $n1 cerrojo intacto=$still" }
+    # Cerrojo caducado (mtime de hace 10 minutos): Linux lo anota, lo elimina y sella.
+    & wsl.exe -d $Distro -u root -e touch -d '10 minutes ago' (ToWsl $lk)
+    $rc = SealLin 'Sello Linux tras cerrojo caducado' @($j, $c) 'AMB_SEAL_LOCK_WAIT=2'
+    $lines = [IO.File]::ReadAllLines($sf)
+    $rl = VerLin $mapW2L
+    $note = $lines[$lines.Count - 1] -match 'cerrojo de sellado CADUCADO' -and $lines[$lines.Count - 1].Contains($lkTxt)
+    if ($rc -eq 0 -and $lines.Count -eq ($n0 + 1) -and -not (Test-Path -LiteralPath $lk) -and $note -and $rl[0] -eq 0) { Ok 'X-09 Cerrojo caducado: se anota en el sello, se elimina y Linux sella (la cadena verifica)' } else { Ko 'X-09 Cerrojo caducado' "rc=$rc sellos $n0 -> $($lines.Count) nota=$note verifica=$($rl[0])" }
 }
 catch { Ko 'X-00 Ejecucion' $_.Exception.Message }
 finally {

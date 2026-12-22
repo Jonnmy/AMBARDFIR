@@ -699,6 +699,326 @@ $hvTxt = [System.IO.File]::ReadAllText((Join-Path $Root 'Sistema\lib\hv_savedsta
 $hg = [array]::IndexOf($BatLines, ':HVCV_GENERIC'); $hgTxt = ($BatLines[$hg..($hg + 12)] -join "`n")
 $ok46 = ($hvTxt -match 'FileMode\]::CreateNew') -and ($hvTxt -notmatch 'FileMode\]::Create,') -and ($hgTxt -match 'call :MARK_PARTIAL "!_hvraw!"') -and (($BatLines -join "`n") -match 'if exist "!_hvraw!" call :UTCNOW _hvraw_ts COMPACT')
 Report 'F-46' 'N5: el conversor abre la salida con CreateNew, el .bat elige nombre nuevo si existe y marca *_PARCIAL tras un fallo (comprobacion literal)' $ok46 ''
+# ---- F-47 F-09: SHA-256 SIEMPRE; MD5/SHA-1 solo como anadido; sin opcion "sin hash" --
+# Menu LITERAL de :HASH_EVIDENCE (hasta :HE_REUSA) + :HE_ALGOS literal, y :ASK_HASH_ALGO
+# literal. Entradas: Enter, 1, 2, 3, 4 (ya invalida) seguido de 3.
+$hs47 = [array]::IndexOf($BatLines, ':HASH_EVIDENCE'); $hr47 = [array]::IndexOf($BatLines, ':HE_REUSA')
+$heMenu47 = @($BatLines[$hs47..($hr47 - 1)]) + @(':HE_REUSA', ':HE_APLICA', 'call :HE_ALGOS', 'echo R=[!HE_MODO!] A1=[!_he_algo!] L1=[!_he_lbl1!] A2=[!_he_alg2!] L2=[!_he_lbl2!] SW=[!_he_hmfsw!]', 'exit /b 0')
+$r47 = $heMenu47 + (Get-Routine 'HE_ALGOS' 1) + (Get-Routine 'ASK_HASH_ALGO' 1) + @(':MSG_INVALID', 'echo INVALIDA', 'exit /b 0')
+$body = @()
+for ($k = 1; $k -le 5; $k++) { $body += @('set "HE_MODO="', 'call :HASH_EVIDENCE FILE "x" "" "r.txt" "L"') }
+for ($k = 1; $k -le 4; $k++) { $body += @('set "HE_MODO="', 'call :ASK_HASH_ALGO', 'echo H=[!HE_MODO!] S=[!_HA_SHA256!] M=[!_HA_MD5!] S1=[!_HA_SHA1!] N=[!_HA_NINGUNO!] T=[!_HA_TXT!]') }
+foreach ($lg in 'MD5', 'SHA1', 'NINGUNO') { $body += @(('set "HE_MODO=' + $lg + '"'), 'call :HE_ALGOS', ('echo G=[' + $lg + '] A1=[!_he_algo!] A2=[!_he_alg2!]')) }
+$o = Invoke-Harness 'h_hash_f09' $body $r47 "`r`n1`r`n2`r`n3`r`n4`r`n3`r`n`r`n1`r`n2`r`n4`r`n2`r`n"
+$rl47 = @($o -split "`r?`n" | Where-Object { $_ -match 'R=\[' } | ForEach-Object { $_.Substring($_.IndexOf('R=[')) })
+$sw0 = '/MD5 0 /SHA1 0 /CRC32 0 /SHA256 1 /SHA512 0 /SHA384 0'
+$exp47 = @(('R=[SHA256] A1=[SHA256] L1=[SHA-256] A2=[] L2=[] SW=[' + $sw0 + ']'), 'R=[SHA256_MD5] A1=[SHA256] L1=[SHA-256] A2=[MD5] L2=[MD5] SW=[/MD5 1 /SHA1 0 /CRC32 0 /SHA256 1 /SHA512 0 /SHA384 0]',
+           'R=[SHA256_SHA1] A1=[SHA256] L1=[SHA-256] A2=[SHA1] L2=[SHA1] SW=[/MD5 0 /SHA1 1 /CRC32 0 /SHA256 1 /SHA512 0 /SHA384 0]', ('R=[SHA256] A1=[SHA256] L1=[SHA-256] A2=[] L2=[] SW=[' + $sw0 + ']'), ('R=[SHA256] A1=[SHA256] L1=[SHA-256] A2=[] L2=[] SW=[' + $sw0 + ']'))
+$bad = @(); for ($i = 0; $i -lt $exp47.Count; $i++) { if ($rl47.Count -le $i -or $rl47[$i].Trim() -ne $exp47[$i]) { $bad += "R$($i+1)" } }
+foreach ($x in @('H=\[SHA256\] S=\[1\] M=\[\] S1=\[\] N=\[\] T=\[SHA-256\]', 'H=\[SHA256_MD5\] S=\[1\] M=\[1\] S1=\[\] N=\[\] T=\[SHA-256 \+ MD5\]', 'H=\[SHA256_SHA1\] S=\[1\] M=\[\] S1=\[1\] N=\[\] T=\[SHA-256 \+ SHA-1\]', 'G=\[MD5\] A1=\[SHA256\] A2=\[MD5\]', 'G=\[SHA1\] A1=\[SHA256\] A2=\[SHA1\]', 'G=\[NINGUNO\] A1=\[SHA256\] A2=\[\]')) { if ($o -notmatch $x) { $bad += $x.Substring(0, 12) } }
+if (([regex]::Matches($o, 'H=\[SHA256_SHA1\]')).Count -ne 2 -or $o -notmatch 'INVALIDA' -or $o -notmatch 'Ingrese 1, 2 o 3') { $bad += 'opcion4' }
+$batAll = ($BatLines -join "`n")
+if ($batAll -match '(?m)^:HE_SKIP|goto HE_SKIP|goto HA_NINGUNO|set "HE_MODO=(NINGUNO|MD5|SHA1)"|\[4\] No - ') { $bad += 'restos sin-hash' }
+Report 'F-47' 'F-09: el menu de hash (HASH_EVIDENCE y ASK_HASH_ALGO) da SIEMPRE SHA-256; MD5/SHA-1 solo se anaden; "4"/sin hash ya no existe; HE_MODO heredado se mapea a SHA-256' ($bad.Count -eq 0) ("fallos: [{0}] {1}" -f ($bad -join ','), ($rl47 -join ' | '))
+# ---- F-48 F-05/F-06: linea de robocopy con /DCOPY:DAT /XJ y /B solo elevado -----
+$rf48 = Get-Routine 'RBC_FLAGS' 1
+# [fix 1] La linea de robocopy usa RBC_SRC (raiz de unidad "C:" -> "C:\."): se toman
+# LITERALES las dos lineas que lo fijan ($rsF) y la del comando ($rlF).
+$iF48 = -1; for ($i = 0; $i -lt $BatLines.Count; $i++) { if ($BatLines[$i] -match '^>"!ACQ_CMD!" echo robocopy "!RBC_SRC!"') { $iF48 = $i; break } }
+$rlF = $BatLines[$iF48]; $rsF = @($BatLines[($iF48 - 2)..($iF48 - 1)])
+$rlA = ($BatLines | Where-Object { $_ -match '^>"!ACQ_CMD!" echo robocopy "!_rbc_dir!"' } | Select-Object -First 1)
+$env:AMB_T_RC = Join-Path $OutDir 'rbc48_cmd.txt'
+$body = @('set "ACQ_CMD=%AMB_T_RC%"', 'set "LOG_SRC_Q=C:\Orig en"', 'set "LOG_COPY_DEST=E:\Dest"', 'set "RBC_LOG=E:\r.log"', 'set "_rbc_dir=C:\D"', 'set "_rbc_file=f.txt"')
+foreach ($c in @(@('1', '26100', $rlF, 'C:\Orig en'), @('', '26100', $rlF, 'C:\Orig en'), @('', '7601', $rlF, 'C:\Orig en'), @('1', '26100', $rlA, 'C:\Orig en'), @('', '26100', $rlF, 'C:'))) { $pre = @(); if ($c[2] -eq $rlF) { $pre = $rsF }; $body += @(('set "IS_ADMIN=' + $c[0] + '"'), ('set "WIN_BUILD=' + $c[1] + '"'), ('set "LOG_SRC_Q=' + $c[3] + '"'), 'call :RBC_FLAGS') + $pre + @($c[2], 'type "!ACQ_CMD!"') }
+$o = Invoke-Harness 'h_rbc_flags' $body $rf48
+$env:AMB_T_RC = $null
+$l48 = @($o -split "`r?`n" | Where-Object { $_ -match '^robocopy ' })
+$ok48 = ($rsF[0] -eq 'set "RBC_SRC=!LOG_SRC_Q!"') -and ($l48.Count -eq 5) -and ($l48[0] -match '^robocopy "C:\\Orig en" "E:\\Dest" ') -and ($l48[4] -match '^robocopy "C:\\\." "E:\\Dest" /E /COPY:DAT ') -and ($l48[0] -match ' /E /COPYALL /B /DCOPY:DAT /XJ /R:1 ') -and ($l48[1] -match ' /E /COPY:DAT /DCOPY:DAT /XJ /R:1 ') -and ($l48[1] -notmatch ' /B ') -and ($l48[2] -match ' /COPY:DAT /DCOPY:T /XJ ') -and ($l48[2] -notmatch ' /B ') -and ($l48[3] -match '"f\.txt" /COPYALL /B /DCOPY:DAT /XJ ')
+Report 'F-48' 'F-05/F-06: robocopy lleva /DCOPY:DAT /XJ siempre (DCOPY:T antes de Windows 8) y /B solo con el proceso elevado (carpeta y archivo); la raiz de unidad "C:" se pasa como "C:\."' $ok48 ($l48 -join ' | ')
+# ---- F-49 F-05/F-06: lista SHA-256 del origen y comparacion con la copia ---------
+# Bloque LITERAL de :ADQ_LOG_RBC_RUN (lista previa -> robocopy -> comparacion) con las
+# rutinas literales :RBC_FLAGS/:RBC_SRC_LIST/:RBC_COMPARE y robocopy REAL (sin /B: sin
+# elevar). :ACQUIRE es un stub que ejecuta la linea como el wrapper (cmd /d /s /c) y,
+# tras robocopy, un gancho que altera la copia. Nombres con espacios & ( ) % ! ^ y un
+# punto de union (debe quedar EXCLUIDO, como hace /XJ). Las rutas llegan por set /p.
+$src49 = Join-Path $OutDir 'rbc49 orig & (x) %y% !z! ^w'; $dst49 = Join-Path $OutDir 'rbc49 dest & (x) %y% !z! ^w'
+foreach ($p in $src49, $dst49) { if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force } }
+New-Item -ItemType Directory -Force -Path (Join-Path $src49 'sub (1)'), $dst49 | Out-Null
+[System.IO.File]::WriteAllText((Join-Path $src49 'a b&c.txt'), 'contenido a')
+[System.IO.File]::WriteAllBytes((Join-Path $src49 'sub (1)\d!e%f^g.bin'), [byte[]](0..255))
+[System.IO.File]::WriteAllText((Join-Path $src49 'sub (1)\vacio.txt'), '')
+& cmd.exe /d /c ('mklink /J "' + (Join-Path $src49 'enlace') + '" "' + (Join-Path $src49 'sub (1)') + '"') | Out-Null
+$hashPs = Join-Path $Root 'Sistema\lib\source_hash.ps1'
+$rs49 = [array]::IndexOf($BatLines, ':ADQ_LOG_RBC_RUN'); $re49 = $rs49; while ($BatLines[$re49] -ne 'call :RBC_COMPARE') { $re49++ }
+$ls49 = [array]::IndexOf($BatLines, ':RBC_SRC_LIST'); $le49 = [array]::IndexOf($BatLines, ':RCM_FAIL'); while ($BatLines[$le49] -notmatch '^exit /b') { $le49++ }
+$acq49 = @(':ACQUIRE', 'set "_st_c="', '<"%~2" set /p "_st_c="', '"%COMSPEC%" /d /s /c "!_st_c!"', 'set "_st_el=!errorlevel!"', 'del /f /q "%~2" >nul 2>&1', 'if "%~1"=="Adquisicion_Logica_Robocopy" if defined AMB_T_HOOK powershell -NoProfile -ExecutionPolicy Bypass -File "%AMB_T_HOOK%"', 'exit /b !_st_el!', ':NEWGUID', 'set "%~1=%RANDOM%%RANDOM%"', 'exit /b 0')
+$rt49 = $rf48 + @($BatLines[$ls49..$le49]) + $acq49
+function Invoke-Rbc49([string]$name, [string]$logName, [string]$ps) {
+    New-Item -ItemType Directory -Force -Path (Join-Path $dst49 $logName) | Out-Null
+    $b = @(('set "PS_AVAILABLE=' + $ps + '"'), 'set "PS_VER=5"', 'set /p HASH_PS1=', 'set /p LOG_SRC_Q=', 'set /p LOG_DEST=', ('set "LOG_NAME=' + $logName + '"'), 'set "LOG_SRC_TYPE=FOLDER"', 'set "IS_ADMIN="', 'set "WIN_BUILD=26100"',
+           'set "LOG_COPY_DEST=!LOG_DEST!\!LOG_NAME!"', 'set "RBC_LOG=!LOG_DEST!\!LOG_NAME!_robocopy.log"', 'call :RBC_FLAGS', 'call :NEWGUID ACQ_GUID', 'set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"') + $rsF + @($rlF) +
+         @($BatLines[$rs49..$re49]) + @('echo ST=[!RBC_STATE!] ND=[!RBC_NDISC!] LISTA=[!RBC_SRCLIST_OK!] RBC=[!RBC_ERR!]')
+    return (Invoke-Harness $name $b $rt49 ($hashPs + "`r`n" + $src49 + "`r`n" + $dst49 + "`r`n"))
+}
+$oA = Invoke-Rbc49 'h_rbc49a' 'ev1' '1'
+$hook = Join-Path $OutDir 'hook49.ps1'
+[System.IO.File]::WriteAllText($hook, ("[System.IO.File]::WriteAllText('" + (Join-Path $dst49 'ev2\a b&c.txt') + "', 'ALTERADO')`r`n[System.IO.File]::Delete('" + (Join-Path $dst49 'ev2\sub (1)\d!e%f^g.bin') + "')`r`n"), (New-Object System.Text.UTF8Encoding($true)))
+$env:AMB_T_HOOK = $hook
+$oB = Invoke-Rbc49 'h_rbc49b' 'ev2' '1'
+$env:AMB_T_HOOK = $null
+$oC = Invoke-Rbc49 'h_rbc49c' 'ev3' ''
+$cmpA = Join-Path $dst49 'ev1_comparacion_sha256.txt'; $cmpB = Join-Path $dst49 'ev2_comparacion_sha256.txt'; $lstA = Join-Path $dst49 'ev1_origen_sha256.txt'
+$tA = ''; if (Test-Path -LiteralPath $cmpA) { $tA = [System.IO.File]::ReadAllText($cmpA) }
+$tB = ''; if (Test-Path -LiteralPath $cmpB) { $tB = [System.IO.File]::ReadAllText($cmpB) }
+$tL = ''; if (Test-Path -LiteralPath $lstA) { $tL = [System.IO.File]::ReadAllText($lstA) }
+$shaA = (Get-FileHash -LiteralPath (Join-Path $src49 'a b&c.txt') -Algorithm SHA256).Hash.ToLowerInvariant()
+$okA49 = ($oA -match 'ST=\[COMPLETA\] ND=\[0\] LISTA=\[1\] RBC=\[0\]') -and $tA.Contains('COINCIDEN=3') -and $tA.Contains('EXCLUIDOS_XJ=1') -and $tL.Contains($shaA + "`t11`ta b&c.txt") -and $tL.Contains("`t256`tsub (1)\d!e%f^g.bin") -and $tL.Contains("EXCLUIDO`t-`tenlace") -and -not (Test-Path -LiteralPath (Join-Path $dst49 'ev1\enlace'))
+$okB49 = ($oB -match 'ST=\[PARCIAL\] ND=\[2\] LISTA=\[1\] RBC=\[0\]') -and $tB.Contains('DISTINTOS=1') -and $tB.Contains('AUSENTES=1') -and $tB.Contains('  DISTINTO | a b&c.txt |') -and $tB.Contains('  AUSENTE | sub (1)\d!e%f^g.bin |')
+$okC49 = ($oC -match 'ST=\[NOVERIF\] ND=\[N/D\] LISTA=\[\] RBC=\[0\]') -and -not (Test-Path -LiteralPath (Join-Path $dst49 'ev3_comparacion_sha256.txt'))
+Report 'F-49' 'F-05/F-06: lista SHA-256 del origen antes de copiar; arbol identico = COMPLETA; un archivo alterado y otro ausente = PARCIAL con 2; sin PowerShell = NO VERIFICADA; nombres con & ( ) % ! ^ y espacios; punto de union excluido (/XJ)' ($okA49 -and $okB49 -and $okC49) ("identico={0} alterado={1} sin_ps={2} | {3} | {4} | {5}" -f $okA49, $okB49, $okC49, (($oA -split "`r?`n" | Where-Object { $_ -match '^ST=' }) -join ''), (($oB -split "`r?`n" | Where-Object { $_ -match '^ST=' }) -join ''), (($oC -split "`r?`n" | Where-Object { $_ -match '^ST=' }) -join ''))
+# ---- F-50 F-11/S-04: relectura del origen tras la imagen -------------------------
+# :ADQ_SRC_REREAD LITERAL con un "origen" sintetico (archivo de 3 MiB + 123 bytes, no un
+# disco) y :ADQ_MARK_PARTIAL literal. dd estatico: igual / distinto; dd vivo: no
+# verificable; dc3dd y ewfacquire: hash del log de la herramienta (S-04) igual, y
+# dc3dd rechazado con N.
+$d50 = Join-Path $OutDir 'dd50 (x) & y'
+if (Test-Path -LiteralPath $d50) { Remove-Item -LiteralPath $d50 -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $d50 | Out-Null
+$src50 = Join-Path $d50 'origen sintetico.bin'
+$rnd = New-Object byte[] (3145728 + 123); (New-Object System.Random 50).NextBytes($rnd)
+[System.IO.File]::WriteAllBytes($src50, $rnd)
+$sha50 = (Get-FileHash -LiteralPath $src50 -Algorithm SHA256).Hash.ToLowerInvariant()
+[System.IO.File]::WriteAllBytes((Join-Path $d50 'iguala.dd'), $rnd)
+$rnd2 = [byte[]]$rnd.Clone(); $rnd2[2000000] = [byte](($rnd2[2000000] + 1) % 256)
+[System.IO.File]::WriteAllBytes((Join-Path $d50 'distinta.dd'), $rnd2)
+[System.IO.File]::WriteAllBytes((Join-Path $d50 'viva.dd'), $rnd)
+[System.IO.File]::WriteAllBytes((Join-Path $d50 'dc3.dd'), $rnd); [System.IO.File]::WriteAllText((Join-Path $d50 'dc3.log'), "dc3dd 7.2.646 started`r`n   $sha50 (sha256)`r`n")
+[System.IO.File]::WriteAllBytes((Join-Path $d50 'dc3n.dd'), $rnd); [System.IO.File]::WriteAllText((Join-Path $d50 'dc3n.log'), "   $sha50 (sha256)`r`n")
+[System.IO.File]::WriteAllBytes((Join-Path $d50 'ewf.E01'), [byte[]](1..64)); [System.IO.File]::WriteAllText((Join-Path $d50 'ewf_ewfacquire.log'), "MD5 hash calculated over data:`t`t2087d5d6dec16478f2aea8afc94b10f8`r`nSHA256 hash calculated over data:`t$($sha50.ToUpper())`r`n")
+$asr = @($BatLines[([array]::IndexOf($BatLines, ':ADQ_SRC_REREAD'))..([array]::IndexOf($BatLines, ':ASR_END') + 1)])
+$rt50 = $asr + (Get-Routine 'ADQ_MARK_PARTIAL' 1) + $acq49 + @(':UTCNOW', 'set "%~1=20261220_000000Z"', 'exit /b 0')
+$cases50 = @(@{ n = 'IGUAL'; img = 'iguala'; tool = 'dd'; live = '0'; ext = '.dd'; inp = ''; want = 'RES=\[COINCIDE\] HM=\[\]' },
+             @{ n = 'DISTINTA'; img = 'distinta'; tool = 'dd'; live = '0'; ext = '.dd'; inp = ''; want = 'RES=\[DISTINTO\] HM=\[PARCIAL\]' },
+             @{ n = 'VIVA'; img = 'viva'; tool = 'dd'; live = '1'; ext = '.dd'; inp = ''; want = 'RES=\[VIVO\] HM=\[NOVERIF\]' },
+             @{ n = 'DC3DD'; img = 'dc3'; tool = 'dc3dd'; live = '0'; ext = '.dd'; inp = "`r`n"; want = 'RES=\[COINCIDE\] HM=\[\]' },
+             @{ n = 'DC3DD_N'; img = 'dc3n'; tool = 'dc3dd'; live = '0'; ext = '.dd'; inp = "N`r`n"; want = 'RES=\[OMITIDA\] HM=\[\]' },
+             @{ n = 'EWF'; img = 'ewf'; tool = 'ewf'; live = '0'; ext = '.E01'; inp = "`r`n"; want = 'RES=\[COINCIDE\] HM=\[\]' })
+$res50 = @(); $ok50 = $true
+foreach ($c in $cases50) {
+    $b = @('set "PS_AVAILABLE=1"', 'set "PS_VER=5"', 'set /p HASH_PS1=', 'set /p DRV_PATH=', 'set /p DEST=', ('set "IMG_NAME=' + $c.img + '"'), ('set "ADQ_TOOL=' + $c.tool + '"'), ('set "ADQ_SRC_LIVE=' + $c.live + '"'), 'set "ADQ_SRC_STATE_TXT=prueba sintetica"', 'set "ADQ_EL=0"', 'set "SRC_SIZE=3145851"',
+           ('set "_cac_img=!DEST!\!IMG_NAME!' + $c.ext + '"'), 'set "EWF_LOG=!DEST!\!IMG_NAME!_ewfacquire.log"', 'set "_CAC_HMODE="', 'call :ADQ_SRC_REREAD', 'echo RES=[!_ASR_RES!] HM=[!_CAC_HMODE!]')
+    $o = Invoke-Harness ('h_asr_' + $c.n) $b $rt50 ($hashPs + "`r`n" + $src50 + "`r`n" + $d50 + "`r`n" + $c.inp)
+    $rep = Join-Path $d50 ($c.img + '_RELECTURA_ORIGEN.txt'); $rt = ''; if (Test-Path -LiteralPath $rep) { $rt = [System.IO.File]::ReadAllText($rep) }
+    $hit = ($o -match $c.want)
+    if ($c.n -eq 'IGUAL') { $hit = $hit -and $rt.Contains('ESTADO=COINCIDE') -and $rt.Contains('SHA256_ORIGEN=' + $sha50) -and $rt.Contains('SHA256_IMAGEN=' + $sha50) -and $rt.Contains('BYTES_ORIGEN=3145851') }
+    if ($c.n -eq 'DISTINTA') { $hit = $hit -and $rt.Contains('ESTADO=DISTINTO') -and (@(Get-ChildItem -LiteralPath $d50 -Filter 'distinta_PARCIAL_*.txt').Count -eq 1) }
+    if ($c.n -eq 'VIVA') { $hit = $hit -and ($rt -eq '') -and ($o -match 'TRANSFERENCIA NO VERIFICABLE') }
+    if ($c.n -eq 'DC3DD' -or $c.n -eq 'EWF') { $hit = $hit -and $rt.Contains('REFERENCIA=SHA256:' + $sha50) }
+    if ($c.n -eq 'DC3DD_N') { $hit = $hit -and ($rt -eq '') }
+    $res50 += ('{0}:{1}' -f $c.n, $hit); $ok50 = $ok50 -and $hit
+}
+Remove-Item -LiteralPath $d50 -Recurse -Force -ErrorAction SilentlyContinue
+Report 'F-50' 'F-11/S-04: relectura del origen (sintetico): dd igual = COINCIDE; distinto = PARCIAL con testigo; vivo = transferencia no verificable (NOVERIF); dc3dd/ewfacquire contra el hash de su log; N = omitida' $ok50 ($res50 -join ' ')
+# ---- F-51 cerrojo de sellado entre sistemas (archivo Forensic_Seals.lock) --------
+$d51 = Join-Path $OutDir 'sello cerrojo (x) & y'; if (Test-Path -LiteralPath $d51) { Remove-Item -LiteralPath $d51 -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $d51 | Out-Null
+$g51 = Join-Path $d51 'diario.log'; [System.IO.File]::WriteAllText($g51, "a`r`n")
+$sf51 = Join-Path $d51 'Forensic_Seals.jsonl'; $lk51 = Join-Path $d51 'Forensic_Seals.lock'
+# (a) cerrojo vigente de otro sistema: rc 1, sin sello y el cerrojo ajeno intacto.
+$lc51 = 'linux|otro-equipo|4242|' + [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
+[System.IO.File]::WriteAllText($lk51, $lc51 + "`n", (New-Object System.Text.ASCIIEncoding))
+$ra51 = Invoke-Seal $d51 $g51 '700'
+$okA51 = ($ra51.rc -eq 1) -and -not (Test-Path -LiteralPath $sf51) -and ($ra51.out -eq '') -and (Test-Path -LiteralPath $lk51) -and ([System.IO.File]::ReadAllText($lk51).Trim() -eq $lc51)
+# (b) cerrojo caducado (LastWriteTime 10 min atras): se anota, se elimina y se sella.
+(Get-Item -LiteralPath $lk51).LastWriteTimeUtc = [DateTime]::UtcNow.AddMinutes(-10)
+$rb51 = Invoke-Seal $d51 $g51 '3000'
+$s51 = ''; if (Test-Path -LiteralPath $sf51) { $s51 = [System.IO.File]::ReadAllText($sf51) }
+$okB51 = ($rb51.rc -eq 0) -and ($rb51.out -match '^1 [0-9a-f]{64}$') -and -not (Test-Path -LiteralPath $lk51) -and $s51.Contains('CADUCADO') -and $s51.Contains('linux|otro-equipo|4242') -and ($rb51.err -match 'CADUCADO')
+# (c) sello normal: el cerrojo no queda en disco y la cadena verifica.
+$rc51 = Invoke-Seal $d51 $g51 ''
+$v51 = Seal-Verify $d51
+$okC51 = ($rc51.rc -eq 0) -and ($rc51.out -match '^2 [0-9a-f]{64}$') -and -not (Test-Path -LiteralPath $lk51) -and ($v51.rc -eq 0)
+Remove-Item -LiteralPath $d51 -Recurse -Force -ErrorAction SilentlyContinue
+Report 'F-51' 'Cerrojo de sellado entre sistemas: lock vigente = rc 1 sin sello (lock ajeno intacto); lock caducado (10 min) = anotado en el sello, eliminado y sello escrito; tras un sello normal no queda lock; la cadena verifica' ($okA51 -and $okB51 -and $okC51) ("vigente: rc={0} sello={1}; caducado: rc={2} lock={3}; normal: rc={4} lock={5} verify={6}" -f $ra51.rc, (Test-Path -LiteralPath $sf51), $rb51.rc, (Test-Path -LiteralPath $lk51), $rc51.rc, (Test-Path -LiteralPath $lk51), $v51.rc)
+# ---- F-52 D-12: VMState por CLAVE, no por findstr "^VMState=" ---------------
+# :VBOX_GET_VMSTATE LITERAL contra un VBoxManage FALSO (.cmd) que imprime VMState= y
+# VMStateChangeTime= (lo que hace el real). Antes ganaba la fecha y la VM nunca era
+# adquirible. Ademas: ninguna linea for /f del .bat filtra con findstr "^..." (barrido).
+$d52 = Join-Path $OutDir 'vbox52 (x) & y'; New-Item -ItemType Directory -Force -Path $d52 | Out-Null
+$fk52 = Join-Path $d52 'VBoxManage falso.cmd'
+[System.IO.File]::WriteAllText($fk52, ("@echo off`r`necho name=`"VM x`"`r`necho VMState=`"poweroff`"`r`necho VMStateChangeTime=`"2026-12-13T16:04:59.000000000`"`r`necho CfgFile=`"C:\\VMs\\x\\x.vbox`"`r`nexit /b 0`r`n"))
+$env:AMB_T_VB = $fk52
+$o = Invoke-Harness 'h_vmstate52' @('set "VBOX_EXE=%AMB_T_VB%"', 'call :VBOX_GET_VMSTATE "u-1"', 'echo ST=[!VBOX_VMSTATE!]') (Get-Routine 'VBOX_GET_VMSTATE' 1)
+$env:AMB_T_VB = $null
+$caret52 = @($BatLines | Where-Object { $_ -match '^\s*for /f' -and $_ -match 'findstr[^`'')]*"\^' })
+$ok52 = ($o -match 'ST=\[poweroff\]') -and ($caret52.Count -eq 0)
+Report 'F-52' 'D-12: VMState se toma por la clave exacta (VMStateChangeTime= ya no gana); ningun for /f del .bat filtra con findstr "^..."' $ok52 ("{0} | for/f con findstr ""^"": {1}" -f (($o -split "`r?`n" | Where-Object { $_ -match '^ST=' }) -join ''), $caret52.Count)
+# ---- F-53 D-16: findstr sobre informes con nombre NO ASCII (CP 65001) --------
+# Lineas LITERALES de :HASH_EVIDENCE que comprueban el informe y cuentan sus hashes,
+# sobre "rep_Ñandú & (x).txt" con chcp 65001. Control: la forma antigua (archivo como
+# argumento de findstr) no lo abre en este sistema. Barrido: ningun findstr del .bat
+# recibe ya un archivo "!variable!" como argumento.
+$rp53 = Join-Path $OutDir ("rep_" + [char]0xD1 + "and" + [char]0xFA + " & (x).txt")
+[System.IO.File]::WriteAllText($rp53, "# cabecera`r`nSHA-256           : 0a1b2c`r`nSHA-256           : 3d4e5f`r`n", (New-Object System.Text.ASCIIEncoding))
+$ix53 = -1; for ($i = 0; $i -lt $BatLines.Count; $i++) { if ($BatLines[$i] -eq 'if not exist "!_he_report!" goto HE_HMF_NOHASH') { $ix53 = $i; break } }
+$cn53 = @($BatLines | Where-Object { $_ -match '^<"!_he_report!" findstr .* > "!_he_ch!"' })[0]
+$env:AMB_T_REP = $rp53
+$b53 = @('chcp 65001 >nul', 'set "_he_report=%AMB_T_REP%"', 'set "_he_lbl1=SHA-256"', 'set "_he_lbl2="', 'findstr /r /c:"!_he_lbl1! *: *[0-9a-fA-F]" "!_he_report!" >nul 2>&1', 'echo VIEJO=[!errorlevel!]', 'set "_he_ch=%TEMP%\amb53_%RANDOM%.txt"', $cn53, 'set "_n=0"', 'for /f "usebackq delims=" %%L in ("!_he_ch!") do set /a _n+=1', 'del "!_he_ch!" >nul 2>&1', 'echo N=[!_n!]') + @($BatLines[$ix53..($ix53 + 4)]) + @('goto HE_HMF_DECLARE', ':HE_HMF_NOHASH', 'echo R=[SIN_HASH]', 'exit /b 0', ':HE_HMF_DECLARE', 'echo R=[DECLARADO]', 'exit /b 0')
+$o = Invoke-Harness 'h_nonascii53' $b53 @()
+$env:AMB_T_REP = $null
+$left53 = @($BatLines | Where-Object { $_ -notmatch '^\s*(::|rem\s)' -and $_ -match 'findstr [^<|]*"[^"]*" "![A-Za-z_]+!"' })
+$ok53 = ($ix53 -ge 0) -and ($o -match 'R=\[DECLARADO\]') -and ($o -match 'N=\[2\]') -and ($left53.Count -eq 0)
+Remove-Item -LiteralPath $rp53 -Force -ErrorAction SilentlyContinue
+Report 'F-53' 'D-16: el informe "rep_Nandu & (x).txt" (con tilde y ene) se lee por stdin con CP 65001: hash declarado y 2 lineas contadas; ningun findstr recibe un archivo como argumento' $ok53 ("{0} (control forma antigua: {1}); findstr con archivo-argumento restantes: {2}" -f (($o -split "`r?`n" | Where-Object { $_ -match '^(R|N)=' }) -join ' '), (($o -split "`r?`n" | Where-Object { $_ -match '^VIEJO=' }) -join ''), $left53.Count)
+# ---- F-54 7: adb pull con codigo 0 y "0 files pulled" -----------------------
+# Bloque LITERAL de :ADB_NAV_DO_ACQ desde :ACQUIRE hasta el asiento "Artefacto ADB
+# adquirido" y las rutinas literales :ADB_PULL_*; :ACQUIRE es un stub que imita a adb:
+# vacio (crea carpetas vacias, codigo 0), ok (1 archivo, codigo 0), parcial (1 archivo,
+# codigo 1) y error (nada, codigo 1).
+$ia54 = -1; for ($i = 0; $i -lt $BatLines.Count; $i++) { if ($BatLines[$i] -eq 'call :ACQUIRE "ADB_Pull_Logico" "!ACQ_CMD!"') { $ia54 = $i; break } }
+$ib54 = $ia54; while ($ib54 -lt $BatLines.Count -and $BatLines[$ib54] -notmatch '^call :LOG_EVENT "Artefacto ADB adquirido') { $ib54++ }
+$pa54 = [array]::IndexOf($BatLines, ':ADB_PULL_NONZERO'); $pb54 = [array]::IndexOf($BatLines, ':ADB_NAV_DO_ACQ')
+$acq54 = @(':ACQUIRE', 'set "ACQ_LAST_RAWRC=0"', 'if "%AMB_T_MODE%"=="vacio" mkdir "!adb_acq_dest!\data\misc" >nul 2>&1', 'if "%AMB_T_MODE%"=="ok" mkdir "!adb_acq_dest!" >nul 2>&1', 'if "%AMB_T_MODE%"=="ok" >"!adb_acq_dest!\f.txt" echo hola', 'if "%AMB_T_MODE%"=="parcial" mkdir "!adb_acq_dest!" >nul 2>&1', 'if "%AMB_T_MODE%"=="parcial" >"!adb_acq_dest!\g.txt" echo hola', 'if "%AMB_T_MODE%"=="parcial" set "ACQ_LAST_RAWRC=1"', 'if "%AMB_T_MODE%"=="parcial" exit /b 1', 'if "%AMB_T_MODE%"=="error" set "ACQ_LAST_RAWRC=1"', 'if "%AMB_T_MODE%"=="error" exit /b 1', 'exit /b 0',
+    ':HASH_EVIDENCE', 'echo HASH=[%~1][%~5][%~6]', 'exit /b 0', ':ADB_NAV_BROWSE', 'echo FIN=[NAVEGADOR]', 'exit /b 0')
+$res54 = @{}
+foreach ($m in 'vacio', 'ok', 'parcial', 'error') {
+    $dd = Join-Path $OutDir ('adb54 ' + $m + ' (x) & y'); if (Test-Path -LiteralPath $dd) { Remove-Item -LiteralPath $dd -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $dd | Out-Null
+    $env:AMB_T_MODE = $m; $env:AMB_T_ADB = Join-Path $dd 'data'
+    $hl = Join-Path $OutDir 'harness_log.txt'; $l0 = 0; if (Test-Path -LiteralPath $hl) { $l0 = @([System.IO.File]::ReadAllLines($hl)).Count }
+    $b54 = @('set "adb_acq_dest=%AMB_T_ADB%"', 'set "adb_pull_src=/data"') + @($BatLines[$ia54..$ib54]) + @('echo FIN=[ADQUIRIDO]')
+    $o = Invoke-Harness ('h_adb54_' + $m) $b54 ($acq54 + @($BatLines[$pa54..($pb54 - 1)])) ("`r`n" * 5)
+    $lg = ''; if (Test-Path -LiteralPath $hl) { $lg = (@([System.IO.File]::ReadAllLines($hl)) | Select-Object -Skip $l0) -join ' | ' }
+    $res54[$m] = @{ o = $o; log = $lg; exists = (Test-Path -LiteralPath $env:AMB_T_ADB) }
+    Remove-Item -LiteralPath $dd -Recurse -Force -ErrorAction SilentlyContinue
+}
+$env:AMB_T_MODE = $null; $env:AMB_T_ADB = $null
+$v = $res54['vacio']; $okV = ($v.o -match 'NO copio ningun archivo') -and ($v.o -notmatch 'Adquirido') -and ($v.o -notmatch 'HASH=') -and ($v.o -match 'FIN=\[NAVEGADOR\]') -and ($v.log -match '0 archivos copiados') -and ($v.log -notmatch 'Artefacto ADB adquirido') -and (-not $v.exists)
+$k = $res54['ok']; $okK = ($k.o -match 'Adquirido') -and ($k.log -match 'Artefacto ADB adquirido') -and ($k.o -match 'FIN=\[ADQUIRIDO\]')
+$p = $res54['parcial']; $okP = ($p.o -match 'copia PARCIAL') -and ($p.o -match 'HASH=\[FOLDER\]\[ADB_Logico_PARCIAL\]\[PARCIAL\]') -and ($p.log -notmatch 'Artefacto ADB adquirido') -and $p.exists
+$e = $res54['error']; $okE = ($e.o -match 'Error al extraer') -and ($e.o -notmatch 'HASH=') -and ($e.log -match 'ADB pull fallo')
+Report 'F-54' '7: adb pull con codigo 0 y 0 archivos = AVISO (sin "Adquirido", sin hash, carpetas vacias retiradas); con archivos = adquirido; codigo 1 con archivos = PARCIAL hasheado; codigo 1 sin nada = error' ($okV -and $okK -and $okP -and $okE) ("vacio={0} ok={1} parcial={2} error={3}" -f $okV, $okK, $okP, $okE)
+# ---- F-55 O-1: codigo REAL de robocopy en el registro -----------------------
+# :ACQUIRE, :ACQUIRE_NO_PS, :ACQ_RBC_PREP y :ACQ_RC_MAP LITERALES con el wrapper REAL
+# y robocopy REAL (sin /B); LOG_CMD/ACQ_JOURNAL son stubs que imprimen lo que reciben.
+# a) copia con archivos -> real 1, normalizado 0; b) origen inexistente -> real 16,
+# normalizado 1; c) igual que (a) por la via degradada (sin PowerShell); d) un comando
+# que no es robocopy no se reinterpreta (real 3 -> 1).
+$s55 = Join-Path $OutDir 'rbc55src'; $m55 = Join-Path $OutDir 'rbc55falta'
+New-Item -ItemType Directory -Force -Path $s55 | Out-Null; [System.IO.File]::WriteAllText((Join-Path $s55 'a.txt'), 'uno')
+$st55 = @(':TOOL_INVENTORY_ONCE', 'exit /b 0', ':UTCNOW', 'set "%~1=2026-01-01T00:00:00Z"', 'exit /b 0', ':UTCNOW_SEGS', 'set "%~1=0"', 'exit /b 0', ':LOG_CMD', 'echo LC=[%~3] RAW=[!LOG_CMD_RAWRC!] OKMAX=[!ACQ_RC_OKMAX!] CMD=[!_acq_cmd_str!]', 'set "LOG_CMD_RAWRC="', 'exit /b 0', ':ACQ_JOURNAL', 'echo AJ=[!ACQ_EL!] LR=[!ACQ_LAST_RAWRC!]', 'exit /b 0', ':JOURNAL_SEAL', 'exit /b 0')
+$rt55 = (Get-Routine 'ACQUIRE' 1) + (Get-Routine 'ACQUIRE_NO_PS' 1) + (Get-Routine 'ACQ_RBC_PREP' 1) + (Get-Routine 'ACQ_RC_MAP' 1) + $st55
+$env:AMB_T_WR = Join-Path $Root 'Sistema\lib\forensic_wrapper.ps1'; $env:AMB_T_S = $s55; $env:AMB_T_M = $m55; $env:AMB_T_D = $OutDir
+$r55 = @{}
+foreach ($c in @(@('a', '1', 'robocopy "%AMB_T_S%" "%AMB_T_D%\rbc55a" /E /R:0 /W:0 /NP ^& if errorlevel 8 (exit 1) else (exit 0)'), @('b', '1', 'robocopy "%AMB_T_M%" "%AMB_T_D%\rbc55b" /E /R:0 /W:0 /NP ^& if errorlevel 8 (exit 1) else (exit 0)'), @('c', '', 'robocopy "%AMB_T_S%" "%AMB_T_D%\rbc55c" /E /R:0 /W:0 /NP ^& if errorlevel 8 (exit 1) else (exit 0)'), @('d', '1', 'cmd /d /c exit 3'))) {
+    $b55 = @(('set "PS_AVAILABLE=' + $c[1] + '"'), 'set "PS_VER=5"', 'set "WRAPPER_PS1=%AMB_T_WR%"', 'set "CP_ACTIVE="', 'set "ACQ_NOPS_WARNED=1"', 'set "ACQ_CMD=%TEMP%\amb55_%RANDOM%%RANDOM%.tmp"', ('>"!ACQ_CMD!" echo ' + $c[2]), 'call :ACQUIRE "Prueba_O1" "!ACQ_CMD!"', 'echo RET=[!errorlevel!]')
+    $r55[$c[0]] = Invoke-Harness ('h_rbc55' + $c[0]) $b55 $rt55
+}
+$env:AMB_T_WR = $null; $env:AMB_T_S = $null; $env:AMB_T_M = $null; $env:AMB_T_D = $null
+$okA55 = ($r55['a'] -match 'LC=\[0\] RAW=\[1\] OKMAX=\[7\] CMD=\[robocopy [^\]]*/NP\]') -and ($r55['a'] -match 'AJ=\[0\] LR=\[1\]') -and ($r55['a'] -match 'RET=\[0\]') -and ($r55['a'] -notmatch 'CMD=\[[^\]]*errorlevel 8')
+$okB55 = ($r55['b'] -match 'LC=\[1\] RAW=\[16\] OKMAX=\[7\]') -and ($r55['b'] -match 'AJ=\[1\] LR=\[16\]') -and ($r55['b'] -match 'RET=\[1\]')
+$okC55 = ($r55['c'] -match 'LC=\[0\] RAW=\[1\] OKMAX=\[7\]') -and ($r55['c'] -match 'RET=\[0\]')
+$okD55 = ($r55['d'] -match 'LC=\[1\] RAW=\[3\] OKMAX=\[\]') -and ($r55['d'] -match 'RET=\[1\]')
+foreach ($x in 'rbc55src', 'rbc55a', 'rbc55c') { Remove-Item -LiteralPath (Join-Path $OutDir $x) -Recurse -Force -ErrorAction SilentlyContinue }
+Report 'F-55' 'O-1: robocopy por :ACQUIRE con el wrapper real: el codigo REAL (1 / 16) llega a Forensic_Commands.log y al diario, normalizado a 0 / 1; tambien por la via sin PowerShell; otra herramienta no se reinterpreta' ($okA55 -and $okB55 -and $okC55 -and $okD55) ("a={0} b={1} c={2} d={3} | {4}" -f $okA55, $okB55, $okC55, $okD55, (($r55['b'] -split "`r?`n" | Where-Object { $_ -match '^(LC|RET)=' }) -join ' '))
+# ---- F-56 D-13: el marcador de elevacion sobrevive al relanzamiento ----------
+# a) launch_noctrlc.ps1 REAL con un .bat espia: con AMB_ELEV_TRIED=1 el hijo recibe
+#    /ELEVADO; sin la variable, nada. b) Bloque LITERAL de elevacion del .bat con la
+#    linea de Start-Process -Verb RunAs SUSTITUIDA por un eco (nunca se pide UAC) y las
+#    dos sondas de administrador neutralizadas (simula una sesion SIN elevar aunque las
+#    pruebas corran elevadas): con AMB_ELEV_TRIED heredado no se intenta elevar.
+$sp56 = Join-Path $OutDir 'espia56 (x) & y.bat'; $ar56 = Join-Path $OutDir 'espia56_arg.txt'
+[System.IO.File]::WriteAllText($sp56, ("@echo off`r`n>`"" + $ar56 + "`" echo ARG=[%~1]`r`n"))
+$ln56 = Join-Path $Root 'Sistema\lib\launch_noctrlc.ps1'; $g56 = @{}
+foreach ($v in '1', '') {
+    if (Test-Path -LiteralPath $ar56) { Remove-Item -LiteralPath $ar56 -Force }
+    $env:AMB_ELEV_TRIED = $v; if ($v -eq '') { $env:AMB_ELEV_TRIED = $null }
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $ln56 -Bat $sp56 | Out-Null
+    $g56[$v] = ''; if (Test-Path -LiteralPath $ar56) { $g56[$v] = [System.IO.File]::ReadAllText($ar56).Trim() }
+}
+$env:AMB_ELEV_TRIED = $null
+$okA56 = ($g56['1'] -eq 'ARG=[/ELEVADO]') -and ($g56[''] -eq 'ARG=[]')
+$e0 = [array]::IndexOf($BatLines, 'set "_ELEV_TRIED="'); $e1 = $e0; while ($e1 -lt $BatLines.Count -and $BatLines[$e1] -notmatch '^:: --- Configuraci') { $e1++ }
+$blk56 = @($BatLines[$e0..($e1 - 1)] | ForEach-Object { if ($_ -match '^\s*powershell\b.*Start-Process') { '        echo UAC_PEDIDO_STUB' } elseif ($_ -match '^net session|^if not defined _ADM reg query') { 'rem sonda de administrador neutralizada por la prueba' } else { $_ } })
+$nprobe56 = @($blk56 | Where-Object { $_ -eq 'rem sonda de administrador neutralizada por la prueba' }).Count
+if (($nprobe56 -ne 2) -or (@($blk56 | Where-Object { $_ -notmatch '^\s*(rem\s|::)' -and $_ -match 'RunAs|Start-Process' }).Count -gt 0)) {
+    Report 'F-56' 'D-13: marcador de elevacion' $null 'bloque de elevacion no aislable: no se ejecuta (nunca se pide UAC desde las pruebas)'
+} else {
+    $st56 = @(':WAIT', 'exit /b 0')
+    $env:AMB_ELEV_TRIED = '1'
+    $oB = Invoke-Harness 'h_elev56b' ($blk56 + @('echo SIGUE=[!_ELEV_TRIED!][!AMB_ELEV_TRIED!]')) $st56 ("`r`n" * 3)
+    $env:AMB_ELEV_TRIED = $null
+    $oC = Invoke-Harness 'h_elev56c' ($blk56 + @('echo SIGUE=[!_ELEV_TRIED!][!AMB_ELEV_TRIED!]')) $st56 ("`r`n" * 3)
+    $okB56 = ($oB -notmatch 'UAC_PEDIDO_STUB') -and ($oB -match 'SIGUE=\[1\]\[1\]')
+    $okC56 = ($oC -match 'UAC_PEDIDO_STUB')
+    Report 'F-56' 'D-13: launch_noctrlc pasa /ELEVADO cuando ya se pidio elevacion; el .bat hijo con AMB_ELEV_TRIED heredado no vuelve a intentar elevar (sin el, si lo intentaria; RunAs sustituido por un eco)' ($okA56 -and $okB56 -and $okC56) ("lanzador con/sin marcador: [{0}] [{1}]; bloque con marcador={2} sin marcador intenta={3}" -f $g56['1'], $g56[''], $okB56, $okC56)
+}
+Remove-Item -LiteralPath $sp56, $ar56 -Force -ErrorAction SilentlyContinue
+# ---- F-57 5: clon completo, la cadena de padres del disco se recorre ---------
+# :VBOX_COPY_EXTERNAL_MEDIA y sus rutinas LITERALES contra un VBoxManage FALSO: el
+# disco adjunto es el diferencial 2, su padre el diferencial 1 (en Snapshots, dentro de
+# la carpeta) y el abuelo el base, FUERA de la carpeta: el base debe copiarse.
+$v57 = Join-Path $OutDir 'vm57 carpeta'; $b57 = Join-Path $OutDir 'discos57\base57.vdi'; $ev57 = Join-Path $OutDir 'ev57 (x)'
+New-Item -ItemType Directory -Force -Path (Join-Path $v57 'Snapshots'), (Split-Path $b57), $ev57 | Out-Null
+[System.IO.File]::WriteAllText($b57, 'BASE'); [System.IO.File]::WriteAllText((Join-Path $v57 'Snapshots\{d1}.vdi'), 'D1'); [System.IO.File]::WriteAllText((Join-Path $v57 'Snapshots\{d2}.vdi'), 'D2')
+$fk57 = Join-Path $OutDir 'VBoxManage57.cmd'
+$fkt = "@echo off`r`nif /i `"%~1`"==`"list`" goto L`r`necho name=`"vm57`"`r`necho `"SATA-ImageUUID-0-0`"=`"d2`"`r`nexit /b 0`r`n:L`r`n" +
+       "echo UUID:           b0`r`necho Parent UUID:    base`r`necho Location:       %AMB_T_B%`r`necho Storage format: VDI`r`necho.`r`n" +
+       "echo UUID:           d1`r`necho Parent UUID:    b0`r`necho Location:       %AMB_T_V%\Snapshots\{d1}.vdi`r`necho Storage format: VDI`r`necho.`r`n" +
+       "echo UUID:           d2`r`necho Parent UUID:    d1`r`necho Location:       %AMB_T_V%\Snapshots\{d2}.vdi`r`necho Storage format: VDI`r`nexit /b 0`r`n"
+[System.IO.File]::WriteAllText($fk57, $fkt)
+$env:AMB_T_B = $b57; $env:AMB_T_V = $v57; $env:AMB_T_E = $ev57; $env:AMB_T_VB = $fk57
+$rt57 = (Get-Routine 'VBOX_COPY_EXTERNAL_MEDIA' 1) + (Get-Routine 'VBOX_CHECK_EXTERNAL' 1) + (Get-Routine 'VBOX_LOAD_HDDS' 1) + (Get-Routine 'VBOX_HDD_PUSH' 1) + (Get-Routine 'VBOX_HDD_LOOKUP' 1) + (Get-Routine 'VBOX_PATH_UNDER' 1) + (Get-Routine 'STRLEN_STR' 1) + (Get-Routine 'HDRLEN' 1) +
+        @(':ENSURE_DIR', 'mkdir "%~1" >nul 2>&1', 'set "_ED_OK=1"', 'exit /b 0', ':HASH_EVIDENCE', 'echo HASH=[%~2][%~3]', 'exit /b 0')
+$hl = Join-Path $OutDir 'harness_log.txt'; $l0 = 0; if (Test-Path -LiteralPath $hl) { $l0 = @([System.IO.File]::ReadAllLines($hl)).Count }
+$o = Invoke-Harness 'h_chain57' @('set "VBOX_EXE=%AMB_T_VB%"', 'set "VBC_UUID=vm57"', 'set "VBC_VMFOLDER=%AMB_T_V%"', 'set "VBC_EVIDENCE=%AMB_T_E%"', 'call :VBOX_COPY_EXTERNAL_MEDIA', 'echo N=[!_vbcx_n!]') $rt57
+$lg57 = ''; if (Test-Path -LiteralPath $hl) { $lg57 = (@([System.IO.File]::ReadAllLines($hl)) | Select-Object -Skip $l0) -join ' | ' }
+$mf57 = ''; $mp = Join-Path $ev57 'Discos_Externos_MANIFIESTO.txt'; if (Test-Path -LiteralPath $mp) { $mf57 = [System.IO.File]::ReadAllText($mp) }
+$cp57 = Join-Path $ev57 'Discos_Externos\base57.vdi'
+$ok57 = ($o -match 'N=\[1\]') -and (Test-Path -LiteralPath $cp57) -and ($mf57.Contains($b57)) -and ($lg57 -match 'ancestro n\.1 .*DENTRO') -and ($lg57 -match 'ancestro n\.2 .*FUERA') -and ($o -match 'HASH=\[') -and -not (Test-Path -LiteralPath (Join-Path $ev57 'Discos_Externos\{d1}.vdi'))
+$env:AMB_T_B = $null; $env:AMB_T_V = $null; $env:AMB_T_E = $null; $env:AMB_T_VB = $null
+Remove-Item -LiteralPath $v57, (Split-Path $b57), $ev57, $fk57 -Recurse -Force -ErrorAction SilentlyContinue
+Report 'F-57' '5: clon completo VirtualBox: se recorre la cadena de padres del disco adjunto; el base FUERA de la carpeta se copia y se anota (manifiesto y diario), el intermedio de Snapshots no se duplica' $ok57 ("{0}; base copiado={1}" -f (($o -split "`r?`n" | Where-Object { $_ -match '^(N|HASH)=' }) -join ' '), (Test-Path -LiteralPath $cp57))
+# ---- F-58 6: huella del .vbox/.vbox-prev de la VM origen antes y despues ------
+# :VBOX_CFG_WATCH y :VBOX_CFG_HASH LITERALES sobre un .vbox SINTETICO con tilde, ene,
+# & y parentesis: sin cambios -> "sin cambios"; .vbox-prev reescrito (como hace
+# VirtualBox) -> "ALTERACION DEL ORIGEN CAUSADA POR VIRTUALBOX" y testigo en el sello.
+$f58 = Join-Path $OutDir ('VM ' + [char]0xD1 + 'and' + [char]0xFA + ' & (t)'); New-Item -ItemType Directory -Force -Path $f58, (Join-Path $OutDir 'logs58') | Out-Null
+$vb58 = Join-Path $f58 'vm.vbox'; [System.IO.File]::WriteAllText($vb58, '<VirtualBox/>'); [System.IO.File]::WriteAllText($vb58 + '-prev', '<VirtualBox prev/>')
+$cw = [array]::IndexOf($BatLines, ':VBOX_CFG_WATCH'); $ch = [array]::IndexOf($BatLines, ':VBOX_HDD_PUSH')
+$env:AMB_T_VBOX = $vb58; $env:AMB_T_D = $f58; $env:AMB_T_L = Join-Path $OutDir 'logs58'
+$hl = Join-Path $OutDir 'harness_log.txt'; $l0 = 0; if (Test-Path -LiteralPath $hl) { $l0 = @([System.IO.File]::ReadAllLines($hl)).Count }
+$hk58 = Join-Path $OutDir 'hook58.ps1'; [System.IO.File]::WriteAllText($hk58, "[System.IO.File]::WriteAllText(`$env:AMB_T_VBOX + '-prev', '<VirtualBox/>')`r`n")
+$env:AMB_T_HK = $hk58
+$o = Invoke-Harness 'h_cfg58' @('chcp 65001 >nul', 'set "PS_AVAILABLE=1"', 'set "DEST=%AMB_T_D%"', 'set "LOG_DIR=%AMB_T_L%"', 'call :VBOX_CFG_WATCH PRE "%AMB_T_VBOX%" "la prueba uno"', 'call :VBOX_CFG_WATCH POST "%AMB_T_VBOX%" "la prueba uno"', 'call :VBOX_CFG_WATCH PRE "%AMB_T_VBOX%" "la prueba dos"', 'powershell -NoProfile -ExecutionPolicy Bypass -File "%AMB_T_HK%"', 'call :VBOX_CFG_WATCH POST "%AMB_T_VBOX%" "la prueba dos"') (@($BatLines[$cw..($ch - 1)]) + @(':UTCNOW', 'set "%~1=2026-01-01T00:00:00Z"', 'exit /b 0'))
+$lg58 = ''; if (Test-Path -LiteralPath $hl) { $lg58 = (@([System.IO.File]::ReadAllLines($hl)) | Select-Object -Skip $l0) -join ' | ' }
+$rp58 = Join-Path $f58 'VirtualBox_config_ORIGEN_cambios.txt'; $t58 = ''; if (Test-Path -LiteralPath $rp58) { $t58 = [System.IO.File]::ReadAllText($rp58) }
+$sl58 = Join-Path $OutDir 'logs58\Forensic_Seal_Files.lst'; $s58 = ''; if (Test-Path -LiteralPath $sl58) { $s58 = [System.IO.File]::ReadAllText($sl58, [System.Text.Encoding]::UTF8) }
+$h58 = (Get-FileHash -LiteralPath $vb58 -Algorithm SHA256).Hash.ToLowerInvariant()
+$ok58 = ($lg58 -match 'sin cambios tras la prueba uno') -and ($lg58 -match 'ALTERACION DEL ORIGEN CAUSADA POR VIRTUALBOX durante la prueba dos: cambio \.vbox-prev') -and $t58.Contains('RESULTADO: sin cambios') -and $t58.Contains('RESULTADO: ALTERADO POR VIRTUALBOX: .vbox-prev') -and $t58.Contains($h58) -and ($s58 -match 'VirtualBox_config_ORIGEN_cambios')
+$env:AMB_T_VBOX = $null; $env:AMB_T_D = $null; $env:AMB_T_L = $null; $env:AMB_T_HK = $null
+Remove-Item -LiteralPath $f58, (Join-Path $OutDir 'logs58'), $hk58 -Recurse -Force -ErrorAction SilentlyContinue
+Report 'F-58' '6: .vbox/.vbox-prev de la VM origen (ruta con tilde, ene, & y parentesis) hasheados antes y despues: sin cambios = declarado; .vbox-prev reescrito = ALTERACION declarada, en el informe y en la lista del sello' $ok58 ((($lg58 -split ' \| ') | Where-Object { $_ -match 'sin cambios|ALTERACION' } | ForEach-Object { $_.Substring(0, [Math]::Min(90, $_.Length)) }) -join ' || ')
+# ---- F-59 O-4: Docker "(disponible)" solo con el motor respondiendo ----------
+# :DOCKER_ENGINE_PROBE LITERAL con un docker.exe FALSO (.cmd): responde (version del
+# servidor), falla (motor parado) o se cuelga (debe cortarse a los 8 s).
+$dk59 = Join-Path $OutDir 'docker59.cmd'; $r59 = @{}
+foreach ($m in 'responde', 'parado', 'colgado') {
+    $t = "@echo off`r`n"
+    if ($m -eq 'responde') { $t += "echo 29.1.0`r`nexit /b 0`r`n" } elseif ($m -eq 'parado') { $t += "echo error during connect 1>&2`r`nexit /b 1`r`n" } else { $t += "ping -n 13 127.0.0.1 >nul`r`necho 29.1.0`r`nexit /b 0`r`n" }
+    [System.IO.File]::WriteAllText($dk59, $t)
+    $env:AMB_T_DK = $dk59; $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    # Duracion medida DENTRO del .bat: el ping huerfano del falso colgado retiene la tuberia
+    # de salida del arnes hasta que termina, asi que el reloj externo no mide la sonda.
+    $o = Invoke-Harness ('h_docker59_' + $m) @('set "PS_AVAILABLE=1"', 'set "DOCKER_EXE=%AMB_T_DK%"', 'echo T0=[!time!]', 'call :DOCKER_ENGINE_PROBE', 'echo T1=[!time!]', 'echo EN=[!DOCKER_ENGINE!]') (Get-Routine 'DOCKER_ENGINE_PROBE' 2)
+    $sec = 99; $t0 = [regex]::Match($o, 'T0=\[ ?(\d+):(\d+):(\d+)[,.](\d+)\]'); $t1 = [regex]::Match($o, 'T1=\[ ?(\d+):(\d+):(\d+)[,.](\d+)\]')
+    if ($t0.Success -and $t1.Success) { $f = { param($m) [int]$m.Groups[1].Value * 3600 + [int]$m.Groups[2].Value * 60 + [int]$m.Groups[3].Value + [int]$m.Groups[4].Value / 100 }; $sec = (& $f $t1) - (& $f $t0); if ($sec -lt 0) { $sec += 86400 } }
+    $r59[$m] = @{ o = (($o -split "`r?`n" | Where-Object { $_ -match '^EN=' }) -join ''); s = $sec }
+}
+$env:AMB_T_DK = $null; Remove-Item -LiteralPath $dk59 -Force -ErrorAction SilentlyContinue
+$mm59 = ($BatLines -join "`n") -match 'if defined HAS_DOCKER if not defined DOCKER_ENGINE set "_tgDK=!C_WARN! \(motor parado\)'
+$ok59 = ($r59['responde'].o -eq 'EN=[1]') -and ($r59['parado'].o -eq 'EN=[]') -and ($r59['colgado'].o -eq 'EN=[]') -and ($r59['colgado'].s -lt 11) -and $mm59
+Report 'F-59' 'O-4: motor de Docker: responde = disponible; parado = "(motor parado)"; colgado = cortado a los 8 s' $ok59 ("responde={0} parado={1} colgado={2} ({3:N1} s) menu={4}" -f $r59['responde'].o, $r59['parado'].o, $r59['colgado'].o, $r59['colgado'].s, $mm59)
 # ---- F-17 el proyecto no fue modificado por las pruebas ----------------------
 $after = (Get-FileHash $Bat -Algorithm SHA256).Hash
 Report 'F-17' 'Las pruebas no modifican el orquestador del proyecto (hash al inicio = hash al final)' ($after -eq $BatHashInicial) ("inicio={0} fin={1}" -f $BatHashInicial.Substring(0,16), $after.Substring(0,16))

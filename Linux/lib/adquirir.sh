@@ -146,46 +146,43 @@ acquire_salida() {
 # SEGMENTOS: <objetivo> es la ruta base de una imagen EnCase; se hashean todos sus segmentos
 # (<base>.E01 ... .E99, .EAA ...). DIR sobre la carpeta de evidencia excluye su
 # Forensic_Journal.log, que sigue creciendo (lo cubren los sellos).
-# Algoritmos EXCLUYENTES, SHA-256 por defecto (Enter). La eleccion se reutiliza dentro
-# de la misma operacion (HE_MODO; el llamador lo vacia al empezar).
-# El informe dice que acredita y que no; si el numero de hashes no coincide con el de
-# archivos, se marca INCOMPLETO.
+# SHA-256 SIEMPRE (F-09): el operador solo elige si ANADE MD5 y/o SHA-1 (interoperabilidad);
+# no existe la opcion "sin hash". La eleccion (HE_MODO, lista de algoritmos) se reutiliza
+# dentro de la misma operacion; el llamador lo vacia al empezar. Un HE_MODO sin SHA256
+# (p. ej. "MD5" o "NINGUNO" de una version anterior) no lo evita: SHA-256 va siempre primero.
+# El informe tiene una seccion por algoritmo y dice que acredita y que no; si en alguna el
+# numero de hashes no coincide con el de archivos, se marca INCOMPLETO.
 # ---------------------------------------------------------------------------
+# hash_contar <informe>: lineas de hash (las de nombres con \ o salto de linea empiezan por "\").
+hash_contar() { grep -c '^\\\?[0-9a-f]\{32,\} ' -- "$1"; }
 # shellcheck disable=SC2034  # ACQ_* y HE_REP los leen amb_cierre_senal/amb_ctrl_c (ambardfir.sh)
 hash_evidence() {
-    local tgt="$1" modo="$2" rep="$3" label="$4" estado="${5:-}" r tool n_f n_h alg exj=''
+    local tgt="$1" modo="$2" rep="$3" label="$4" estado="${5:-}" r tool n_f n_h a an algs='' hechos='' incompleto='' antes exj=''
     local -a segs=()
     echo
     if [ -z "${HE_MODO:-}" ]; then
         titulo "HASH DE LA EVIDENCIA" "EVIDENCE HASH"
         [ "$estado" = "PARCIAL" ] && msg_warn "La adquisición NO se completó. Se hashea solo lo que sí se copió." "The acquisition did NOT complete. Only what was copied is hashed."
         [ "$estado" = "NOVERIF" ] && msg_warn "NO se pudo comprobar cuánto recogió la herramienta. Se hashea el resultado tal cual." "Could not check how much the tool collected. The result is hashed as is."
-        printf '  [1] MD5\n  [2] SHA-1\n  [3] SHA-256  %s\n  [4] %s\n' "$(T '(recomendado, por defecto)' '(recommended, default)')" "$(T 'No - la evidencia queda SIN hash' 'No - the evidence stays WITHOUT hash')"
+        msg_info "SHA-256 se calcula SIEMPRE. MD5 y SHA-1 solo pueden añadirse como hashes adicionales." "SHA-256 is ALWAYS computed. MD5 and SHA-1 can only be added as additional hashes."
+        printf '  [1] SHA-256  %s\n  [2] SHA-256 + MD5\n  [3] SHA-256 + SHA-1\n  [4] SHA-256 + MD5 + SHA-1\n' "$(T '(por defecto)' '(default)')"
         while :; do
-            preguntar r "Seleccione una opción [3]: " "Select an option [3]: " 3
-            case "$r" in 1) HE_MODO=MD5 ;; 2) HE_MODO=SHA1 ;; 3) HE_MODO=SHA256 ;; 4) HE_MODO=NINGUNO ;; *) continue ;; esac
+            preguntar r "Seleccione una opción [1]: " "Select an option [1]: " 1
+            case "$r" in 1) HE_MODO=SHA256 ;; 2) HE_MODO='SHA256 MD5' ;; 3) HE_MODO='SHA256 SHA1' ;; 4) HE_MODO='SHA256 MD5 SHA1' ;; *) continue ;; esac
             break
         done
-        [ "$HE_MODO" = MD5 ] || [ "$HE_MODO" = SHA1 ] && log_event "Hash con $HE_MODO elegido por el operador: algoritmo con colisiones practicas demostradas; solo por interoperabilidad."
+        [ "$HE_MODO" != SHA256 ] && log_event "Hashes adicionales elegidos por el operador junto a SHA-256: ${HE_MODO#SHA256 }. MD5 y SHA-1 tienen colisiones practicas demostradas: solo por interoperabilidad, nunca en lugar de SHA-256."
     fi
-    if [ "$HE_MODO" = NINGUNO ]; then
-        msg_warn "La evidencia queda SIN hash por decisión del operador." "The evidence stays WITHOUT hash by operator decision."
-        log_event "$label: el operador decidio NO hashear $tgt. No se puede afirmar su integridad." "HASH" "OMITIDO"
-        return 0
-    fi
-    case "$HE_MODO" in MD5) tool=md5sum ;; SHA1) tool=sha1sum ;; *) tool=sha256sum ;; esac
-    alg="$HE_MODO"; tool="$(tool_path "$tool")"
-    if [ -z "$tool" ]; then
-        msg_err "No hay motor de hash $alg disponible." "No $alg hash engine available."
-        log_event "$label: no hay motor de hash $alg; $tgt queda SIN hash." "HASH" "ERROR"; return 1
-    fi
-    msg_info "Calculando hash $alg de la evidencia... Esto puede tardar." "Computing $alg hash of the evidence... This may take a while."
+    for a in SHA256 $HE_MODO; do
+        case "$a" in SHA256|MD5|SHA1) case " $algs " in *" $a "*) ;; *) algs="$algs $a" ;; esac ;; esac
+    done
+    algs="${algs# }"
     {
-        printf '# Hash %s - motor: %s (%s) - %s\n' "$alg" "$tool" "$(tool_origin "$tool")" "$label"
+        printf '# Hash %s - %s\n' "$(printf '%s' "$algs" | sed -e 's/SHA256/SHA-256/' -e 's/SHA1/SHA-1/' -e 's/ / + /g')" "$label"
         printf '# Objetivo: %s   Modo: %s\n' "$tgt" "$modo"
         printf '# Generado UTC: %s  Host: %s  Operador: %s\n' "$(utcnow)" "$(amb_host)" "$(amb_account)"
         [ "$estado" = "PARCIAL" ] && printf '# ESTADO: ADQUISICION PARCIAL - estos hashes acreditan estos archivos, NO que el conjunto este completo.\n'
-        [ "$estado" = "NOVERIF" ] && printf '# ESTADO: COMPLETITUD NO VERIFICADA - no se pudo medir cuanto recogio la herramienta.\n'
+        [ "$estado" = "NOVERIF" ] && printf '# ESTADO: NO VERIFICADO - no se pudo comprobar que lo adquirido este completo o sea fiel al origen (motivo al final de este informe y en el diario).\n'
         printf '# Alcance: hash del artefacto YA PRODUCIDO. No acredita coincidencia con ninguna fuente.\n'
     } > "$rep"
     # Informe en curso: si llega una senal (CTRL+C, TERM) a mitad, se marca INCOMPLETO.
@@ -195,28 +192,56 @@ hash_evidence() {
             exj=./Forensic_Journal.log
             printf '# Excluido: Forensic_Journal.log (diario que sigue creciendo; lo cubren los sellos).\n' >> "$rep"
         fi
-        n_f="$(cd -- "$tgt" 2>/dev/null && find . -type f ! -name "$(basename "$rep")" ! -path "${exj:-/}" 2>/dev/null | wc -l)"
-        ( cd -- "$tgt" && find . -type f ! -name "$(basename "$rep")" ! -path "${exj:-/}" -print0 | sort -z | xargs -0 -r "$tool" -- ) >> "$rep" 2>/dev/null
-        n_h="$(grep -c '^[0-9a-f]\{32,\} ' "$rep")"
+        # Se cuentan los NUL de -print0: un nombre con salto de linea es UN archivo.
+        n_f="$(cd -- "$tgt" 2>/dev/null && find . -type f ! -name "$(basename "$rep")" ! -path "${exj:-/}" -print0 2>/dev/null | tr -cd '\000' | wc -c)"
     elif [ "$modo" = SEGMENTOS ]; then
         for r in "$tgt".[E-Z][0-9A-Z][0-9A-Z]; do [ -f "$r" ] && segs+=("$r"); done
         n_f="${#segs[@]}"; [ "$n_f" -gt 0 ] || n_f=1
         printf '# Segmentos de la imagen: %s\n' "${#segs[@]}" >> "$rep"
-        [ "${#segs[@]}" -gt 0 ] && "$tool" -- "${segs[@]}" >> "$rep" 2>/dev/null
-        n_h="$(grep -c '^[0-9a-f]\{32,\} ' "$rep")"
     else
-        n_f=1; "$tool" -- "$tgt" >> "$rep" 2>/dev/null; n_h="$(grep -c '^[0-9a-f]\{32,\} ' "$rep")"
+        n_f=1
     fi
+    for a in $algs; do
+        case "$a" in MD5) tool=md5sum; an=MD5 ;; SHA1) tool=sha1sum; an=SHA-1 ;; *) tool=sha256sum; an=SHA-256 ;; esac
+        tool="$(tool_path "$tool")"
+        if [ -z "$tool" ]; then
+            if [ "$a" = SHA256 ]; then
+                HE_REP=''
+                printf '# INCOMPLETO: no hay motor SHA-256 (sha256sum).\n' >> "$rep"; seal_track "$rep"
+                msg_err "No hay motor de hash SHA-256 disponible." "No SHA-256 hash engine available."
+                log_event "$label: no hay motor de hash SHA-256; $tgt queda SIN hash." "HASH" "ERROR"; return 1
+            fi
+            printf '# %s: NO DISPONIBLE (falta %s); se conservan los demas algoritmos.\n' "$an" "${a,,}sum" >> "$rep"
+            msg_warn "No hay motor $an: se omite ese hash adicional (SHA-256 sí se calcula)." "No $an engine: that additional hash is skipped (SHA-256 is computed)."
+            log_event "$label: hash adicional $an omitido (no hay motor); SHA-256 se calcula igualmente." "HASH" "AVISO"
+            continue
+        fi
+        msg_info "Calculando hash $an de la evidencia... Esto puede tardar." "Computing $an hash of the evidence... This may take a while."
+        printf '# Algoritmo: %s - motor: %s (%s)\n' "$an" "$tool" "$(tool_origin "$tool")" >> "$rep"
+        antes="$(hash_contar "$rep")"
+        if [ "$modo" = DIR ]; then
+            ( cd -- "$tgt" && find . -type f ! -name "$(basename "$rep")" ! -path "${exj:-/}" -print0 | sort -z | xargs -0 -r "$tool" -- ) >> "$rep" 2>/dev/null
+        elif [ "$modo" = SEGMENTOS ]; then
+            [ "${#segs[@]}" -gt 0 ] && "$tool" -- "${segs[@]}" >> "$rep" 2>/dev/null
+        else
+            "$tool" -- "$tgt" >> "$rep" 2>/dev/null
+        fi
+        n_h=$(( $(hash_contar "$rep") - antes ))
+        if [ "$n_h" -ne "$n_f" ]; then
+            printf '# INCOMPLETO: %s - %s archivos, %s hashes.\n' "$an" "$n_f" "$n_h" >> "$rep"
+            incompleto="${incompleto:+$incompleto, }$an ($n_f archivos, $n_h hashes)"
+        fi
+        hechos="${hechos:+$hechos, }$an"
+    done
     HE_REP=''
     seal_track "$rep"
-    if [ "$n_h" -ne "$n_f" ]; then
-        printf '# INCOMPLETO: %s archivos, %s hashes.\n' "$n_f" "$n_h" >> "$rep"
-        msg_err "Informe de hash INCOMPLETO: $n_f archivos, $n_h hashes." "Hash report INCOMPLETE: $n_f files, $n_h hashes."
-        log_event "$label: informe de hash INCOMPLETO ($n_f archivos, $n_h hashes) en $rep." "HASH_$alg" "INCOMPLETO"
+    if [ -n "$incompleto" ]; then
+        msg_err "Informe de hash INCOMPLETO: $incompleto." "Hash report INCOMPLETE: $incompleto."
+        log_event "$label: informe de hash INCOMPLETO en $rep - $incompleto." "HASH_${algs// /+}" "INCOMPLETO"
         return 1
     fi
-    msg_ok "Hash $alg generado: $rep" "$alg hash generated: $rep"
-    log_event "Hash $alg calculado ($tool) - $label: $rep ($n_h hash/es)." "HASH_$alg" "EXITO"
+    msg_ok "Hash $hechos generado: $rep" "$hechos hash generated: $rep"
+    log_event "Hash calculado - algoritmos: $hechos - $label: $rep ($n_f archivo/s por algoritmo)." "HASH_${algs// /+}" "EXITO"
     return 0
 }
 

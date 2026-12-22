@@ -78,6 +78,8 @@ Resultado final de la v3.1: **5/5 estáticas y 39/39 funcionales** (29/11/2026, 
 
 Después de la auditoría del 12–13/12/2026 (N1…N11, «Auditoría integral» en [INFORME_AUDITORIA.md](INFORME_AUDITORIA.md)): **5/5 estáticas y 45 de 46 funcionales**, 0 fallidas. La que falta es F-27, que no se ejecuta porque en el equipo no está `qemu-img.exe`. P-02 cuenta ahora 594 etiquetas. F-40…F-46 son nuevas. N3 (sellar los logs de ewfacquire y robocopy), W-07 y W-14 no tienen prueba propia: solo se comprobó que el resto sigue pasando.
 
+Después de los cambios del 20–21/12/2026 (SHA-256 siempre, copia lógica verificada, relectura del origen, cerrojo de sellado y los fallos de las pruebas reales del apartado 5.3): **5/5 estáticas y 58 de 59 funcionales** en el repositorio, 0 fallidas; P-02 cuenta 628 etiquetas. F-27 no se ejecuta en el repositorio porque no trae `qemu-img`; en una copia con las herramientas del paquete completo pasan **59 de 59**, F-27 con `qemu-img` real. F-47…F-59 son nuevas.
+
 ## 2. Pruebas de los especialistas (primera auditoría, código v3.0)
 
 | ID | Objetivo | Estado | Observación |
@@ -107,9 +109,10 @@ Un tercer revisor miró, sin darlos por buenos, los arreglos que había autoriza
 
 ## 4. Lo que no se probó
 
-- VMs (VMware, VirtualBox, Hyper-V, QEMU), Docker y ADB en Windows: lo dejé para más adelante y no
-  tenía el software ni el dispositivo. F-27 y T-13 sí ejecutan `qemu-img` real, pero sobre discos
-  sintéticos y solo si está instalado; no es una adquisición de una VM.
+- VMs (VMware, Hyper-V, QEMU) y Docker en Windows. VirtualBox y ADB se probaron en real el
+  20–21/12/2026 (apartado 5.3); Docker no, porque Docker Desktop no arrancaba. F-27 y T-13 sí
+  ejecutan `qemu-img` real, pero sobre discos sintéticos y solo si está instalado; no es una
+  adquisición de una VM.
 - PowerShell 2.0 / Windows 7 (no se puede instalar en Windows 11; solo el análisis estático P-05).
 - Cerrar la ventana a mitad de una adquisición real (en el apartado 5 está lo que se hizo con discos
   virtuales).
@@ -130,7 +133,7 @@ que dice AMBARDFIR.
 | L-01 | Volcado de RAM (DumpIt) | 35 420 372 992 bytes; SHA-256 de AMBARDFIR = `Get-FileHash` = tercera herramienta | APROBADO |
 | L-02 | No sobrescribir un volcado previo | Rechazado; nombre único propuesto | APROBADO |
 | L-07 | Aviso de destino en el mismo volumen | Aparece y la respuesta queda en el diario | APROBADO |
-| WB-1 | Bloqueo de escritura (menú 7) | Escritura permitida antes; rechazada después ("protegido contra escritura"); el atributo **sobrevivió a un reinicio** | APROBADO (ver LIMITACIONES 13) |
+| WB-1 | Bloqueo de escritura (menú 7) | Escritura permitida antes; rechazada después ("protegido contra escritura"); el hash del USB fue idéntico 4 días después. Que el atributo sobreviviera a un reinicio lo anoté yo, sin registro que lo pruebe | APROBADO (ver LIMITACIONES 13) |
 | L-03 | Imagen dc3dd del USB | SHA-256 de la imagen = lectura cruda independiente `65629636…43B6`; repetida 4 días después, igual | APROBADO |
 | L-04 | Imagen E01 + ewfverify | ewfverify OK; SHA-256 recalculado = el del origen | APROBADO; halló **RR-04** |
 | R-F05 | Destino dentro del origen (copia lógica) | Bloqueado | APROBADO |
@@ -179,9 +182,47 @@ ningún disco real.
 | ID | Qué se probó | Resultado medido | Veredicto |
 |---|---|---|---|
 | FU-01 | KAPE con origen `C:` y destino `C:\Pruebas_AMBARDFIR_Reales\Evidencias\KAPE_fusion` | "El destino está en el MISMO disco que el origen. No se permite."; asiento "BLOQUEADO" en el diario; vuelve a pedir el destino; KAPE no se ejecuta | APROBADO |
-| FU-02 | KAPE con destino `K:\` (raíz con barra final), a través del wrapper con `-Lang` y `cmd /d` | `--tdest K:\KAPE\<equipo>_…` sin doble barra; KAPE copió 0 de 1 178 ("Solicitud no compatible", como en L-13); su ConsoleLog quedó **junto a la evidencia** en K: y ninguno en la carpeta de KAPE; veredicto "Triaje KAPE FALLIDO: copiados 0 de 1178"; contenedor hasheado (SHA-256 `faa19a33…7bbf`) | APROBADO |
+| FU-02 | KAPE con destino `K:\` (raíz con barra final), a través del wrapper con `-Lang` y `cmd /d` | `--tdest K:\KAPE\<equipo>_…` sin doble barra; KAPE copió 0 de 1 178 ("Solicitud no compatible", como en L-13); su ConsoleLog quedó **junto a la evidencia** en K: y ninguno en la carpeta de KAPE; veredicto "Triaje KAPE FALLIDO: copiados 0 de 1178"; contenedor hasheado (anoté el SHA-256 `faa19a33…7bbf`, pero el informe de hash se quedó en el USB y no hay copia en el proyecto) | APROBADO |
 | FU-03 | Inventario de herramientas tras retirar el respaldo con PowerShell | "motor de hash: HashMyFiles SHA256" en el diario | APROBADO |
 | FU-04 | Volcado de RAM con destino en `C:` (unidad del sistema), respuesta N | **Un único** aviso ("mismo volumen"); el de `:RAM_DEST_SYSDRIVE` no se incorporó y no aparece; asiento "El operador NO lo acepto"; vuelve a pedir el destino; no se crea ninguna carpeta ni volcado | APROBADO |
+
+### 5.3 VirtualBox, ADB y copia lógica verificada (20–21/12/2026)
+
+Código con los cambios del 20/12/2026, sin commit, en una copia aparte con las herramientas del
+paquete completo. Los menús se manejaron con una consola ConPTY que responde a cada pregunta
+cuando aparece (con la entrada redirigida, `set /p` lee vacío tras `chcp 65001`). Objetivos: la VM
+de prueba de VirtualBox `VM Ñandú & test` (apagada, con un snapshot y un disco padre fuera de su
+carpeta), el emulador de Android de WSL y carpetas sintéticas. Ningún disco físico, USB ni la RAM del
+equipo. Detalle completo en `Pruebas\resultados\RESULTADOS_windows_reales_20261220.txt`.
+
+La primera tanda, sin elevar, encontró cinco fallos:
+- D-12: la VM apagada salía como "estado transitorio" y no se podía adquirir. El `^` de
+  `findstr "^VMState="` se perdía con la expansión retardada y también casaba `VMStateChangeTime`.
+- D-13: al relanzarse sin Ctrl+C, el `.bat` perdía `/ELEVADO` y volvía a pedir UAC.
+- D-16: con un nombre de VM con `Ñ` y `ú`, `findstr` no abría el archivo de hashes y la imagen RAW
+  se quedaba sin hash.
+- El clon completo no copiaba el disco padre que está fuera de la carpeta de la VM.
+- `adb pull` de `/data` sin root decía "0 files pulled" con código 0 y AMBARDFIR lo daba por
+  adquirido, con una carpeta vacía y un `.7z` hasheados.
+
+Además, robocopy dejaba en el registro de comandos el código ya reducido a 1 y no el real, el
+testigo de copia parcial no entraba en el sello y el menú decía "Docker (disponible)" con el motor
+parado. Todo se arregló el 21/12/2026 y se repitió, esta vez con la consola ya elevada:
+
+| ID | Qué se probó | Resultado medido | Veredicto |
+|---|---|---|---|
+| RW-02' | Disco de la VM apagada, formato original y RAW con `qemu-img` | "Apagada" y `VMState=poweroff` en el diario; SHA-256 del VDI y del RAW = `Get-FileHash`; aviso de que VirtualBox reescribió el `.vbox` y el `.vbox-prev`; 13 sellos, verificador CORRECTO | APROBADO |
+| RW-02'b | Clon completo (opción 3) | El disco padre (`debian12.vdi`, fuera de la carpeta) se copia a `Discos_Externos` con el mismo SHA-256 que el original; `.vbox` sin cambios; 6 sellos CORRECTO | APROBADO |
+| RW-02'c | Qué archivos de la VM de origen cambió VirtualBox | Solo al adquirir el disco: `.vbox` con el mismo contenido y fecha nueva, `.vbox-prev` rotado y `VirtualBox.xml` con fecha nueva. Discos, snapshot y logs sin cambios | APROBADO (declarado en el diario) |
+| RW-04a' | ADB contra el emulador, `pull` de una carpeta con nombres con espacios `& ( ) %` | 3 archivos con el mismo SHA-256 que `sha256sum` en el emulador; `.7z` comprobado y hasheado; 5 sellos CORRECTO | APROBADO |
+| RW-04b' | `pull` de `/data` sin root | AVISO "no copió ningún archivo", sin carpeta, sin `.7z` y sin "adquirido" | APROBADO |
+| RW-05a' | Copia lógica con robocopy de una carpeta con `& ( ) % ! ^` y un punto de unión | El navegador muestra los nombres reales; comparación COMPLETA; código real de robocopy (1) en el registro de comandos | APROBADO |
+| RW-05c' | Copia con un archivo bloqueado por rango por otro proceso | robocopy ERROR 32, 5 de 6 copiados, comparación PARCIAL, código real 9 registrado, testigo sellado; 13 sellos CORRECTO | APROBADO |
+| RW-05b' | Copia con un archivo abierto con `FileShare.None` | Elevado, robocopy `/B` sí lo lee: COMPLETA 6/6. No se puede comparar con la primera tanda, que fue sin elevar | NO COMPARABLE |
+| RW-03 | Docker con un contenedor | Docker Desktop no arranca en el equipo | NO EJECUTADA |
+| RW-00' | Que no se pida UAC dos veces | No se repitió en real porque exige aceptar un UAC; lo cubre F-56 | SOLO PRUEBA FUNCIONAL |
+
+Sin probar en real: el volcado de RAM de una VM de VirtualBox, VMware, Hyper-V, QEMU y Docker.
 
 ## 6. Versión para Linux (29/11/2026)
 
@@ -232,20 +273,24 @@ Después de los arreglos del apartado 6.3 (tandas 3 y 4), se repitió la pasada 
 - **Terminal:** `script` de util-linux en 21. En Azure Linux 4 y Fedora 44 y 45, que no traen `script`, se usó el módulo `pty` de python3.
 - **Herramienta simulada:** `env --default-signal=INT` en 21. En AlmaLinux 8, Oracle Linux 7.9 y 8.10 (coreutils sin esa opción) se usó `timeout --foreground`.
 - En Oracle Linux 7.9 (util-linux 2.23, sin `setsid -w`) el modo detectado es `set -m`, probado con su propio bash 4.2.
-
-**Repetición del 13/12/2026**, después de arreglar los defectos de la auditoría («Auditoría integral» en [INFORME_AUDITORIA.md](INFORME_AUDITORIA.md)). `test_funcional.sh` tiene ahora 46 pruebas: F-34…F-47 son nuevas y las 14 fallan con el código anterior. Resultado (estáticas · funcionales · CTRL+C): Debian 13 8/8 · 46/46 · 4/4; Ubuntu 24.04, Oracle Linux 7.9 (bash 4.2), Fedora 45 y Arch 7/7 · 46/46 · 4/4 (sin shellcheck instalado, E-08 se salta). Compatibilidad de sellos con Windows: 7/7. No se repitió en las otras 19 distribuciones. Sin probar en real: LiME con la ruta entre comillas, una imagen E01 completa con y sin `ewfverify`, la copia de discos con `virsh` y un CTRL+C de verdad durante `sha256sum` (F-45 llama directamente al manejador).
 - **Control negativo:** con una copia de AMBARDFIR sin el aislamiento del grupo de procesos, la prueba falla 4/4 en Debian (con `script` y con python3), Fedora 44 y Oracle Linux 7.9. Así quedan comprobadas las tres combinaciones de terminal y herramienta.
 
 La primera versión de esta prueba era en Python (`test_interrupcion.py`) y la quité: no iba sin python3 y, con la copia sin aislamiento, seguía pasando cuando debía fallar.
 
+**Repetición del 13/12/2026**, después de arreglar los defectos de la auditoría («Auditoría integral» en [INFORME_AUDITORIA.md](INFORME_AUDITORIA.md)). `test_funcional.sh` tiene ahora 46 pruebas: F-34…F-47 son nuevas y las 14 fallan con el código anterior. Resultado (estáticas · funcionales · CTRL+C): Debian 13 8/8 · 46/46 · 4/4; Ubuntu 24.04, Oracle Linux 7.9 (bash 4.2), Fedora 45 y Arch 7/7 · 46/46 · 4/4 (sin shellcheck instalado, E-08 se salta). Compatibilidad de sellos con Windows: 7/7. No se repitió en las otras 19 distribuciones. Sin probar en real: LiME con la ruta entre comillas, una imagen E01 completa con y sin `ewfverify`, la copia de discos con `virsh` y un CTRL+C de verdad durante `sha256sum` (F-45 llama directamente al manejador).
+
+**Repetición del 20–21/12/2026**, con SHA-256 siempre, la copia lógica verificada, la relectura del origen y el cerrojo de sellado. `test_funcional.sh` tiene 54 pruebas (F-48…F-55 nuevas). Resultado: Debian 13 8/8 · 54/54 · 4/4; Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch 7/7 · 54/54 · 4/4. En la primera pasada Arch dio 52/54: F-49 y F-50 usaban `cmp`, que no está sin diffutils; la prueba compara ahora con bash y AMBARDFIR no lo usa. Sellos con Windows: 9/9.
+
 ### 6.2 Compatibilidad de sellos con Windows
 
-`Linux/Pruebas/Test-SellosCruzados.ps1` (Windows + Debian en WSL): **7/7**.
+`Linux/Pruebas/Test-SellosCruzados.ps1` (Windows + Debian en WSL): **9/9** desde el 20/12/2026 (antes 7/7).
 - X-01: cadena mixta Windows → Linux → Windows.
 - X-02 y X-03: cada sistema la verifica, con remapeo `/mnt/c/=C:\` y `C:\=/mnt/c/`.
 - X-04: los dos informan el mismo hash del último sello.
 - X-05 y X-06: los dos detectan un registro modificado y un sello de Linux editado.
 - X-07: restaurado el original, vuelve a verificar.
+- X-08: con un cerrojo reciente de Windows (`Forensic_Seals.lock`), Linux no sella.
+- X-09: un cerrojo de más de 300 s se anota en el sello, se elimina y Linux sella.
 
 ### 6.3 Pruebas reales (Debian 13 en WSL)
 
@@ -324,6 +369,30 @@ Después de los arreglos se repitieron enteras las tandas 1 (19/19, con el archi
 - los módulos oficiales de `/lib/modules`.
 
 Las 50 CRC que aparecen en las dos fuentes coinciden todas, `module_layout` y `_printk` incluidas. LiME compila con un aviso de tipos en `tcp.c` (el modo de red, que AMBARDFIR no usa), que se dejó como aviso con `KCFLAGS`. No se cambió nada del código de LiME. En un Linux con las cabeceras de su distribución esto no hace falta.
+
+#### Tanda R2: relectura del origen, E01 en segmentos y copia verificada (20/12/2026)
+
+Con el código del 20/12/2026, en Debian 13 de WSL y sobre cuatro dispositivos loop sintéticos
+(uno de 1600 MiB aleatorios para forzar un E01 en dos segmentos y otro con un mapeo device-mapper
+lineal que `lsblk` muestra como LVM). Detalle en
+`Pruebas\resultados\RESULTADOS_linux_reales_20261220.txt`.
+
+- **Aprobadas (14):**
+  - dd en estático y en vivo;
+  - relectura del origen con dc3dd y dcfldd (Sí por defecto) y omitida a propósito;
+  - E01 en dos segmentos con `ewfverify` y sin él;
+  - copia lógica con rsync y con tar, COMPLETA con los 7 archivos comparados;
+  - destino en el disco de origen bloqueado;
+  - `verificar_sellos.sh` con y sin `--esperado`;
+  - los orígenes estáticos sin cambios.
+- **Fallida (R2-11):** un destino en un LV sobre el disco de origen no se bloqueaba. Con el
+  `lsblk` real, la fila sin padre de `lsblk -nrs` es el propio dispositivo consultado y no el disco;
+  la prueba F-34 pasaba porque su `lsblk` simulado devolvía otro formato. Arreglado ese mismo día:
+  se filtran las filas de tipo `disk` o `loop`, y F-34 imita ahora la salida real. Se repitió la
+  misma estructura llamando a las funciones de `comun.sh`, no por el menú: el destino queda
+  bloqueado y no se crea nada.
+- **Sin ejecutar (R2-12):** lvm2 real o LUKS. lvm2 no estaba instalado y LUKS exige cargar el módulo
+  `dm_crypt`.
 
 ### 6.4 Lo que no se probó en Linux
 

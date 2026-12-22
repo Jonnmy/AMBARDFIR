@@ -59,6 +59,7 @@ $LogDir = $LogDir.Trim().TrimEnd('"')
 if (-not $Remap -and $env:AMB_REMAP) { $Remap = $env:AMB_REMAP }
 $Remap = $Remap.Trim().Trim('"')
 $SealFile = Join-Path $LogDir 'Forensic_Seals.jsonl'
+$LockFile = Join-Path $LogDir 'Forensic_Seals.lock'
 $Genesis  = '0' * 64
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
@@ -155,12 +156,54 @@ if ($Mode -eq 'Seal') {
     $waitMs = 60000
     if ($env:AMB_SEAL_WAIT_MS -match '^\d+$') { $waitMs = [int]$env:AMB_SEAL_WAIT_MS }
     $owned = $false
+    $t0 = [DateTime]::UtcNow
     try { $owned = $mutex.WaitOne($waitMs) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
     if (-not $owned) {
         [Console]::Error.WriteLine('ERROR: no se obtuvo el cerrojo de ' + $SealFile + ' en el plazo; NO se ha escrito ningun sello.')
         $mutex.Close()
         exit 1
     }
+    # [v3.1 - cerrojo entre sistemas] El mutex con nombre solo excluye procesos de ESTE
+    # Windows. Si la carpeta Logs del caso la sellan tambien la mitad Linux (medio
+    # compartido o de red) u otro equipo, hace falta un cerrojo visible por todos: el
+    # ARCHIVO Forensic_Seals.lock junto a Forensic_Seals.jsonl, creado de forma atomica
+    # (CreateNew) con una linea ASCII "windows|<equipo>|<PID>|<UTC ISO8601 Z>" y abierto
+    # durante todo el sellado. Mismo protocolo que Linux. Se reintenta cada 200 ms dentro
+    # del mismo plazo; un cerrojo con mas de 300 s (proceso muerto) se anota y se elimina.
+    # Sin cerrojo NO se escribe ningun sello (igual que N6).
+    $lockFs = $null
+    $staleNote = ''
+    while ($true) {
+        try {
+            $lockFs = [System.IO.File]::Open($LockFile, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+            $lb = [System.Text.Encoding]::ASCII.GetBytes('windows|' + $env:COMPUTERNAME + '|' + $PID + '|' + [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [System.Globalization.CultureInfo]::InvariantCulture) + "`n")
+            $lockFs.Write($lb, 0, $lb.Length); $lockFs.Flush()
+            break
+        } catch {
+            if ($null -ne $lockFs) { $lockFs.Close(); $lockFs = $null }
+            try {
+                $li = New-Object System.IO.FileInfo($LockFile)
+                if ($li.Exists -and (([DateTime]::UtcNow - $li.LastWriteTimeUtc).TotalSeconds -gt 300)) {
+                    $lc = ''
+                    try { $lc = [System.IO.File]::ReadAllText($LockFile).Trim() } catch { $lc = '(ilegible)' }
+                    $sn = 'cerrojo de sellado CADUCADO (mas de 300 s) eliminado: ' + $LockFile + ' [' + $lc + ']'
+                    [Console]::Error.WriteLine('AVISO: ' + $sn)
+                    $staleNote = $staleNote + ' [' + $sn + ']'
+                    [System.IO.File]::Delete($LockFile)
+                    continue
+                }
+            } catch { }
+        }
+        if ((([DateTime]::UtcNow - $t0).TotalMilliseconds) -ge $waitMs) { break }
+        Start-Sleep -Milliseconds 200
+    }
+    if ($null -eq $lockFs) {
+        [Console]::Error.WriteLine('ERROR: el cerrojo ' + $LockFile + ' esta ocupado por otro proceso o sistema; NO se ha escrito ningun sello.')
+        $mutex.ReleaseMutex(); $mutex.Close()
+        exit 1
+    }
+    # El cerrojo caducado queda constancia en el propio sello (campo "reason", formato sin cambios).
+    if ($staleNote) { $Reason = $Reason + $staleNote }
     try {
     $prev = $Genesis
     $seq = 1
@@ -234,6 +277,8 @@ if ($Mode -eq 'Seal') {
     $line = $body.Substring(0, $body.Length - 1) + ',"chain":"' + $chain + '"}'
     [System.IO.File]::AppendAllText($SealFile, $line + "`r`n", $Utf8NoBom)
     } finally {
+        $lockFs.Close()
+        try { [System.IO.File]::Delete($LockFile) } catch { [Console]::Error.WriteLine('AVISO: no se pudo borrar ' + $LockFile + ': ' + $_.Exception.Message) }
         $mutex.ReleaseMutex(); $mutex.Close()
     }
     # Salida para el .bat: "<seq> <chain>"

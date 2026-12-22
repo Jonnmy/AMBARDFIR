@@ -226,7 +226,7 @@ el código lleva su código de hallazgo. Los que cambian la adquisición los aut
 - volver a verificar el E01 con ewfverify y comprobar con una sonda que el disco está apagado;
 - avisos del orden de volatilidad en KAPE y copia lógica.
 
-El SHA-256 obligatorio no lo autoricé y se queda como limitación.
+El SHA-256 obligatorio no lo autoricé entonces; lo autoricé el 20/12/2026 y ya se calcula siempre.
 
 ## 11. Resultados de las pruebas
 
@@ -237,6 +237,11 @@ El detalle está en [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md).
 - **Tras la auditoría integral (13/12/2026):** Windows 5/5 estáticas y 45 de 46 funcionales (F-27
   no se ejecuta porque falta `qemu-img`); Linux 46/46 funcionales y 4/4 de CTRL+C en cinco
   distribuciones; sellos cruzados 7/7.
+- **Tras los cambios del 20–21/12/2026:** Windows 5/5 estáticas y 58 de 59 funcionales en el
+  repositorio (59 de 59 con `qemu-img` real); Linux 54/54 funcionales y 4/4 de CTRL+C en cinco
+  distribuciones; sellos cruzados 9/9. Pruebas reales nuevas: en Linux 14 de 16 aprobadas, una
+  fallida y ya arreglada (R2-11) y una sin ejecutar; en Windows, VirtualBox, ADB y la copia lógica
+  aprobadas tras arreglar lo que salió, y Docker sin ejecutar.
 - **Con el original:** fallan P-04, P-05 (cuatro `var` de C#), F-01…F-06, F-08, F-09 (se reprodujo
   el secuestro), F-11 (se reprodujo la inyección) y F-12…F-14.
 
@@ -270,12 +275,11 @@ Este lote tampoco lo revisó ningún auditor independiente.
 
 La lista completa está en [LIMITACIONES.md](LIMITACIONES.md). Las principales:
 
-- el hash es opcional;
+- el bloqueo de escritura es por software, no sustituye a uno físico;
 - los sellos necesitan que apuntes el último hash fuera del equipo;
-- en Windows no se han ejecutado en real los módulos de VMs (VMware, VirtualBox, Hyper-V, QEMU),
-  Docker ni ADB;
+- en Windows no se han ejecutado en real VMware, Hyper-V, QEMU ni Docker; VirtualBox y ADB sí,
+  contra una VM de prueba y el emulador de Android (20–21/12/2026);
 - KAPE 1.3.0.2 no recoge nada en Windows 11 build 26300 (AMBARDFIR ya lo marca como FALLIDO);
-- no hay hash del origen antes y después en los flujos de un solo disco (S-04);
 - la versión de Linux solo se ha probado en WSL.
 
 ## 14. Valoración final

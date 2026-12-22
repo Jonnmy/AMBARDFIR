@@ -1,0 +1,83 @@
+# AMBARDFIR Linux v3.1 (codigo con los arreglos de diciembre, sin commit) - pruebas REALES tanda R2 - 20/12/2026
+# Entorno: WSL 2, Debian GNU/Linux 13 (trixie), kernel 6.18.58.1-microsoft-standard-WSL2, bash 5.2.37, root.
+# Herramientas (paquetes de Debian ya instalados, no se instalo nada): dd y sha256sum (coreutils 9.7), dc3dd 7.2.646,
+#   dcfldd 1.9.2, ewfacquire/ewfverify/ewfinfo 20140816, rsync 3.5.0, GNU tar 1.35, util-linux 2.41 (lsblk, sfdisk,
+#   losetup, blockdev), e2fsprogs 1.47.2, dmsetup 1.02.205. NO instalados: lvm2 (pvcreate/vgcreate), mkfs.vfat.
+# Nombre del equipo y del usuario sustituidos por <equipo> y <usuario>.
+#
+# Origenes SINTETICOS (todo en /root/amb_real_20261220 dentro de WSL, borrado al terminar):
+#   A = loop0: 64 MiB, MBR + 1 particion ext4 (conocido.txt + 8 MiB aleatorios)
+#   B = loop1: 1600 MiB de /dev/urandom sin particiones (para un E01 de varios segmentos)
+#   C = loop2: 64 MiB ext4 con nombres con espacio, salto de linea, & ( ) %, subcarpetas, vacio y enlace duro
+#   F = loop3: 64 MiB, MBR + 1 particion; encima un mapeo device-mapper LINEAL (dmsetup, UUID "LVM-...", lsblk
+#       lo muestra como TYPE lvm) con ext4: es la estructura de un LV de LVM, creada sin lvm2.
+# No se tocaron /dev/sd*, ni RAM, ni LiME/insmod, ni se cargo ningun modulo del kernel. Destino de las evidencias:
+# EVID_ROOT=/root/amb_real_20261220/evid (disco del sistema de WSL, distinto de los loop). Caso "CASO-R2 Linux",
+# evidencia EV01, examinador "Examinador Pruebas". El framework se ejecuto desde /mnt/c con la entrada por stdin
+# (un archivo de respuestas por sesion, env -i ... NO_COLOR=1 bash ambardfir.sh < respuestas).
+# Hashes independientes de los origenes: A (estatico) 14920cf0...bfef6; tras montarlo rw (R2-02) 3af99c7d...c9d8;
+# B 34228c26...ee38 (igual al principio y al final).
+#
+# ID | Objetivo | Entradas del menu | Resultado medido | Veredicto
+R2-01 | dd de un loop SIN montar y en solo lectura (blockdev --setro en loop0 y loop0p1) | 1, caso, EV01, examinador, 3, 1, /dev/loop0, 3, Enter (destino), Enter (nombre), Enter (SHA-256), Enter | Diario: "Origen /dev/loop0 en SOLO LECTURA"; "[Verificacion] [EXITO] ... relectura ... COINCIDE ... (14920cf0...)"; "Imagen completada"; loop0.dd.hash.txt sin ESTADO y con "# VERIFICADO: la relectura del origen /dev/loop0 da el mismo SHA-256"; SHA-256 imagen = sha256sum /dev/loop0 independiente | APROBADO
+R2-02 | dd del mismo loop con loop0p1 montado rw (en vivo, --getro 0) | 3, 1, /dev/loop0, S (continuar en vivo), 3, Enter, Enter, Enter, Enter | Pantalla: "particiones MONTADAS (adquisición en VIVO)", "Transferencia NO verificable por relectura", "Imagen generada pero NO verificada"; diario "[Verificacion] [NO_VERIFICADO] ... origen en VIVO ... Transferencia no verificable"; informe "# ESTADO: COMPLETITUD NO VERIFICADA" + "# ESTADO: TRANSFERENCIA NO VERIFICABLE - origen en vivo y escribible; no se releyo." (estado NOVERIF) | APROBADO (ver observacion O-2)
+R2-03 | dc3dd estatico, relectura respondiendo S | 3, 1, /dev/loop0, 1, Enter, Enter, S, Enter, Enter | "SHA-256 del origen (leído por dc3dd) = SHA-256 de la imagen" + "Relectura del origen: COINCIDE"; diario dos [Verificacion] [EXITO]; informe "# VERIFICADO" | APROBADO
+R2-04 | dcfldd estatico, relectura con Enter (Si por defecto, pregunta [S/n]) | 3, 1, /dev/loop0, 2, Enter, Enter, Enter, Enter, Enter | Se relee sin responder S: contraste con el hash de dcfldd EXITO + relectura COINCIDE; informe "# VERIFICADO" | APROBADO
+R2-05 | dc3dd estatico, relectura respondiendo N, SHA-256+MD5 | 3, 1, /dev/loop0, 1, Enter, Enter, N, 2, Enter | Diario "[Verificacion] [OMITIDO] Verificacion por relectura de /dev/loop0 OMITIDA por el operador (origen estatico; la opcion por defecto era releer)"; el contraste con el hash de dc3dd si se hizo (EXITO); informe con SHA-256 y MD5 | APROBADO (ver O-3)
+R2-06 | ewfacquire E01 de B (1600 MiB aleatorios) con el tamano de segmento por defecto (el menu no permite elegirlo, va con -u) | 3, 1, /dev/loop1, 4, Enter, Enter, S, Enter, Enter | Se crean loop1.E01 (1 572 852 377 B) y loop1.E02 (105 487 653 B); informe "Modo: SEGMENTOS", "# Segmentos de la imagen: 2", dos lineas SHA-256 iguales a sha256sum independiente de cada segmento; ewfverify -d sha256 SUCCESS, "SHA256 hash calculated over data: 34228c26..." = hash del origen; relectura COINCIDE; diario "(2 archivo/s por algoritmo)"; ewfinfo con caso, evidencia y examinador | APROBADO (ver O-1)
+R2-07 | E01 con ewfverify oculto del PATH (PATH = carpeta de enlaces a /usr/bin y /usr/sbin sin ewfverify ni rsync; no se borro nada) | 3, 1, /dev/loop0, 4, Enter, Enter, Enter, Enter | Arranque "[ -- ] ewfverify no disponible"; pantalla "ewfverify no está disponible: la imagen E01 NO se ha verificado"; diario "[Verificar_E01] [NO_VERIFICADO]"; "Imagen generada pero NO verificada"; informe "# ESTADO: COMPLETITUD NO VERIFICADA", Modo SEGMENTOS, 1 segmento; no se ofrece relectura. Comprobacion posterior con /usr/bin/ewfverify: SUCCESS y SHA-256 = origen | APROBADO
+R2-08 | Copia logica con rsync de C montado en "/root/.../mnt copia" | 3, 2, /root/amb_real_20261220/mnt copia, Enter, Enter, Enter | Diario "[Copia_logica] [COMPLETA] ... los 7 archivos regulares del origen coinciden en ruta, tamano y SHA-256"; _comparacion.txt "7 coinciden; 0 distintos; 0 faltan; 0 sobran; 0 ilegibles"; nombre con salto de linea escapado "salto\nlinea.txt"; enlace duro conservado (n=2 en la copia); _sha256_origen, _sha256_copia, _comparacion y .hash.txt estan en Sellos_lista.txt y en los sellos | APROBADO
+R2-09 | Copia logica con tar (rsync oculto del PATH, misma sesion que R2-07) | 3, 2, /root/amb_real_20261220/mnt copia, Enter, Enter, Enter | tar --hard-dereference; "Copia COMPLETA y verificada: los 7 archivos coinciden"; lista de la copia leida del tar sin extraer, igual a la del origen (tambien "enlace duro.txt" con su contenido); los 4 informes sellados | APROBADO
+R2-10 | Destino en una carpeta de un sistema de archivos del disco de origen (loop0p1 montado en mntA2; origen /dev/loop0) | 3, 1, /dev/loop0, S, 3, /root/amb_real_20261220/mntA2/destino_bloqueado, 0 | "El destino está en el MISMO disco que el origen. No se permite."; diario "BLOQUEADO: ... destino .../mntA2/destino_bloqueado en el MISMO disco que el origen /dev/loop0"; listado antes/despues: no se creo nada (ni la carpeta ni evidencia) | APROBADO (con defecto D-1b: asiento LIMITACION falso)
+R2-11 | Destino en un LV (dm-linear con UUID LVM) sobre la particion del loop de origen (origen /dev/loop3, destino en /dev/mapper/amb_r2_lv montado) | 3, 1, /dev/loop3, S, 3, /root/amb_real_20261220/mntLV/destino_bloqueado, 0, 0 | NO se bloquea: no hay mensaje ni asiento BLOQUEADO; se CREA la carpeta mntLV/destino_bloqueado en el LV del disco de origen; solo lo frena el aviso de espacio insuficiente (51 727 360 libres < 67 108 864), que se respondio que no | FALLIDO (defecto D-1)
+R2-12 | Lo mismo con lvm2 real (pvcreate/vgcreate) o con LUKS | - | NO EJECUTADA: lvm2 no esta instalado; LUKS exige cargar el modulo dm_crypt (CONFIG_DM_CRYPT=m), descartado por la regla de no cargar modulos. Por el codigo, un mapeo crypt sobre el disco de origen tendria el mismo fallo que R2-11 | NO EJECUTADA
+R2-13 | verificar_sellos.sh sobre Logs (8 sesiones, 26 sellos) | bash Linux/verificar_sellos.sh "<...>/CASO-R2 Linux/Logs" | "Sellos verificados: 26 ... RESULTADO: CORRECTO", rc 0 | APROBADO
+R2-14 | verificar_sellos.sh --esperado con el hash del ultimo sello mostrado al cerrar (a601d37e...cc55) | ... --esperado a601d37e784e386211cc90e6e77f75048c2f25602c7f08372333bf0e4e11cc55 | "HASH ESPERADO: COINCIDE", rc 0. Control negativo con el hash de un sello anterior: "[FALLO] HASH ESPERADO: NO COINCIDE", rc 1 | APROBADO
+R2-15 | Integridad de los origenes estaticos | sha256sum antes y despues | A sin cambios durante R2-01..R2-05 (14920cf0... antes de montarlo) y durante R2-07 (3af99c7d...); B sin cambios (34228c26...) | APROBADO
+R2-16 | (fortuita) Copia logica con destino en el mismo disco que el origen, respuesta N | (sesion en la que el loop C no estaba montado: origen y destino en el disco de WSL) | Aviso "ADVERTENCIA: el destino ... está en el MISMO disco"; respuesta N; diario "El operador NO lo acepto; se vuelve a pedir el destino" | APROBADO
+#
+# Defectos encontrados (no se cambio codigo):
+# D-1 (alto) Linux/lib/comun.sh:233-236, disk_roots_dev. Toma como discos de nivel superior las lineas de
+#   "lsblk -nrs -o NAME,PKNAME" con un solo campo (PKNAME vacio). Con util-linux 2.41 real, en modo -s la columna
+#   PKNAME de cada fila es el dispositivo que depende de ella, y la fila vacia es el PROPIO dispositivo consultado:
+#     lsblk -nrs -o NAME,PKNAME /dev/mapper/amb_r2_lv  ->  "amb_r2_lv " / "loop3p1 dm-0" / "loop3 loop3p1"
+#   asi que disk_of_dev(/dev/mapper/amb_r2_lv) devuelve "amb_r2_lv" en vez de "loop3", check_dest_not_source
+#   (comun.sh:263-267) no ve disco comun y un destino en LVM (o LUKS/md) sobre el disco de origen NO se bloquea
+#   (R2-11). Reproduccion: loop con particion, dmsetup create X --table "0 <sectores> linear <loopNp1> 0", mkfs.ext4,
+#   montar, imagen de /dev/loopN con destino en ese montaje. La prueba F-34 (Linux/Pruebas/test_funcional.sh:138-139)
+#   pasa porque su lsblk simulado devuelve "sda " para el disco, formato que el lsblk real no produce.
+# D-1b (bajo, mismo origen) Para una particion simple, lsblk -s rellena PKNAME en todas las filas ("loop0p1 loop0",
+#   "loop0 loop0p1"), no queda ninguna fila de un campo y se usa la alternativa de comun.sh:238-242: el bloqueo sale
+#   bien (R2-10) pero el diario anota "LIMITACION: lsblk no permite el recorrido inverso (-s) ...", que es falso.
+#   Arreglo posible para ambos: quedarse con las filas de TYPE disk/loop (lsblk -nrs -o NAME,TYPE) o recorrer
+#   /sys/class/block/<dev>/slaves hasta los dispositivos sin slaves que no sean particiones.
+#
+# Observaciones (no son fallos de adquisicion):
+# O-1 Con -f encase6, ewfverify informa "SHA256 hash stored in file: N/A": el E01 no guarda SHA-256. La relectura se
+#   compara con "SHA256 hash calculated over data" (calculado por ewfverify al leer el E01), que es correcto, pero
+#   LINUX.md habla del "SHA-256 guardado".
+# O-2 El encabezado "# ESTADO: COMPLETITUD NO VERIFICADA - no se pudo medir cuanto recogio la herramienta" (y el
+#   mensaje equivalente en pantalla) aparece tambien en el dd en vivo, donde el tamano si se midio; la causa real
+#   esta en la linea "TRANSFERENCIA NO VERIFICABLE" que va al final.
+# O-3 Con la relectura OMITIDA (R2-05), el .hash.txt no lo dice (solo el diario); queda como una imagen sin nota.
+# O-4 Entorno: WSL apago la distribucion entre llamadas y se perdieron montajes (los loop y el mapeo siguieron).
+#   Por eso una sesion de R2-08 y otra de R2-10 se repitieron (la de R2-10 acabo, por el desfase de respuestas, en
+#   una comprobacion de cifrado inocua dentro de /root/amb_real_20261220/mntA; sus archivos quedaron sellados y la
+#   cadena verifica). Despues se mantuvo viva la distribucion con un proceso en segundo plano.
+#
+# Resumen: 14 APROBADO (R2-01..R2-10, R2-13..R2-16), 1 FALLIDO (R2-11, defecto D-1), 1 NO EJECUTADA (R2-12).
+# Al terminar: loop0-loop3 desconectados, mapeo amb_r2_lv eliminado, /root/amb_real_20261220 borrado.
+#
+# Despues de esta tanda (20/12/2026)
+# D-1 y D-1b corregidos en Linux/lib/comun.sh (disk_roots_dev): ahora se queda con las filas de "lsblk -nrs -o NAME,TYPE"
+#   de TYPE disk o loop, y la LIMITACION solo se anota si lsblk no acepta -s. F-34 usa ahora un lsblk simulado con el
+#   formato real (NAME TYPE).
+# R2-11' Repeticion de la estructura de R2-11 (loop con particion, dmsetup linear con UUID LVM-..., ext4 montado) llamando
+#   directamente a las funciones de comun.sh, no por el menu: disk_of_path(destino en el LV) = loop0, disk_of_dev(/dev/loop0)
+#   = loop0, check_dest_not_source rc 1 (bloqueado) y no se creo nada en el destino | APROBADO (a nivel de funcion)
+#   Despues: 0 loops conectados y el mapeo eliminado.
+# O-1 LINUX.md ya dice que el E01 se contrasta con el SHA-256 que calcula ewfverify al leerlo (EnCase 6 solo guarda MD5).
+# O-2 El encabezado de NO VERIFICADO ya no habla de "completitud": "no se pudo comprobar que lo adquirido este completo
+#   o sea fiel al origen (motivo al final de este informe y en el diario)".
+# O-3 Con la relectura omitida, el .hash.txt lleva "# RELECTURA DEL ORIGEN: OMITIDA por el operador...".
+# O-1..O-3 son cambios de texto: no se repitio la tanda real ni tienen prueba funcional propia (F-53 solo mira el diario).

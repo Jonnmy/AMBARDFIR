@@ -162,6 +162,11 @@ set "PIPE=|"
 :: pedir UAC mas de una vez por sesion aunque las dos sondas fallen.
 set "_ELEV_TRIED="
 if /i "%~1"=="/ELEVADO" set "_ELEV_TRIED=1"
+:: [fix D-13] El marcador viaja tambien por ENTORNO (AMB_ELEV_TRIED, que heredan
+:: OpenConsole y launch_noctrlc.ps1): el relanzamiento perdia /ELEVADO y el hijo
+:: volvia a pedir UAC. Medido en la prueba real RW-00 (dos avisos UAC seguidos).
+if defined AMB_ELEV_TRIED set "_ELEV_TRIED=1"
+if defined _ELEV_TRIED set "AMB_ELEV_TRIED=1"
 set "_ADM="
 net session >nul 2>&1 && set "_ADM=1"
 if not defined _ADM reg query "HKU\S-1-5-19" >nul 2>&1 && set "_ADM=1"
@@ -174,6 +179,8 @@ if not defined _ADM (
     if defined _ELEV_TRIED set "_PSCHK="
     if defined _PSCHK (
         echo [*] Intentando elevar privilegios automaticamente...
+        rem [fix D-13] Intento hecho: si el UAC se cancela, los relanzamientos no lo repiten.
+        set "AMB_ELEV_TRIED=1"
         rem [v3.1 - AUD W-14/R-02] La ruta viaja por entorno: con un apostrofo en la ruta
         rem el literal '...' se rompia y la elevacion fallaba.
         rem [v3.1 - AUD W-14] Si el operador CANCELA el UAC, Start-Process falla y antes la
@@ -248,6 +255,9 @@ set "HV_RAW_PS1=!SYS_DIR!\lib\hv_savedstate_to_raw.ps1"
 
 :: --- [v3.1 - AUD F-01] Sellado encadenado de los registros (hash chain) ---
 set "SEAL_PS1=!SYS_DIR!\lib\journal_seal.ps1"
+:: --- [v3.1 - AUD F-05/F-06/F-11/S-04] SHA-256 del ORIGEN: lista previa a la copia
+:: logica, comparacion origen-copia y relectura del disco tras la imagen ---
+set "HASH_PS1=!SYS_DIR!\lib\source_hash.ps1"
 :: Ruta del propio orquestador, para inventariarlo (dentro de una subrutina %~f0
 :: ya no es este archivo sino la etiqueta llamada).
 set "SCRIPT_SELF=%~f0"
@@ -301,6 +311,9 @@ call :STARTUP_SCREEN
 
 :MENU_PRINCIPAL
 set "HE_MODO="
+:: [fix O-5] Fuera de un modulo los asientos no llevan la VM/contenedor del ultimo
+:: flujo: el sello de cierre salia etiquetado [VIRTUALBOX] [VM ...] (prueba real).
+set "LOGCTX_PLAT=" & set "LOGCTX_VM=" & set "LOGCTX_UUID="
 :: Etiquetas de disponibilidad. Cada línea lleva su propia condicion completa:
 :: con "set A & if ... set B" el "&" NO queda sujeto al if previo y la segunda
 :: asignacion se ejecutaria siempre, mezclando los idiomas.
@@ -309,8 +322,11 @@ set "_tgADB=!C_DIM! (no detectado)!C_RESET!"
 if /i "!FORENSIC_LANG!"=="EN" set "_tgDK=!C_DIM! (not detected)!C_RESET!"
 if /i "!FORENSIC_LANG!"=="EN" set "_tgADB=!C_DIM! (not detected)!C_RESET!"
 if defined HAS_DOCKER set "_tgDK=!C_OK! (disponible)!C_RESET!"
+rem [fix O-4] Cliente presente pero el motor no respondio en el arranque.
+if defined HAS_DOCKER if not defined DOCKER_ENGINE set "_tgDK=!C_WARN! (motor parado)!C_RESET!"
 if defined HAS_ADB set "_tgADB=!C_OK! (disponible)!C_RESET!"
 if /i "!FORENSIC_LANG!"=="EN" if defined HAS_DOCKER set "_tgDK=!C_OK! (available)!C_RESET!"
+if /i "!FORENSIC_LANG!"=="EN" if defined HAS_DOCKER if not defined DOCKER_ENGINE set "_tgDK=!C_WARN! (engine stopped)!C_RESET!"
 if /i "!FORENSIC_LANG!"=="EN" if defined HAS_ADB set "_tgADB=!C_OK! (available)!C_RESET!"
 
 if /i "!FORENSIC_LANG!"=="EN" goto MP_DRAW_EN_CALL
@@ -1389,8 +1405,12 @@ rem columnas que desbordaba el lienzo de 74 y quedaba lejos de lo que explicaba.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!  [Folders]   - type the name to ENTER!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!  [Carpetas]  - escribe el nombre para ENTRAR!C_RESET!
 set "_nav_has_dirs=0"
+rem [fix O-3] El nombre se imprime con la expansion retardada DESACTIVADA: con ella
+rem "hola!mundo!.txt" salia "hola.txt" y "caret^x.txt" salia "caretx.txt".
 for /D %%D in ("!LOG_SRC!*") do (
-    echo !C_PROMPT!    [DIR]  %%~nxD!C_RESET!
+    setlocal disabledelayedexpansion
+    echo(%C_PROMPT%    [DIR]  %%~nxD%C_RESET%
+    endlocal
     set "_nav_has_dirs=1"
 )
 if "!_nav_has_dirs!"=="0" if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    (no subfolders)!C_RESET!
@@ -1400,7 +1420,9 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!  [Files]     - type the name to SELEC
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!  [Archivos]  - escribe el nombre para SELECCIONARLO!C_RESET!
 set "_nav_has_files=0"
 for %%F in ("!LOG_SRC!*") do (
-    echo !C_TEXT!    [FILE] %%~nxF!C_RESET!
+    setlocal disabledelayedexpansion
+    echo(%C_TEXT%    [FILE] %%~nxF%C_RESET%
+    endlocal
     set "_nav_has_files=1"
 )
 if "!_nav_has_files!"=="0" if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    (no files)!C_RESET!
@@ -1524,6 +1546,7 @@ call :SANITIZE_FILENAME LOG_NAME
 set "_log_used="
 if exist "!LOG_DEST!\!LOG_NAME!\" for /f "delims=" %%Z in ('dir /b /a "!LOG_DEST!\!LOG_NAME!" 2^>nul') do set "_log_used=1"
 if exist "!LOG_DEST!\!LOG_NAME!_robocopy.log" set "_log_used=1"
+if exist "!LOG_DEST!\!LOG_NAME!_origen_sha256.txt" set "_log_used=1"
 if defined _log_used (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] An acquisition named !LOG_NAME! already exists in !LOG_DEST!.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Ya existe una adquisicion llamada !LOG_NAME! en !LOG_DEST!.!C_RESET!
@@ -1592,9 +1615,11 @@ set "RBC_LOG=!LOG_DEST!\!LOG_NAME!_robocopy.log"
 :: Administrador robocopy aborta con "ERROR 5 Accessing Source Directory" y la
 :: adquisición fallaba SIEMPRE. Se degrada a /COPY:DAT (datos, atributos y
 :: timestamps: lo forense esencial) avisando de que se pierden ACL/propietario.
-set "RBC_COPYFLAG=/COPYALL"
+:: [v3.1 - AUD F-05/F-06] Elevado: /COPYALL /B. Siempre /DCOPY:DAT /XJ. Ver :RBC_FLAGS.
+call :RBC_FLAGS
+if defined IS_ADMIN call :LOG_EVENT "Copia logica con !RBC_COPYFLAG! !RBC_XFLAGS!: /B (modo copia de seguridad) lee los archivos aunque sus ACL lo impidan; /XJ no sigue puntos de union ni vinculos simbolicos (evita bucles); !RBC_DCOPY! conserva atributos y fechas de las carpetas."
+if not defined IS_ADMIN call :LOG_EVENT "Copia logica SIN privilegios de Administrador: !RBC_COPYFLAG! !RBC_XFLAGS!, sin ACL ni propietario y SIN /B (el modo copia de seguridad exige elevacion): lo que la cuenta no pueda leer no se copiara y constara en la comparacion SHA-256 origen-copia."
 if not defined IS_ADMIN (
-    set "RBC_COPYFLAG=/COPY:DAT"
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Without Administrator privileges: it will copy data, attributes and!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Sin privilegios de Administrador: se copiaran datos, atributos y!C_RESET!
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] timestamps ^(/COPY:DAT^), but NOT the ACLs nor the owner.!C_RESET!
@@ -1615,21 +1640,46 @@ if "!LOG_SRC_TYPE!"=="FILE" goto ADQ_LOG_RBC_FILE
 :: el sistema en vivo congelaba la adquisicion durante dias. Con un reintento,
 :: el archivo bloqueado queda registrado como FAILED en el log de robocopy y la
 :: copia se cierra con codigo >=8, que este modulo trata como copia PARCIAL.
->"!ACQ_CMD!" echo robocopy "!LOG_SRC_Q!" "!LOG_COPY_DEST!" /E !RBC_COPYFLAG! /R:1 /W:1 /NP /TEE /LOG:"!RBC_LOG!" ^& if errorlevel 8 (exit 1) else (exit 0)
+:: Raiz de unidad: "C:\" se recorta a "C:" para que la comilla final no quede escapada,
+:: pero robocopy lee "C:" como la carpeta ACTUAL de esa unidad. Se le pasa "C:\.".
+set "RBC_SRC=!LOG_SRC_Q!"
+if "!RBC_SRC:~1!"==":" set "RBC_SRC=!RBC_SRC!\."
+>"!ACQ_CMD!" echo robocopy "!RBC_SRC!" "!LOG_COPY_DEST!" /E !RBC_COPYFLAG! !RBC_XFLAGS! /R:1 /W:1 /NP /TEE /LOG:"!RBC_LOG!" ^& if errorlevel 8 (exit 1) else (exit 0)
 goto ADQ_LOG_RBC_RUN
 
 :ADQ_LOG_RBC_FILE
 for %%F in ("!LOG_SRC_Q!") do set "_rbc_dir=%%~dpF"
 for %%F in ("!LOG_SRC_Q!") do set "_rbc_file=%%~nxF"
 set "_rbc_dir=!_rbc_dir:~0,-1!"
->"!ACQ_CMD!" echo robocopy "!_rbc_dir!" "!LOG_COPY_DEST!" "!_rbc_file!" !RBC_COPYFLAG! /R:1 /W:1 /NP /TEE /LOG:"!RBC_LOG!" ^& if errorlevel 8 (exit 1) else (exit 0)
+if "!_rbc_dir:~1!"==":" set "_rbc_dir=!_rbc_dir!\."
+>"!ACQ_CMD!" echo robocopy "!_rbc_dir!" "!LOG_COPY_DEST!" "!_rbc_file!" !RBC_COPYFLAG! !RBC_XFLAGS! /R:1 /W:1 /NP /TEE /LOG:"!RBC_LOG!" ^& if errorlevel 8 (exit 1) else (exit 0)
 
 :ADQ_LOG_RBC_RUN
+:: [v3.1 - AUD F-05/F-06] Antes solo se hasheaba la COPIA: nada demostraba que lo
+:: copiado fuera lo que habia en el origen. Ahora se hashea el ORIGEN antes de
+:: copiar (lista sellada) y, al terminar, la copia se compara con esa lista: la copia
+:: solo es COMPLETA si coinciden todos los archivos; si no, PARCIAL con el recuento.
+:: Las rutas viajan por variables de entorno (regla P-04), nunca interpoladas.
+set "RBC_SRCLIST=!LOG_DEST!\!LOG_NAME!_origen_sha256.txt"
+set "RBC_CMP=!LOG_DEST!\!LOG_NAME!_comparacion_sha256.txt"
+set "AMB_HS_ROOT=!LOG_SRC_Q!"
+set "AMB_HS_FILTER="
+if "!LOG_SRC_TYPE!"=="FILE" set "AMB_HS_ROOT=!_rbc_dir!"
+if "!LOG_SRC_TYPE!"=="FILE" set "AMB_HS_FILTER=!_rbc_file!"
+call :RBC_SRC_LIST
+if "!RBC_SRCLIST_ABORT!"=="1" (
+    del "!ACQ_CMD!" >nul 2>&1
+    pause
+    goto MENU_ADQUISICION
+)
 set "ACQ_TOOL_VER=robocopy in-box de !WIN_NAME! build !WIN_BUILD! - no publica version propia: su identidad es la build del SO"
 :: [v3.1 - AUD N3] El log de robocopy (archivos FAILED/ERROR) entra en el sello.
 set "ACQ_TOOL_LOG=!RBC_LOG!"
 call :ACQUIRE "Adquisicion_Logica_Robocopy" "!ACQ_CMD!"
 set "RBC_ERR=!errorlevel!"
+set "RBC_RAWRC=!ACQ_LAST_RAWRC!"
+:: La comparacion se hace tambien tras un aborto o un error: dice que falta.
+call :RBC_COMPARE
 if "!RBC_ERR!"=="2" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Logical copy aborted by the user.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Copia lógica abortada por el usuario.!C_RESET!
@@ -1641,9 +1691,10 @@ if "!RBC_ERR!"=="2" (
 if not "!RBC_ERR!"=="0" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Robocopy failed. See log: !RBC_LOG!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Robocopy fallo. Ver log: !RBC_LOG!!C_RESET!
-    call :LOG_EVENT "Error: copia logica fallo. Origen:!LOG_SRC_Q!"
+    call :LOG_EVENT "Error: copia logica fallo (codigo real de robocopy: !RBC_RAWRC!). Origen:!LOG_SRC_Q!"
     goto ADQ_LOG_PARTIAL
 )
+if "!RBC_STATE!"=="PARCIAL" goto ADQ_LOG_PARTIAL
 goto ADQ_LOG_OK
 
 :: [v3.1 - AUD F-04] Copia PARCIAL. Antes se volvia al menu sin hashear lo que
@@ -1658,19 +1709,23 @@ if not defined _rbc_any (
     pause
     goto MENU_ADQUISICION
 )
-:: [v3.1 - AUD R-F07] Se distingue aborto del operador de error de robocopy. El
-:: codigo REAL de robocopy (8 o mas) no llega hasta aqui: el comando lo reduce a
-:: 1 para el wrapper. Esta en la ultima linea del log de robocopy.
-set "_rbc_causa=robocopy termino con error - codigo 8 o superior; el codigo real figura al final del log de robocopy"
+:: [v3.1 - AUD R-F07] Se distingue aborto del operador de error de robocopy.
+:: [fix O-1] El codigo REAL de robocopy llega ya (RBC_RAWRC) y consta en
+:: Forensic_Commands.log (CodigoReal); robocopy NO lo escribe en su propio log.
+set "_rbc_causa=robocopy termino con error - codigo real !RBC_RAWRC! (8 o superior = error), registrado como CodigoReal en Forensic_Commands.log"
 if "!RBC_ERR!"=="2" set "_rbc_causa=el operador aborto la copia con CTRL+C"
+if "!RBC_ERR!"=="0" set "_rbc_causa=robocopy termino sin error, pero la comparacion SHA-256 origen-copia encontro !RBC_NDISC! discrepancia(s)"
 >"!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt" echo COPIA LOGICA PARCIAL - !_rbc_causa!.
 >>"!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt" echo Origen : !LOG_SRC_Q!
 >>"!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt" echo Destino: !LOG_COPY_DEST!
 >>"!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt" echo Los archivos que NO se copiaron figuran como FAILED/ERROR en: !RBC_LOG!
+>>"!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt" echo Comparacion SHA-256 origen-copia: !RBC_STATE! - discrepancias: !RBC_NDISC! - detalle: !RBC_CMP!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The copy is PARTIAL. Files already copied remain in the destination and!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La copia es PARCIAL. Lo ya copiado permanece en el destino y!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    can be hashed now so it is not left without an integrity reference.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    puede hashearse ahora para que no quede sin referencia de integridad.!C_RESET!
+:: [fix O-2] El testigo entra en la lista del sello (el siguiente sello lo cubre).
+if defined LOG_DIR if exist "!LOG_DIR!\" >>"!LOG_DIR!\Forensic_Seal_Files.lst" echo(!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt
 call :LOG_EVENT "COPIA LOGICA PARCIAL: se conserva lo copiado en !LOG_COPY_DEST!; los archivos no copiados constan en !RBC_LOG!. Testigo: !LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt"
 set "HMF_REPORT=!LOG_DEST!\!LOG_NAME!_PARCIAL_hashes.txt"
 :: [v3.1 - AUD R3-13] 6.o argumento PARCIAL: la pantalla de hash ya no anuncia
@@ -1680,18 +1735,141 @@ pause
 goto MENU_ADQUISICION
 
 :ADQ_LOG_OK
-if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Forensic copy completed.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Copia forense completada.!C_RESET!
+:: [v3.1 - AUD F-05/F-06] COMPLETA solo con la comparacion SHA-256 origen-copia sin
+:: discrepancias; sin comparacion posible la copia queda NO VERIFICADA (NOVERIF).
+set "_rbc_hm="
+if not "!RBC_STATE!"=="COMPLETA" set "_rbc_hm=NOVERIF"
+if "!RBC_STATE!"=="COMPLETA" if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Forensic copy COMPLETE: every source file is in the copy with the same SHA-256.!C_RESET!
+if "!RBC_STATE!"=="COMPLETA" if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Copia forense COMPLETA: todos los archivos del origen están en la copia con el mismo SHA-256.!C_RESET!
+if not "!RBC_STATE!"=="COMPLETA" if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Robocopy reported no error, but the copy is NOT VERIFIED against the source ^(no SHA-256 comparison^).!C_RESET!
+if not "!RBC_STATE!"=="COMPLETA" if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Robocopy no informo errores, pero la copia NO esta VERIFICADA frente al origen ^(sin comparacion SHA-256^).!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    Destination : !LOG_COPY_DEST!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    Destino : !LOG_COPY_DEST!!C_RESET!
 echo !C_TEXT!    Log     : !RBC_LOG!!C_RESET!
-call :LOG_EVENT "Copia logica completada. RobocopyExit:!RBC_ERR! Destino:!LOG_COPY_DEST!"
+call :LOG_EVENT "Copia logica terminada. RobocopyExit:!RBC_ERR! Estado: !RBC_STATE! (comparacion SHA-256 origen-copia: !RBC_CMP!). Destino:!LOG_COPY_DEST!"
 
 :: Verificación de integridad OPCIONAL (decisión del operador)
 set "HMF_REPORT=!LOG_DEST!\!LOG_NAME!_hashes.txt"
-call :HASH_EVIDENCE FOLDER "!LOG_COPY_DEST!" "*" "!HMF_REPORT!" "Adquisicion_Logica"
+call :HASH_EVIDENCE FOLDER "!LOG_COPY_DEST!" "*" "!HMF_REPORT!" "Adquisicion_Logica" "!_rbc_hm!"
 pause
 goto MENU_ADQUISICION
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - AUD F-05/F-06] RBC_FLAGS - conmutadores de robocopy de la copia logica.
+::   Elevado   : /COPYALL /B  (ACL, propietario y auditoria; /B = modo copia de
+::               seguridad: lee archivos cuyas ACL negarian la lectura).
+::   Sin elevar: /COPY:DAT    (sin /B, que exige SeBackupPrivilege; se registra).
+::   Siempre   : /DCOPY:DAT (atributos y fechas de las CARPETAS; por defecto robocopy
+::               solo copia DA) y /XJ (no sigue puntos de union ni vinculos simbolicos:
+::               "Application Data" dentro de AppData apunta a si misma y creaba bucles).
+::   /DCOPY:DAT no existe en el robocopy de Windows 7 o anterior (build < 9200): alli
+::   se usa /DCOPY:T, el unico que admite. Subrutina PLANA.
+:: ---------------------------------------------------------------------------
+:RBC_FLAGS
+set "RBC_COPYFLAG=/COPYALL /B"
+if not defined IS_ADMIN set "RBC_COPYFLAG=/COPY:DAT"
+set "RBC_DCOPY=/DCOPY:DAT"
+if defined WIN_BUILD if !WIN_BUILD! LSS 9200 set "RBC_DCOPY=/DCOPY:T"
+set "RBC_XFLAGS=!RBC_DCOPY! /XJ"
+exit /b 0
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - AUD F-05/F-06] RBC_SRC_LIST - SHA-256 de cada archivo del ORIGEN (ruta
+:: relativa, tamano y hash) ANTES de copiar, en !RBC_SRCLIST!. Entrada por entorno:
+:: AMB_HS_ROOT / AMB_HS_FILTER. Via :ACQUIRE (CTRL+C con dialogo, comando registrado)
+:: y la lista entra en el sello por ACQ_TOOL_LOG, como los logs de herramienta (N3).
+:: Resultado: RBC_SRCLIST_OK=1 si la lista existe; RBC_SRCLIST_ABORT=1 si el operador
+:: aborto (no se ha copiado nada). Subrutina PLANA.
+:: ---------------------------------------------------------------------------
+:RBC_SRC_LIST
+set "RBC_SRCLIST_OK="
+set "RBC_SRCLIST_ABORT="
+if not defined PS_AVAILABLE goto RSL_NOPS
+if not exist "!HASH_PS1!" goto RSL_NOPS
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Computing the SHA-256 of every SOURCE file before copying...!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Calculando el SHA-256 de cada archivo del ORIGEN antes de copiar...!C_RESET!
+set "AMB_HS_OUT=!RBC_SRCLIST!"
+call :NEWGUID _rsl_g
+set "_rsl_cmd=!TEMP!\forensic_cmd_!_rsl_g!.tmp"
+>"!_rsl_cmd!" echo powershell -NoProfile -ExecutionPolicy Bypass -File "!HASH_PS1!" -Mode Tree
+set "ACQ_TOOL_VER=source_hash.ps1 de AMBARDFIR - SHA-256 de .NET - PowerShell !PS_VER!"
+set "ACQ_TOOL_LOG=!RBC_SRCLIST!"
+call :ACQUIRE "Lista_SHA256_Origen_Copia_Logica" "!_rsl_cmd!"
+set "_rsl_el=!errorlevel!"
+set "AMB_HS_OUT="
+set "AMB_HS_ROOT="
+set "AMB_HS_FILTER="
+if "!_rsl_el!"=="2" set "RBC_SRCLIST_ABORT=1"
+if "!_rsl_el!"=="2" call :LOG_EVENT "Copia logica CANCELADA: el operador aborto el calculo del SHA-256 del origen antes de copiar. No se ha copiado nada."
+if "!_rsl_el!"=="2" exit /b 0
+if "!_rsl_el!"=="0" if exist "!RBC_SRCLIST!" set "RBC_SRCLIST_OK=1"
+if defined RBC_SRCLIST_OK call :LOG_EVENT "Lista SHA-256 del ORIGEN generada ANTES de copiar (ruta relativa, tamano y SHA-256 de cada archivo; ilegibles y excluidos por /XJ declarados): !RBC_SRCLIST!. Incluida en el sello emitido tras su calculo."
+if not defined RBC_SRCLIST_OK call :LOG_EVENT "ERROR: no se pudo generar la lista SHA-256 del origen (codigo !_rsl_el!). La copia se hace igualmente, pero NO podra declararse COMPLETA: quedara NO VERIFICADA frente al origen."
+exit /b 0
+:RSL_NOPS
+call :LOG_EVENT "LIMITACION: sin PowerShell (o sin !HASH_PS1!) no se calcula el SHA-256 del origen antes de copiar. La copia quedara NO VERIFICADA frente al origen."
+exit /b 0
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - AUD F-05/F-06] RBC_COMPARE - hashea la copia (!LOG_COPY_DEST!) y la compara
+:: con la lista del origen. Resultado en RBC_STATE: COMPLETA (todo coincide, nada
+:: sobra), PARCIAL (con RBC_NDISC discrepancias: distintos, ausentes, ilegibles,
+:: sobrantes) o NOVERIF (sin lista o sin comparacion). Informe !RBC_CMP!, sellado via
+:: ACQ_TOOL_LOG. Subrutina PLANA.
+:: ---------------------------------------------------------------------------
+:RBC_COMPARE
+set "RBC_STATE=NOVERIF"
+set "RBC_NDISC=N/D"
+set "_rcm_el="
+if not defined RBC_SRCLIST_OK goto RCM_FAIL
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Comparing the copy with the SHA-256 list of the source...!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Comparando la copia con la lista SHA-256 del origen...!C_RESET!
+set "AMB_HS_LIST=!RBC_SRCLIST!"
+set "AMB_HS_ROOT=!LOG_COPY_DEST!"
+set "AMB_HS_OUT=!RBC_CMP!"
+call :NEWGUID _rcm_g
+set "_rcm_cmd=!TEMP!\forensic_cmd_!_rcm_g!.tmp"
+>"!_rcm_cmd!" echo powershell -NoProfile -ExecutionPolicy Bypass -File "!HASH_PS1!" -Mode TreeCompare
+set "ACQ_TOOL_VER=source_hash.ps1 de AMBARDFIR - SHA-256 de .NET - PowerShell !PS_VER!"
+set "ACQ_TOOL_LOG=!RBC_CMP!"
+call :ACQUIRE "Comparacion_SHA256_Origen_Copia_Logica" "!_rcm_cmd!"
+set "_rcm_el=!errorlevel!"
+set "AMB_HS_LIST="
+set "AMB_HS_ROOT="
+set "AMB_HS_OUT="
+if "!_rcm_el!"=="2" goto RCM_FAIL
+if not exist "!RBC_CMP!" goto RCM_FAIL
+set "_rcm_st="
+set "_rcm_nd="
+set "_rcm_no="
+set "_rcm_ok="
+for /f "usebackq tokens=1,* delims==" %%A in ("!RBC_CMP!") do (
+    if "%%A"=="ESTADO" set "_rcm_st=%%B"
+    if "%%A"=="DISCREPANCIAS" set "_rcm_nd=%%B"
+    if "%%A"=="ARCHIVOS_ORIGEN" set "_rcm_no=%%B"
+    if "%%A"=="COINCIDEN" set "_rcm_ok=%%B"
+)
+if "!_rcm_st!"=="COMPLETA" set "RBC_STATE=COMPLETA"
+if "!_rcm_st!"=="PARCIAL" set "RBC_STATE=PARCIAL"
+if "!RBC_STATE!"=="NOVERIF" goto RCM_FAIL
+set "RBC_NDISC=!_rcm_nd!"
+if "!RBC_STATE!"=="PARCIAL" goto RCM_PARTIAL
+if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Source = copy: !_rcm_ok! of !_rcm_no! files with the same SHA-256 and size.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Origen = copia: !_rcm_ok! de !_rcm_no! archivos con el mismo SHA-256 y tamaño.!C_RESET!
+call :LOG_EVENT "Copia logica COMPLETA: los !_rcm_no! archivos de la lista SHA-256 del origen estan en la copia con el mismo SHA-256 y tamano y no sobra ninguno. Informe: !RBC_CMP!"
+exit /b 0
+:RCM_PARTIAL
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Source vs copy: !RBC_NDISC! discrepancy^(ies^) ^(different, missing, unreadable or extra^). Detail: !RBC_CMP!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Origen frente a copia: !RBC_NDISC! discrepancia^(s^) ^(distintos, ausentes, ilegibles o sobrantes^). Detalle: !RBC_CMP!!C_RESET!
+call :LOG_EVENT "Copia logica PARCIAL por comparacion SHA-256: !RBC_NDISC! discrepancia(s) entre la lista del origen (!_rcm_no! archivos) y la copia; coinciden !_rcm_ok!. Detalle por archivo en !RBC_CMP!"
+exit /b 0
+:RCM_FAIL
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The copy could NOT be compared with the source: it stays NOT VERIFIED.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La copia NO se pudo comparar con el origen: queda NO VERIFICADA.!C_RESET!
+call :LOG_EVENT "Copia logica NO VERIFICADA frente al origen: no hay lista SHA-256 del origen o la comparacion no termino (codigo !_rcm_el!; 2 = abortada por el operador). No puede declararse COMPLETA."
+exit /b 0
 
 :ADQ_FISICO
 cls
@@ -2052,8 +2230,8 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!1. dc3dd (Recomendado - Crudo .dd
 :: dd se ofrecia como par de dc3dd, "Simple y Rapido", sin una sola advertencia: no
 :: calcula ningun hash y no registra nada, asi que la integridad de la imagen queda
 :: entera a merced del hash posterior opcional. El menu tiene que decir lo que es.
-if /i "!FORENSIC_LANG!"=="EN" echo 2. dd (NO hash, NO verification - only if dc3dd is not viable)
-if /i not "!FORENSIC_LANG!"=="EN" echo 2. dd (SIN hash ni verificación - solo si dc3dd no es viable)
+if /i "!FORENSIC_LANG!"=="EN" echo 2. dd (no own hash: image SHA-256 + source re-read afterwards - stops at the first read error)
+if /i not "!FORENSIC_LANG!"=="EN" echo 2. dd (sin hash propio: SHA-256 de la imagen + relectura del origen al terminar - se detiene en el primer error)
 if /i "!FORENSIC_LANG!"=="EN" echo 3. EWFAcquire (Uncompressed, with Metadata - .E01, internal MD5, SHA-256 in its log + ewfverify)
 if /i not "!FORENSIC_LANG!"=="EN" echo 3. EWFAcquire (Sin compresion, con Metadatos - .E01, MD5 interno, SHA-256 en su log + ewfverify)
 if /i "!FORENSIC_LANG!"=="EN" echo 4. FTK Imager CLI (Compressed - .E01, with --verify)
@@ -2078,8 +2256,8 @@ if "!tool_opt!"=="4" goto DO_FTK
 goto ADQ_HERRAMIENTAS
 
 :ADQ_HERRAMIENTAS_VOL
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!1. dd (NO hash, NO verification - Raw .dd)
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!1. dd (SIN hash ni verificación - Crudo .dd)
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!1. dd (Raw .dd - no own hash: image SHA-256 + source re-read afterwards)
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!1. dd (Crudo .dd - sin hash propio: SHA-256 de la imagen + relectura del origen al terminar)
 if /i "!FORENSIC_LANG!"=="EN" echo 2. EWFAcquire (Uncompressed, with Metadata - .E01, internal MD5, SHA-256 in its log + ewfverify)
 if /i not "!FORENSIC_LANG!"=="EN" echo 2. EWFAcquire (Sin compresion, con Metadatos - .E01, MD5 interno, SHA-256 en su log + ewfverify)
 if /i "!FORENSIC_LANG!"=="EN" echo 0. Cancel and Go Back!C_RESET!
@@ -2143,6 +2321,8 @@ echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Starting dd...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Iniciando dd...!C_RESET!
 call :LOG_EVENT "Iniciando adquisicion con dd. Origen: !DRV_PATH!, Destino: !DEST!\!IMG_NAME!.dd"
+:: [v3.1 - AUD F-11] dd va SIN conv=noerror a proposito (comportamiento documentado).
+call :LOG_EVENT "dd se invoca SIN conv=noerror, a proposito: se detiene en el primer error de lectura en vez de rellenar con ceros, porque una imagen con huecos rellenos no es copia fiel. Una imagen detenida asi queda truncada y la comprobacion de completitud la marca PARCIAL. dd no calcula hash: al terminar se calcula el SHA-256 de la imagen y, con el origen ESTATICO, se relee el origen completo y se comparan."
 call :NEWGUID ACQ_GUID
 set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
 >"!ACQ_CMD!" echo "!DD_EXE!" "if=!DRV_PATH!" "of=!DEST!\!IMG_NAME!.dd" bs=512k --progress
@@ -2474,6 +2654,9 @@ if not "!ADQ_EL!"=="0" goto CHECK_ADQ_ERROR
 :: de RAM si comprobaba el tamano; el de disco, no.
 call :CHECK_ADQ_COMPLETENESS
 call :LOG_EVENT "Adquisicion de disco finalizada con codigo 0. Estado del origen: !ADQ_SRC_STATE_TXT!"
+:: [v3.1 - AUD F-11/S-04] Relectura del origen y comparacion ANTES del hash: un DISTINTO
+:: (o una transferencia dd no verificable) llega a :HASH_EVIDENCE por _CAC_HMODE.
+call :ADQ_SRC_REREAD
 :: [v3.1 - AUD N4] Con la imagen vacia, ausente o de tamano distinto al del origen, el
 :: hash se presentaba igualmente con "La adquisicion ha finalizado correctamente".
 :: :CHECK_ADQ_COMPLETENESS deja el estado en _CAC_HMODE (PARCIAL / NOVERIF / vacio)
@@ -2504,6 +2687,136 @@ call :ADQ_RETRY_NEWNAME
 pause
 if not "!_ARN_OK!"=="1" goto MENU_ADQUISICION
 goto ADQ_HERRAMIENTAS
+
+:: ---------------------------------------------------------------------------
+:: [v3.1 - AUD F-11 / S-04] ADQ_SRC_REREAD - relectura del ORIGEN tras la imagen.
+:: dd no calcula ningun hash: su imagen se entregaba sin nada que la contrastara con
+:: el origen. Con el origen ESTATICO (offline o con bloqueo de escritura, ver
+:: :ADQ_SRC_STATE) se relee el origen COMPLETO y su SHA-256 se compara con el de la
+:: imagen (dd; crudo de un solo segmento de ftkimager) o con el hash que la propia
+:: herramienta dejo en su log (dc3dd: SHA-256 del flujo leido; ewfacquire: SHA-256 de
+:: su log -d sha256; ftkimager E01: SHA1 de su informe). En dd es automatico; en
+:: dc3dd, ewfacquire y ftkimager se ofrece con S por defecto.
+:: Con el origen VIVO releer no reproduce lo leido: en dd la transferencia queda NO
+:: VERIFICABLE (NOVERIF); en las demas rige la verificacion propia de la herramienta.
+:: DISTINTO -> _CAC_HMODE=PARCIAL y testigo :ADQ_MARK_PARTIAL; dd no verificado ->
+:: NOVERIF; nunca rebaja un PARCIAL ya fijado. Resultado en _ASR_RES (COINCIDE,
+:: DISTINTO, NOVERIF, VIVO, OMITIDA). Informe !IMG_NAME!_RELECTURA_ORIGEN.txt, sellado
+:: via ACQ_TOOL_LOG. La ruta del origen viaja por entorno (P-04). Subrutina PLANA.
+:: ---------------------------------------------------------------------------
+:ADQ_SRC_REREAD
+set "_ASR_RES="
+set "_asr_rep=!DEST!\!IMG_NAME!_RELECTURA_ORIGEN.txt"
+set "_asr_img="
+set "_asr_ref="
+set "_asr_kind="
+set "_asr_estado="
+if "!ADQ_TOOL!"=="dd" goto ASR_DD
+:: Sin estado declarado (ADQ_SRC_LIVE vacio) se trata como VIVO: nunca se presume estatico.
+if not "!ADQ_SRC_LIVE!"=="0" goto ASR_LIVE_TOOL
+if not defined _cac_img goto ASR_NOIMG
+if "!ADQ_TOOL!"=="dc3dd" set "_asr_kind=DC3DD"
+if "!ADQ_TOOL!"=="dc3dd" set "_asr_ref=!DEST!\!IMG_NAME!.log"
+if "!ADQ_TOOL!"=="ewf" set "_asr_kind=EWF"
+if "!ADQ_TOOL!"=="ewf" set "_asr_ref=!EWF_LOG!"
+if "!ADQ_TOOL!"=="ftk" set "_asr_kind=FTK"
+if "!ADQ_TOOL!"=="ftk" set "_asr_ref=!DEST!\!IMG_NAME!!ext_real!.txt"
+if "!ADQ_TOOL!"=="ftk" if /i "!_cac_img:~-4!"==".001" if not exist "!DEST!\!IMG_NAME!.002" set "_asr_img=!_cac_img!"
+if not defined _asr_kind goto ASR_END
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Static source: it can be re-read now and its SHA-256 compared with the tool's hash.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Origen estatico: puede releerse ahora y comparar su SHA-256 con el hash de la herramienta.!C_RESET!
+set "_asr_yn="
+if /i "!FORENSIC_LANG!"=="EN" set /p "_asr_yn=!C_PROMPT!Re-read the SOURCE and compare? [Y/n]: !C_RESET!"
+if /i not "!FORENSIC_LANG!"=="EN" set /p "_asr_yn=!C_PROMPT!¿Releer el ORIGEN y comparar? [S/n]: !C_RESET!"
+if /i "!_asr_yn!"=="N" goto ASR_DECLINED
+goto ASR_RUN
+:ASR_DD
+if not "!ADQ_SRC_LIVE!"=="0" goto ASR_DD_LIVE
+if not defined _cac_img goto ASR_NOIMG
+set "_asr_img=!_cac_img!"
+:ASR_RUN
+if not defined PS_AVAILABLE goto ASR_NOPS
+if not exist "!HASH_PS1!" goto ASR_NOPS
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-reading the whole SOURCE !DRV_PATH! to compare its SHA-256... This may take a while.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Releyendo el ORIGEN completo !DRV_PATH! para comparar su SHA-256... Esto puede tardar.!C_RESET!
+set "AMB_HS_SRC=!DRV_PATH!"
+set "AMB_HS_IMG=!_asr_img!"
+set "AMB_HS_REFFILE=!_asr_ref!"
+set "AMB_HS_REFKIND=!_asr_kind!"
+set "AMB_HS_OUT=!_asr_rep!"
+call :NEWGUID _asr_g
+set "_asr_cmd=!TEMP!\forensic_cmd_!_asr_g!.tmp"
+>"!_asr_cmd!" echo powershell -NoProfile -ExecutionPolicy Bypass -File "!HASH_PS1!" -Mode Reread
+set "ACQ_TOOL_VER=source_hash.ps1 de AMBARDFIR - SHA-256 de .NET - PowerShell !PS_VER!"
+set "ACQ_TOOL_LOG=!_asr_rep!"
+call :ACQUIRE "Relectura_Origen_SHA256 - !DRV_PATH!" "!_asr_cmd!"
+set "_asr_el=!errorlevel!"
+set "AMB_HS_SRC="
+set "AMB_HS_IMG="
+set "AMB_HS_REFFILE="
+set "AMB_HS_REFKIND="
+set "AMB_HS_OUT="
+set "_asr_so="
+set "_asr_si="
+set "_asr_rf="
+if exist "!_asr_rep!" for /f "usebackq tokens=1,* delims==" %%A in ("!_asr_rep!") do (
+    if "%%A"=="ESTADO" set "_asr_estado=%%B"
+    if "%%A"=="SHA256_ORIGEN" set "_asr_so=%%B"
+    if "%%A"=="SHA256_IMAGEN" set "_asr_si=%%B"
+    if "%%A"=="REFERENCIA" set "_asr_rf=%%B"
+)
+if "!_asr_el!"=="2" set "_asr_estado=ABORTADA"
+if "!_asr_estado!"=="COINCIDE" goto ASR_EQ
+if "!_asr_estado!"=="DISTINTO" goto ASR_DIFF
+goto ASR_NOVER
+:ASR_EQ
+set "_ASR_RES=COINCIDE"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] SOURCE RE-READ MATCHES: SHA-256 !_asr_so!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] LA RELECTURA DEL ORIGEN COINCIDE: SHA-256 !_asr_so!!C_RESET!
+call :LOG_EVENT "RELECTURA DEL ORIGEN COINCIDENTE (!ADQ_TOOL!): el origen !DRV_PATH! releido completo da SHA-256 !_asr_so!, igual a la imagen (!_asr_si!) y/o al hash de la herramienta (!_asr_rf!). Estado del origen: !ADQ_SRC_STATE_TXT!. Informe: !_asr_rep!"
+goto ASR_END
+:ASR_DIFF
+set "_ASR_RES=DISTINTO"
+set "_CAC_HMODE=PARCIAL"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] SOURCE RE-READ DOES NOT MATCH the image/tool hash. NOT a faithful copy. See !_asr_rep!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] LA RELECTURA DEL ORIGEN NO COINCIDE con la imagen o el hash de la herramienta. NO es copia fiel. Vea !_asr_rep!!C_RESET!
+call :LOG_EVENT "RELECTURA DEL ORIGEN DISTINTA (!ADQ_TOOL!): SHA-256 del origen releido=!_asr_so!, imagen=!_asr_si!, herramienta=!_asr_rf!. La imagen NO se presenta como copia fiel del origen: se marca PARCIAL. Estado del origen: !ADQ_SRC_STATE_TXT!. Informe: !_asr_rep!"
+call :ADQ_MARK_PARTIAL
+goto ASR_END
+:ASR_NOVER
+set "_ASR_RES=NOVERIF"
+if "!ADQ_TOOL!"=="dd" if not defined _CAC_HMODE set "_CAC_HMODE=NOVERIF"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The source re-read could NOT be compared ^(!_asr_estado!^). See !_asr_rep!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La relectura del origen NO se pudo comparar ^(!_asr_estado!^). Vea !_asr_rep!!C_RESET!
+call :LOG_EVENT "Relectura del origen NO VERIFICADA (!ADQ_TOOL!; resultado: !_asr_estado!; codigo !_asr_el!): no se pudo releer o comparar el origen !DRV_PATH! completo. Detalle en !_asr_rep! si existe."
+goto ASR_END
+:ASR_DD_LIVE
+set "_ASR_RES=VIVO"
+if not defined _CAC_HMODE set "_CAC_HMODE=NOVERIF"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] LIVE source and dd has no hash of its own: TRANSFER NOT VERIFIABLE.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Origen VIVO y dd sin hash propio: TRANSFERENCIA NO VERIFICABLE.!C_RESET!
+call :LOG_EVENT "dd sobre origen VIVO: transferencia no verificable. dd no calcula hash propio y releer un origen en uso no reproduce lo leido; el SHA-256 posterior acredita solo la imagen tal cual quedo. Estado del origen: !ADQ_SRC_STATE_TXT!"
+goto ASR_END
+:ASR_LIVE_TOOL
+set "_ASR_RES=VIVO"
+call :LOG_EVENT "Relectura del origen NO ofrecida (!ADQ_TOOL!): el origen esta EN EJECUCION y releerlo no reproduciria lo leido. Rige la verificacion propia de la herramienta."
+goto ASR_END
+:ASR_NOIMG
+set "_ASR_RES=NOVERIF"
+call :LOG_EVENT "Relectura del origen no realizada (!ADQ_TOOL!): no se localizo la imagen (vease la comprobacion de completitud)."
+goto ASR_END
+:ASR_NOPS
+set "_ASR_RES=NOVERIF"
+if "!ADQ_TOOL!"=="dd" if not defined _CAC_HMODE set "_CAC_HMODE=NOVERIF"
+call :LOG_EVENT "LIMITACION: sin PowerShell (o sin !HASH_PS1!) no se puede releer el origen !DRV_PATH! para compararlo con la imagen (!ADQ_TOOL!)."
+goto ASR_END
+:ASR_DECLINED
+set "_ASR_RES=OMITIDA"
+call :LOG_EVENT "El operador declino releer el origen tras la adquisicion (!ADQ_TOOL!). Rige la verificacion propia de la herramienta."
+:ASR_END
+exit /b 0
 
 :: ---------------------------------------------------------------------------
 :: [v3.1 - AUD N11] ADQ_RETRY_NEWNAME - tras un fallo el menu vuelve a la seleccion
@@ -2707,10 +3020,12 @@ exit /b 0
 if not defined EWF_LOG exit /b 0
 if not exist "!EWF_LOG!" exit /b 0
 call :LOG_EVENT "Log propio de ewfacquire disponible en !EWF_LOG!: contiene los errores de lectura y los digests MD5/SHA-256 que la herramienta calculo durante la adquisicion."
-findstr /c:"Errors reading device" "!EWF_LOG!" >nul 2>&1
+rem [fix D-16] findstr lee por stdin (<): con CP 65001 no abre un archivo cuyo NOMBRE
+rem lleva tildes o enes (nombres de VM/caso/evidencia); la redireccion la abre cmd.
+<"!EWF_LOG!" findstr /c:"Errors reading device" >nul 2>&1
 if errorlevel 1 goto EWF_POSTLOG_CLEAN
 set "_ewf_nerr="
-for /f "usebackq tokens=3" %%N in (`findstr /c:"total number:" "!EWF_LOG!"`) do if not defined _ewf_nerr set "_ewf_nerr=%%N"
+for /f "usebackq tokens=3" %%N in (`findstr /c:"total number:" ^<"!EWF_LOG!"`) do if not defined _ewf_nerr set "_ewf_nerr=%%N"
 if not defined _ewf_nerr set "_ewf_nerr=(numero no determinado)"
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] ewfacquire recorded READ ERRORS on the source. Total reported: !_ewf_nerr!!C_RESET!
@@ -2831,7 +3146,7 @@ if not exist "!_vd_img!" goto VD_NOIMG
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Contrasting hash of the READ STREAM (dc3dd) vs the IMAGE (.dd)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Contrastando hash del FLUJO LEÍDO (dc3dd) vs la IMAGEN (.dd)...!C_RESET!
-for /f "usebackq tokens=1" %%H in (`findstr /c:"(sha256)" "!_vd_log!"`) do if not defined _vd_src set "_vd_src=%%H"
+for /f "usebackq tokens=1" %%H in (`findstr /c:"(sha256)" ^<"!_vd_log!"`) do if not defined _vd_src set "_vd_src=%%H"
 call :HASH_SHA256 "!_vd_img!" _vd_dst
 :: SECTORES SUSTITUIDOS POR CEROS. dc3dd, ante un sector ilegible, reintenta, lo
 :: RELLENA CON CEROS y continua. En ese caso los dos hashes coinciden POR
@@ -2843,7 +3158,7 @@ call :HASH_SHA256 "!_vd_img!" _vd_dst
 :: cualquier juicio sobre fidelidad. La linea solo aparece cuando hubo sectores
 :: defectuosos, asi que su ausencia significa cero sustituciones.
 set "_vd_bad="
-for /f "usebackq tokens=1" %%B in (`findstr /c:"bad sectors replaced by zeros" "!_vd_log!"`) do if not defined _vd_bad set "_vd_bad=%%B"
+for /f "usebackq tokens=1" %%B in (`findstr /c:"bad sectors replaced by zeros" ^<"!_vd_log!"`) do if not defined _vd_bad set "_vd_bad=%%B"
 if "!_vd_bad!"=="0" set "_vd_bad="
 set "_vd_badtxt=dc3dd no reporto ningun sector sustituido por ceros"
 if defined _vd_bad set "_vd_badtxt=dc3dd SUSTITUYO !_vd_bad! sectores ilegibles por CEROS"
@@ -2887,6 +3202,9 @@ goto :eof
 :: sobre esos sectores. Se desvia ANTES de las dos ramas normales.
 if defined _vd_bad goto VD_MATCH_BADSEC
 if "!ADQ_SRC_LIVE!"=="1" goto VD_MATCH_LIVE
+:: [v3.1 - AUD S-04] Si se releyo el origen y NO coincide, no cabe "copia byte-fiel"
+:: aunque flujo e imagen coincidan.
+if "!_ASR_RES!"=="DISTINTO" goto VD_MATCH_RRD
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] VERIFICATION SUCCESSFUL: source hash == image hash. Byte-exact copy confirmed.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] VERIFICACIÓN EXITOSA: hash de origen == hash de imagen. Copia byte-fiel confirmada.!C_RESET!
 call :LOG_EVENT "VERIFICACION dc3dd EXITOSA sobre origen declarado ESTATICO: copia byte-fiel SHA256=!_vd_src!. !_vd_badtxt!."
@@ -2896,6 +3214,17 @@ call :LOG_EVENT "VERIFICACION dc3dd EXITOSA sobre origen declarado ESTATICO: cop
 >>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo SHA256 (origen y imagen identicos): !_vd_src!
 >>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo ALCANCE: el origen no podia cambiar durante la lectura, por lo que la
 >>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo coincidencia acredita ademas que la imagen reproduce el estado del origen.
+goto :eof
+
+:VD_MATCH_RRD
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] TRANSFER VERIFIED, but the re-read SOURCE does not match: NOT a byte-exact copy.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] TRANSFERENCIA VERIFICADA, pero el ORIGEN releido no coincide: NO es copia byte-fiel.!C_RESET!
+call :LOG_EVENT "VERIFICACION dc3dd: el flujo leido y la imagen coinciden (SHA256=!_vd_src!), pero la relectura del origen dio otro SHA-256 (ver !_asr_rep!). NO se declara copia byte-fiel. !_vd_badtxt!."
+>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo RESULTADO: TRANSFERENCIA INTEGRA, pero la RELECTURA DEL ORIGEN NO COINCIDE - NO es copia byte-fiel
+>>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo ESTADO DEL ORIGEN: !ADQ_SRC_STATE_TXT!
+>>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo SECTORES ILEGIBLES: !_vd_badtxt!
+>>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo SHA256 (flujo leido e imagen identicos): !_vd_src!
+>>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo Relectura del origen: !_asr_rep!
 goto :eof
 
 :VD_MATCH_BADSEC
@@ -2993,10 +3322,10 @@ exit /b 0
 
 :: ===========================================================================
 :: ASK_HASH_ALGO - pregunta que algoritmos aplicar. Devuelve en:
-::     !_HA_SHA256!  1 si hay que calcular SHA-256
-::     !_HA_MD5!     1 si hay que calcular MD5     (excluyente)
-::     !_HA_SHA1!    1 si hay que calcular SHA-1   (excluyente)
-::     !_HA_NINGUNO! 1 si el operador renuncia al hash
+::     !_HA_SHA256!  SIEMPRE 1: SHA-256 se calcula siempre [v3.1 - AUD F-09]
+::     !_HA_MD5!     1 si se AÑADE MD5 (interoperabilidad)
+::     !_HA_SHA1!    1 si se AÑADE SHA-1 (interoperabilidad)
+::     !_HA_NINGUNO! siempre vacio: ya no existe la renuncia al hash
 ::     !_HA_MOTIVO!  motivo escrito cuando renuncia
 ::     !_HA_TXT!     etiqueta legible del conjunto elegido (para informes)
 ::
@@ -3018,14 +3347,14 @@ set "_HA_TXT=SHA-256"
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Hash of the produced artefact:!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Hash del artefacto producido:!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [1] MD5!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [1] MD5!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [2] SHA-1!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [2] SHA-1!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [3] SHA-256   (recommended, applied by default)!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [3] SHA-256   (recomendado, se aplica por defecto)!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR!  [4] No - the artefact is left WITHOUT a hash!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR!  [4] No - el artefacto queda SIN hash!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [1] SHA-256 + MD5     (interoperability)!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [1] SHA-256 + MD5     (interoperabilidad)!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [2] SHA-256 + SHA-1   (interoperability)!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [2] SHA-256 + SHA-1   (interoperabilidad)!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [3] SHA-256           (recommended, applied by default)!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [3] SHA-256           (recomendado, se aplica por defecto)!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!  SHA-256 is ALWAYS computed; MD5/SHA-1 only as an extra for legacy tools.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!  SHA-256 se calcula SIEMPRE; MD5/SHA-1 solo como añadido para herramientas heredadas.!C_RESET!
 echo.
 :HA_ASK
 set "_ha_opt="
@@ -3041,36 +3370,19 @@ if not defined _ha_opt goto HA_FIN
 if "!_ha_opt!"=="3" goto HA_FIN
 if "!_ha_opt!"=="1" goto HA_MD5
 if "!_ha_opt!"=="2" goto HA_SHA1
-if "!_ha_opt!"=="4" goto HA_NINGUNO
 call :MSG_INVALID
 goto HA_ASK
-rem Los tres algoritmos son ahora EXCLUYENTES: se calcula el que el operador
-rem elija, no una combinacion. Antes SHA-256 se sumaba siempre y las otras dos
-rem eran complementos, lo que hacia imposible pedir solo MD5 cuando el flujo de
-rem destino solo acepta MD5.
+rem [v3.1 - AUD F-09] SHA-256 se calcula SIEMPRE. MD5 y SHA-1 ya no sustituyen al
+rem SHA-256 ni existe la opcion de dejar el artefacto sin hash: los dos tienen
+rem colisiones practicas y un flujo heredado que solo entienda MD5 recibe su MD5
+rem como AÑADIDO, sin que la evidencia pierda el unico hash resistente a colisiones.
 :HA_MD5
-set "_HA_SHA256="
 set "_HA_MD5=1"
-set "_HA_TXT=MD5"
+set "_HA_TXT=SHA-256 + MD5"
 goto HA_FIN
 :HA_SHA1
-set "_HA_SHA256="
 set "_HA_SHA1=1"
-set "_HA_TXT=SHA-1"
-goto HA_FIN
-:HA_NINGUNO
-:: Renunciar al hash no es un resultado neutro: ISO/IEC 27037 recomienda que la
-:: decision quede justificada, asi que se pide motivo y se registra como fallo,
-:: que es lo que es, en vez de anotarlo como exito con codigo 0.
-echo.
-if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Without a hash nothing will prove later that this artefact was not altered.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Sin hash nada permitirá demostrar después que este artefacto no se alteró.!C_RESET!
-rem Mismo criterio que en :HE_SKIP: se registra el hecho, no se pide justificacion
-rem por consola. La motivacion pericial va en el informe.
-set "_HA_MOTIVO=no consta en el script; corresponde al informe pericial"
-set "_HA_SHA256="
-set "_HA_NINGUNO=1"
-set "_HA_TXT=sin hash"
+set "_HA_TXT=SHA-256 + SHA-1"
 :HA_FIN
 :: La eleccion se publica en HE_MODO, que es la variable que consulta
 :: :HASH_EVIDENCE. Sin esto, el operador contestaba una vez por el artefacto
@@ -3078,10 +3390,9 @@ set "_HA_TXT=sin hash"
 :: mismas opciones. Ahora la segunda llamada reutiliza esta decision y lo
 :: dice en pantalla. Cada artefacto sigue generando su propio asiento en el
 :: diario: se reutiliza la decision, nunca el registro.
-if defined _HA_NINGUNO set "HE_MODO=NINGUNO"
-if defined _HA_MD5 set "HE_MODO=MD5"
-if defined _HA_SHA1 set "HE_MODO=SHA1"
-if defined _HA_SHA256 set "HE_MODO=SHA256"
+set "HE_MODO=SHA256"
+if defined _HA_MD5 set "HE_MODO=SHA256_MD5"
+if defined _HA_SHA1 set "HE_MODO=SHA256_SHA1"
 exit /b 0
 
 :: ===========================================================================
@@ -3175,7 +3486,7 @@ type "!_hs_rep!" > "!_hs_pln!" 2>nul
 :: Prescindir de ella es seguro porque las etiquetas de /stext ocupan el inicio
 :: de linea y ningun valor del informe las contiene: se comprueba ademas la forma
 :: del resultado mas abajo, asi que una captura espuria se descartaria igual.
-for /f "usebackq tokens=1,* delims=:" %%A in (`findstr /I /R /C:"!_hs_lbl! *:" "!_hs_pln!" 2^>nul`) do if not defined _hs_val set "_hs_val=%%B"
+for /f "usebackq tokens=1,* delims=:" %%A in (`findstr /I /R /C:"!_hs_lbl! *:" ^<"!_hs_pln!" 2^>nul`) do if not defined _hs_val set "_hs_val=%%B"
 del /f /q "!_hs_rep!" "!_hs_pln!" >nul 2>&1
 
 :: Recorte de los espacios de relleno que el informe deja por delante del valor.
@@ -3353,14 +3664,14 @@ if "%~6"=="PARCIAL" if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!Estos hashes 
 if "%~6"=="NOVERIF" if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!It could NOT be checked how much the tool collected. The container is hashed as it is.!C_RESET!
 if "%~6"=="NOVERIF" if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!NO se pudo comprobar cuanto recogio la herramienta. Se hashea el contenedor tal cual.!C_RESET!
 echo.
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [1] MD5!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [1] MD5!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [2] SHA-1!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [2] SHA-1!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [3] SHA-256  (recommended, applied by default)!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [3] SHA-256  (recomendado, se aplica por defecto)!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR!  [4] No - the evidence is left WITHOUT a hash!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR!  [4] No - la evidencia queda SIN hash!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [1] SHA-256 + MD5     (interoperability)!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [1] SHA-256 + MD5     (interoperabilidad)!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [2] SHA-256 + SHA-1   (interoperability)!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [2] SHA-256 + SHA-1   (interoperabilidad)!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [3] SHA-256           (recommended, applied by default)!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  [3] SHA-256           (recomendado, se aplica por defecto)!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!  SHA-256 is ALWAYS computed; MD5/SHA-1 only as an extra for legacy tools.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!  SHA-256 se calcula SIEMPRE; MD5/SHA-1 solo como añadido para herramientas heredadas.!C_RESET!
 echo.
 :HE_ASK_YN
 set "_he_yn="
@@ -3370,14 +3681,15 @@ if /i not "!FORENSIC_LANG!"=="EN" set /p "_he_yn=!C_PROMPT!Seleccione una opció
 :: la evidencia hasheada, y con el unico de los tres que sigue siendo resistente
 :: a colisiones. MD5 y SHA-1 estan porque hay flujos y herramientas heredadas que
 :: los exigen, no porque sean equivalentes.
+:: [v3.1 - AUD F-09] SHA-256 SIEMPRE; 1 y 2 le AÑADEN MD5 o SHA-1. La opcion 4
+:: (evidencia sin hash) ya no existe: un "4" es una opcion invalida mas.
 if "!_he_yn!"=="" set "HE_MODO=SHA256"
 if "!_he_yn!"=="3" set "HE_MODO=SHA256"
-if "!_he_yn!"=="1" set "HE_MODO=MD5"
-if "!_he_yn!"=="2" set "HE_MODO=SHA1"
-if "!_he_yn!"=="4" set "HE_MODO=NINGUNO"
+if "!_he_yn!"=="1" set "HE_MODO=SHA256_MD5"
+if "!_he_yn!"=="2" set "HE_MODO=SHA256_SHA1"
 if defined HE_MODO goto HE_APLICA
-if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Invalid option. Enter 1, 2, 3 or 4.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Opción inválida. Ingrese 1, 2, 3 o 4.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Invalid option. Enter 1, 2 or 3.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Opción inválida. Ingrese 1, 2 o 3.!C_RESET!
 goto HE_ASK_YN
 
 :HE_REUSA
@@ -3406,20 +3718,10 @@ set "_he_previo=%~6"
 :: escribe en su informe /stext -con guion en SHA-256, sin guion en SHA1-, porque
 :: es contra esa cadena contra la que se comprueba que el hash pedido esta
 :: realmente en el informe antes de declararlo en la cadena de custodia.
-:: Los tres algoritmos son EXCLUYENTES: se calcula el que el operador elija.
-set "_he_alg2="
-set "_he_lbl2="
+:: [v3.1 - AUD F-09] SHA-256 es SIEMPRE el primero (_he_lbl1); MD5 o SHA-1 solo se
+:: AÑADEN (_he_alg2/_he_lbl2). Ver :HE_ALGOS.
 set "_he_engine="
-set "_he_algo=SHA256"
-set "_he_hmfsw=/MD5 0 /SHA1 0 /CRC32 0 /SHA256 1 /SHA512 0 /SHA384 0"
-set "_he_lbl1=SHA-256"
-if "!HE_MODO!"=="MD5" set "_he_algo=MD5"
-if "!HE_MODO!"=="MD5" set "_he_hmfsw=/MD5 1 /SHA1 0 /CRC32 0 /SHA256 0 /SHA512 0 /SHA384 0"
-if "!HE_MODO!"=="MD5" set "_he_lbl1=MD5"
-if "!HE_MODO!"=="SHA1" set "_he_algo=SHA1"
-if "!HE_MODO!"=="SHA1" set "_he_hmfsw=/MD5 0 /SHA1 1 /CRC32 0 /SHA256 0 /SHA512 0 /SHA384 0"
-if "!HE_MODO!"=="SHA1" set "_he_lbl1=SHA1"
-if "!HE_MODO!"=="NINGUNO" goto HE_SKIP
+call :HE_ALGOS
 
 :HE_DO
 call :UTCNOW _he_ts1
@@ -3545,10 +3847,14 @@ if exist "!_he_hdr!" del /f /q "!_he_hdr!" >nul 2>&1
 :: La comprobacion va DESPUES del 'type': /stext escribe UTF-16 con BOM y findstr no
 :: casa nada sobre ese archivo (medido: 1 incluso con el hash presente). El 'type' de
 :: la cabecera lo transcodifica a la pagina de codigos activa y ahi si funciona.
-findstr /r /c:"!_he_lbl1! *: *[0-9a-fA-F]" "!_he_report!" >nul 2>&1
+rem [fix D-16] findstr no abria "VM_Ñandú___test_..._hashes.txt" con CP 65001 (prueba
+rem real RW-02): el RAW quedaba SIN hash. Se lee por stdin; sin archivo, no hay hash
+rem (una redireccion fallida deja el errorlevel anterior, de ahi el "if not exist").
+if not exist "!_he_report!" goto HE_HMF_NOHASH
+<"!_he_report!" findstr /r /c:"!_he_lbl1! *: *[0-9a-fA-F]" >nul 2>&1
 if errorlevel 1 goto HE_HMF_NOHASH
 if not defined _he_lbl2 goto HE_HMF_DECLARE
-findstr /r /c:"!_he_lbl2! *: *[0-9a-fA-F]" "!_he_report!" >nul 2>&1
+<"!_he_report!" findstr /r /c:"!_he_lbl2! *: *[0-9a-fA-F]" >nul 2>&1
 if errorlevel 1 goto HE_HMF_NOHASH
 :HE_HMF_DECLARE
 :: [v3.1 - AUD W-18] En modo carpeta, una sola linea de hash valida bastaba para
@@ -3563,7 +3869,7 @@ call :NEWGUID _he_cg
 set "_he_cf=!TEMP!\forensic_hcount_!_he_cg!.txt"
 set "_he_ch=!TEMP!\forensic_hlines_!_he_cg!.txt"
 dir /s /b /a-d "!_he_target!\!_he_wild!" > "!_he_cf!" 2>nul
-findstr /r /c:"!_he_lbl1! *: *[0-9a-fA-F]" "!_he_report!" > "!_he_ch!" 2>nul
+<"!_he_report!" findstr /r /c:"!_he_lbl1! *: *[0-9a-fA-F]" > "!_he_ch!" 2>nul
 set "_he_nfiles=0"
 set "_he_nhash=0"
 for /f "usebackq delims=" %%L in ("!_he_cf!") do set /a _he_nfiles+=1
@@ -3620,53 +3926,30 @@ call :LOG_CMD "Hash_!_he_label!" "(sin hash: !_he_nomotivo!)" "1" "!_he_ts1!" "!
 endlocal
 exit /b
 
-:HE_SKIP
-echo.
-:: Renunciar al hash no es un resultado neutro y no puede registrarse como exito:
-:: el registro de comandos decia "Estado: Exito / ExitCode 0" para una evidencia
-:: que quedaba sin ninguna garantia de integridad. Se registra el HECHO de la
-:: se registra con codigo de error, porque eso es lo que es.
-:: NO usar "[!]" como marcador: bajo expansion retardada el "!" abre una referencia
-:: de variable y se come el resto de la linea hasta el siguiente "!", de modo que la
-:: linea se imprimia como "[C_RESET". Se usa el marcador "[-]" del framework.
-rem NO se pide motivo por escrito. El framework registra el HECHO -que el
-rem operador renuncio al hash, sobre que artefacto y cuando- que es lo que le
-rem corresponde acreditar a una herramienta. La justificacion pericial de esa
-rem decision es del perito y va en el informe, no en un campo de texto de una
-rem consola. Pedirla aqui obligaba a teclear algo para poder continuar y no
-rem anadia nada que el diario no dijera ya.
-set "_he_why=no consta en el script; corresponde al informe pericial"
-call :UTCNOW _he_ts2
-rem La escritura del acta puede fallar por causas del entorno: destino sin
-rem permiso, unidad protegida contra escritura, ruta inexistente. Antes el error
-rem crudo de cmd.exe salia por consola sin contexto -se reprodujo: "The system
-rem cannot find the path specified" tras el prompt del motivo- y el operador no
-rem sabia ni que habia fallado ni si la renuncia habia quedado registrada. Se
-rem captura, se comprueba y se dice, y el asiento en el diario se hace siempre.
-set "_he_wok=1"
-if not defined _he_report set "_he_wok="
-if defined _he_wok (
-    >"!_he_report!" echo # ADVERTENCIA: la evidencia queda SIN HASH por decision del operador. (!_he_label!) 2>nul
-    if not exist "!_he_report!" set "_he_wok="
-)
-if defined _he_wok (
-    >>"!_he_report!" echo # Objetivo sin hash: !_he_target! 2>nul
-    >>"!_he_report!" echo # Decidido UTC: !_he_ts2!  Host: !COMPUTERNAME!  Operador: !USERNAME! 2>nul
-    >>"!_he_report!" echo # Motivo declarado: !_he_why! 2>nul
-    >>"!_he_report!" echo # Consecuencia: no existe forma de demostrar que este artefacto no ha cambiado 2>nul
-    >>"!_he_report!" echo # desde el instante de la adquisicion. Debe constar asi en el informe. 2>nul
-)
-if not defined _he_wok (
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The no-hash record could NOT be written to: !_he_report!!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] NO se pudo escribir el acta de renuncia al hash en: !_he_report!!C_RESET!
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The decision IS recorded in the custody journal. Check destination permissions.!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La decisión SÍ queda en el diario de custodia. Revise permisos del destino.!C_RESET!
-    call :LOG_EVENT "No se pudo escribir el acta de renuncia al hash en !_he_report! (destino sin permiso, unidad protegida o ruta inexistente). La renuncia queda registrada en este diario de todas formas."
-)
-call :LOG_EVENT "ADVERTENCIA: la evidencia queda SIN hash por decision del operador - !_he_label! (!_he_target!). Motivo declarado: !_he_why!. Consecuencia: no hay forma de acreditar que el artefacto no ha cambiado desde la adquisicion."
-call :LOG_CMD "Hash_!_he_label!" "HASH_NO_CALCULADO_decision_operador - motivo: !_he_why!" "1" "!_he_ts2!" "!_he_ts2!" "!_he_target!" "!_he_report!"
-endlocal
-exit /b
+:: ---------------------------------------------------------------------------
+:: [v3.1 - AUD F-09] HE_ALGOS - algoritmos de :HASH_EVIDENCE segun HE_MODO.
+:: SHA-256 se calcula SIEMPRE y es el primario (_he_lbl1: la completitud del informe
+:: se cuenta sobre el). MD5 o SHA-1 solo se AÑADEN por interoperabilidad
+:: (_he_alg2/_he_lbl2, que :HE_HMF_OK exige tambien en el informe). Ya no existe la
+:: renuncia al hash (antes :HE_SKIP) ni MD5/SHA-1 en solitario: un HE_MODO heredado
+:: (MD5, SHA1, NINGUNO) se trata como su equivalente con SHA-256. El diario registra
+:: los algoritmos en "Hash <algoritmos> calculado" y el informe en su cabecera.
+:: ---------------------------------------------------------------------------
+:HE_ALGOS
+set "_he_algo=SHA256"
+set "_he_lbl1=SHA-256"
+set "_he_alg2="
+set "_he_lbl2="
+set "_he_hmfsw=/MD5 0 /SHA1 0 /CRC32 0 /SHA256 1 /SHA512 0 /SHA384 0"
+if "!HE_MODO!"=="MD5" set "HE_MODO=SHA256_MD5"
+if "!HE_MODO!"=="SHA1" set "HE_MODO=SHA256_SHA1"
+if "!HE_MODO!"=="SHA256_MD5" set "_he_alg2=MD5"
+if "!HE_MODO!"=="SHA256_MD5" set "_he_lbl2=MD5"
+if "!HE_MODO!"=="SHA256_MD5" set "_he_hmfsw=/MD5 1 /SHA1 0 /CRC32 0 /SHA256 1 /SHA512 0 /SHA384 0"
+if "!HE_MODO!"=="SHA256_SHA1" set "_he_alg2=SHA1"
+if "!HE_MODO!"=="SHA256_SHA1" set "_he_lbl2=SHA1"
+if "!HE_MODO!"=="SHA256_SHA1" set "_he_hmfsw=/MD5 0 /SHA1 1 /CRC32 0 /SHA256 1 /SHA512 0 /SHA384 0"
+exit /b 0
 
 :: -------------------------------------------------------------------------
 :: ASK_VBOX_SNAPSHOT_MODE
@@ -3816,6 +4099,7 @@ exit /b 0
 :VBOX_COPY_EXTERNAL_MEDIA
 call :VBOX_LOAD_HDDS
 set "_vbcx_n=0"
+set "_vbcx_done=;"
 set "_vbcx_manifest=!VBC_EVIDENCE!\Discos_Externos_MANIFIESTO.txt"
 for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VBC_UUID!" --machinereadable 2^>nul"') do (
     set "_vbcx_key=%%A"
@@ -3850,11 +4134,33 @@ exit /b 0
 :: La comparacion se hace sobre el prefijo de la ruta, sin distinguir mayusculas.
 :: -------------------------------------------------------------------------
 :VBOX_CHECK_EXTERNAL
+:: [fix 5] Se recorre la cadena de PADRES del medio adjunto: con un snapshot el medio
+:: adjunto es el diferencial de Snapshots\ y su disco base (fuera de la carpeta en la
+:: prueba real RW-02d, debian12.vdi) no se copiaba. Cada ancestro se anota.
+set "_vbcx_cur=%~1"
+set "_vbcx_hop=0"
+:VBCX_CHAIN
+if not "!_vbcx_done:;%_vbcx_cur%;=!"=="!_vbcx_done!" exit /b 0
+set "_vbcx_done=!_vbcx_done!!_vbcx_cur!;"
+call :VBOX_CHECK_EXTERNAL_ONE "!_vbcx_cur!" "!_vbcx_hop!"
+set "_vbcx_par=!_VHL_PAR!"
+if not defined _vbcx_par exit /b 0
+if /i "!_vbcx_par!"=="base" exit /b 0
+set /a _vbcx_hop+=1
+if !_vbcx_hop! gtr 50 exit /b 0
+set "_vbcx_cur=!_vbcx_par!"
+goto VBCX_CHAIN
+
+:: VBOX_CHECK_EXTERNAL_ONE %1=UUID %2=0 (medio adjunto) o n (ancestro n de la cadena)
+:VBOX_CHECK_EXTERNAL_ONE
 call :VBOX_HDD_LOOKUP "%~1"
 if not "!_VHL_OK!"=="1" exit /b 0
 if not defined _VHL_LOC exit /b 0
+if not "%~2"=="0" if not exist "!_VHL_LOC!" call :LOG_EVENT "ERROR: el ancestro n.%~2 (UUID %~1) del disco de la VM no existe en !_VHL_LOC!: el clon completo queda INCOMPLETO."
 if not exist "!_VHL_LOC!" exit /b 0
 call :VBOX_PATH_UNDER "!_VHL_LOC!" "!VBC_VMFOLDER!"
+if not "%~2"=="0" if "!_VPU_UNDER!"=="1" call :LOG_EVENT "Clon completo VirtualBox: ancestro n.%~2 de la cadena del disco (UUID %~1, !_VHL_LOC!) esta DENTRO de la carpeta de la VM: va en la copia de la carpeta."
+if not "%~2"=="0" if not "!_VPU_UNDER!"=="1" call :LOG_EVENT "Clon completo VirtualBox: ancestro n.%~2 de la cadena del disco (UUID %~1, !_VHL_LOC!) esta FUERA de la carpeta de la VM: se copia a Discos_Externos."
 if "!_VPU_UNDER!"=="1" exit /b 0
 set /a _vbcx_n+=1
 call :ENSURE_DIR "!VBC_EVIDENCE!\Discos_Externos"
@@ -3976,6 +4282,7 @@ set "_VBH_COUNT=0"
 set "_vbh_u="
 set "_vbh_l="
 set "_vbh_f="
+set "_vbh_p="
 for /f "usebackq tokens=1,* delims=:" %%K in (`""!VBOX_EXE!" list hdds 2^>nul"`) do (
     set "_vbh_key=%%K"
     set "_vbh_raw=%%L"
@@ -3987,7 +4294,11 @@ for /f "usebackq tokens=1,* delims=:" %%K in (`""!VBOX_EXE!" list hdds 2^>nul"`)
         set "_vbh_u=!_vbh_val!"
         set "_vbh_l="
         set "_vbh_f="
+        set "_vbh_p="
     )
+    rem [fix 5] Padre de cada medio, para recorrer la cadena de discos diferenciales.
+    echo !_vbh_key!| findstr /I /C:"Parent UUID" >nul
+    if !errorlevel! equ 0 set "_vbh_p=!_vbh_val!"
     echo !_vbh_key!| findstr /X /I "Location" >nul
     if !errorlevel! equ 0 set "_vbh_l=!_vbh_val!"
     echo !_vbh_key!| findstr /I /C:"Storage format" >nul
@@ -4042,11 +4353,76 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] host (closemedium devolvio !_
 call :LOG_EVENT "Advertencia de cadena de custodia: 'closemedium' devolvio !_vbcm_el! y la imagen %~1 puede seguir dada de alta en el registro de medios de VirtualBox de !COMPUTERNAME!. La configuracion del equipo de analisis quedo modificada por la adquisicion."
 exit /b 0
 
+:: -------------------------------------------------------------------------
+:: [fix 6] VBOX_CFG_WATCH %1=PRE|POST %2=.vbox de la VM ORIGEN %3=accion (sin parentesis)
+:: VirtualBox registra los medios en el registro de la PROPIA VM: clonemedium y
+:: closemedium reescriben su .vbox y rotan su .vbox-prev (prueba real RW-02d: el
+:: .vbox-prev paso de 3769 a 3624 bytes). VBoxManage no ofrece una via fiable para no
+:: tocarlo (un medio no registrado con el mismo UUID es rechazado), asi que se MIDE
+:: -SHA-256, tamano y fecha de .vbox y .vbox-prev antes y despues- y se DECLARA en el
+:: diario y en !DEST!\VirtualBox_config_ORIGEN_cambios.txt, que entra en el sello.
+:: -------------------------------------------------------------------------
+:VBOX_CFG_WATCH
+set "_vcw_f=%~2"
+if not defined _vcw_f exit /b 0
+set "_vcw_f=!_vcw_f:\\=\!"
+set "_vcw_rep=!DEST!\VirtualBox_config_ORIGEN_cambios.txt"
+call :UTCNOW _vcw_ts
+call :VBOX_CFG_HASH "!_vcw_f!"
+if /i "%~1"=="POST" goto VCW_POST
+set "_vcw_pa=!_vch_a!"
+set "_vcw_pb=!_vch_b!"
+>>"!_vcw_rep!" echo [!_vcw_ts!] ANTES de %~3 - !_vcw_f!
+>>"!_vcw_rep!" echo     .vbox      : !_vch_a!
+>>"!_vcw_rep!" echo     .vbox-prev : !_vch_b!
+call :LOG_EVENT "Huella de la configuracion de la VM ORIGEN ANTES de %~3: .vbox = !_vch_a! ; .vbox-prev = !_vch_b! (SHA-256, bytes, fecha UTC). Archivo: !_vcw_f!"
+exit /b 0
+:VCW_POST
+>>"!_vcw_rep!" echo [!_vcw_ts!] DESPUES de %~3
+>>"!_vcw_rep!" echo     .vbox      : !_vch_a!
+>>"!_vcw_rep!" echo     .vbox-prev : !_vch_b!
+if defined LOG_DIR if exist "!LOG_DIR!\" >>"!LOG_DIR!\Forensic_Seal_Files.lst" echo(!_vcw_rep!
+if "!_vch_a!"=="N/D" goto VCW_ND
+set "_vcw_ch="
+if not "!_vcw_pa!"=="!_vch_a!" set "_vcw_ch= .vbox"
+if not "!_vcw_pb!"=="!_vch_b!" set "_vcw_ch=!_vcw_ch! .vbox-prev"
+if defined _vcw_ch goto VCW_CHANGED
+>>"!_vcw_rep!" echo     RESULTADO: sin cambios
+call :LOG_EVENT "Configuracion de la VM ORIGEN sin cambios tras %~3 (.vbox y .vbox-prev con el mismo SHA-256, tamano y fecha)."
+exit /b 0
+:VCW_CHANGED
+>>"!_vcw_rep!" echo     RESULTADO: ALTERADO POR VIRTUALBOX:!_vcw_ch!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![WARNING] VirtualBox rewrote the SOURCE VM configuration:!_vcw_ch! - recorded in the journal.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![AVISO] VirtualBox reescribio la configuracion de la VM ORIGEN:!_vcw_ch! - queda en el diario.!C_RESET!
+call :LOG_EVENT "ALTERACION DEL ORIGEN CAUSADA POR VIRTUALBOX durante %~3: cambio!_vcw_ch! de la VM ORIGEN (!_vcw_f!). Antes: .vbox = !_vcw_pa! ; .vbox-prev = !_vcw_pb!. Despues: .vbox = !_vch_a! ; .vbox-prev = !_vch_b!. No lo escribe el framework: VirtualBox guarda la configuracion de la VM al registrar o dar de baja medios y rota el .vbox-prev. Los discos de la VM no se escriben por esta causa." "VBOX_CONFIG_ORIGEN" "ALTERADO"
+exit /b 0
+:VCW_ND
+>>"!_vcw_rep!" echo     RESULTADO: NO MEDIDO - sin PowerShell
+call :LOG_EVENT "LIMITACION: sin PowerShell no se pudo medir si %~3 altero el .vbox/.vbox-prev de la VM ORIGEN; VirtualBox suele reescribirlos al registrar medios."
+exit /b 0
+
+:: [fix 6] VBOX_CFG_HASH %1=.vbox -> _vch_a / _vch_b = "sha256 bytesB fechaUTC", AUSENTE,
+:: ILEGIBLE o N/D (sin PowerShell). Rutas por entorno (regla P-04); compatible con PS 2.0.
+:VBOX_CFG_HASH
+set "_vch_a=N/D"
+set "_vch_b=N/D"
+if not defined PS_AVAILABLE exit /b 0
+set "AMB_VCH_A=%~1"
+set "AMB_VCH_B=%~1-prev"
+for /f "usebackq tokens=1,*" %%A in (`powershell -NoProfile -Command "foreach($n in 'AMB_VCH_A','AMB_VCH_B'){$p=[Environment]::GetEnvironmentVariable($n);$r='AUSENTE';if([IO.File]::Exists($p)){try{$f=[IO.File]::Open($p,'Open','Read','ReadWrite');try{$r=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($f)).Replace('-','').ToLower()+' '+$f.Length+'B '+[IO.File]::GetLastWriteTimeUtc($p).ToString('o')}finally{$f.Close()}}catch{$r='ILEGIBLE'}};$n.Substring(8)+' '+$r}" 2^>nul`) do (
+    if "%%A"=="A" set "_vch_a=%%B"
+    if "%%A"=="B" set "_vch_b=%%B"
+)
+set "AMB_VCH_A="
+set "AMB_VCH_B="
+exit /b 0
+
 :VBOX_HDD_PUSH
 set /a _VBH_COUNT+=1
 set "_VBH_UUID_!_VBH_COUNT!=!_vbh_u!"
 set "_VBH_LOC_!_VBH_COUNT!=!_vbh_l!"
 set "_VBH_FMT_!_VBH_COUNT!=!_vbh_f!"
+set "_VBH_PAR_!_VBH_COUNT!=!_vbh_p!"
 exit /b 0
 
 :: -------------------------------------------------------------------------
@@ -4058,6 +4434,7 @@ exit /b 0
 set "_VHL_OK=0"
 set "_VHL_LOC="
 set "_VHL_FMT="
+set "_VHL_PAR="
 if !_VBH_COUNT! equ 0 set "_VHL_OK=1"
 if !_VBH_COUNT! equ 0 exit /b 0
 for /L %%i in (1,1,!_VBH_COUNT!) do (
@@ -4065,6 +4442,7 @@ for /L %%i in (1,1,!_VBH_COUNT!) do (
         set "_VHL_OK=1"
         set "_VHL_LOC=!_VBH_LOC_%%i!"
         set "_VHL_FMT=!_VBH_FMT_%%i!"
+        set "_VHL_PAR=!_VBH_PAR_%%i!"
     )
 )
 exit /b 0
@@ -5746,7 +6124,7 @@ set "_kape_prev=!TEMP!\forensic_kapelogs_!ACQ_GUID!.txt"
 dir /b "!_kape_dir!\*_ConsoleLog.txt" > "!_kape_prev!" 2>nul
 call :ACQUIRE "KAPE_Triaje" "!ACQ_CMD!"
 set "_kape_el=!errorlevel!"
-for %%L in ("!_kape_dir!\*_ConsoleLog.txt") do findstr /x /i /c:"%%~nxL" "!_kape_prev!" >nul 2>&1 || move /Y "%%~fL" "!DEST!\" >nul 2>&1
+for %%L in ("!_kape_dir!\*_ConsoleLog.txt") do <"!_kape_prev!" findstr /x /i /c:"%%~nxL" >nul 2>&1 || move /Y "%%~fL" "!DEST!\" >nul 2>&1
 del "!_kape_prev!" >nul 2>&1
 if exist "!DEST!\*_ConsoleLog.txt" call :LOG_EVENT "ConsoleLog de KAPE de esta ejecucion movido junto a la evidencia, en !DEST!."
 
@@ -6344,6 +6722,8 @@ goto MENU_VM_VMWARE
 
 :MENU_VM_VBOX
 set "HE_MODO="
+:: [fix O-5] Cada flujo de VirtualBox fija su propio contexto; el menu lo limpia.
+set "LOGCTX_PLAT=" & set "LOGCTX_VM=" & set "LOGCTX_UUID="
 cls
 echo !C_BORDER!!LINE!!C_RESET!
 call :HDR TITLE "VIRTUALBOX - VIRTUAL MACHINES" "VIRTUALBOX - MÁQUINAS VIRTUALES"
@@ -6673,7 +7053,10 @@ exit /b 0
 :: -----------------------------------------------------------------------
 :VBOX_GET_VMSTATE
 set "VBOX_VMSTATE="
-for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "%~1" --machinereadable 2^>nul ^| findstr /I "^VMState=""') do set "VBOX_VMSTATE=%%B"
+rem [fix D-12] Se compara la CLAVE (%%A) en vez de findstr "^VMState=": dentro de for /f
+rem el caret se perdia (y el "=" sin comillas pasa a separador), findstr casaba tambien
+rem VMStateChangeTime= y ganaba la ultima: la VM nunca era adquirible (prueba real RW-02).
+for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "%~1" --machinereadable 2^>nul"') do if /i "%%A"=="VMState" set "VBOX_VMSTATE=%%B"
 if defined VBOX_VMSTATE set "VBOX_VMSTATE=!VBOX_VMSTATE:"=!"
 exit /b 0
 
@@ -7155,6 +7538,11 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Clonando disco de !VB_SEL_NA
 :: 27037): distinguir poweroff de saved o de aborted cambia por completo la
 :: interpretacion del disco. Antes se registraban snapshots, formato y modo,
 :: pero nunca el estado de la VM.
+:: [fix 6] Huella del .vbox/.vbox-prev de la VM ORIGEN antes del primer VBoxManage que los puede reescribir.
+set "_vb_cfg0="
+for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VB_SEL_UUID!" --machinereadable 2^>nul"') do if /i "%%A"=="CfgFile" set "_vb_cfg0=%%B"
+if defined _vb_cfg0 set "_vb_cfg0=!_vb_cfg0:~1,-1!"
+call :VBOX_CFG_WATCH PRE "!_vb_cfg0!" "la adquisicion del disco"
 call :LOG_EVENT "Adquisicion VirtualBox disco: !VB_SEL_NAME! (formato: !vb_disk_ext! modo=!VB_SNAP_MODE! VMState del origen: !VBOX_ACQ_VMSTATE! disco !VB_DISK_PICK! de !vb_disk_count! formato del origen: !VB_DISK_FMT_1! ruta del origen: !VB_DISK_PATH_1!)"
 
 if "!VB_SNAP_MODE!"=="3" (
@@ -7165,6 +7553,7 @@ if "!VB_SNAP_MODE!"=="3" (
         if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error extracting the disk from snapshot "!VB_CHOSEN_SNAP_NAME!".!C_RESET!
         if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error al extraer el disco del snapshot "!VB_CHOSEN_SNAP_NAME!".!C_RESET!
         call :LOG_EVENT "Error: Fallo al extraer disco de snapshot VirtualBox !VB_CHOSEN_SNAP_NAME!."
+        call :VBOX_CFG_WATCH POST "!_vb_cfg0!" "la adquisicion del disco"
         pause
         goto MENU_VM_VBOX
     )
@@ -7228,6 +7617,7 @@ if "!VB_SNAP_MODE!"=="3" (
         if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Cloning aborted by the user.!C_RESET!
         if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Clonado abortado por el usuario.!C_RESET!
         call :LOG_EVENT "Clonado VirtualBox abortado por el usuario (CTRL+C)."
+        call :VBOX_CFG_WATCH POST "!_vb_cfg0!" "la adquisicion del disco"
         pause
         goto MENU_VM_VBOX
     )
@@ -7235,6 +7625,7 @@ if "!VB_SNAP_MODE!"=="3" (
         if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error cloning the disk.!C_RESET!
         if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error al clonar el disco.!C_RESET!
         call :LOG_EVENT "Error: Fallo al clonar disco VirtualBox."
+        call :VBOX_CFG_WATCH POST "!_vb_cfg0!" "la adquisicion del disco"
         pause
         goto MENU_VM_VBOX
     )
@@ -7275,6 +7666,8 @@ if "!VB_SNAP_MODE!"=="4" (
     )
 )
 
+:: [fix 6] Huella DESPUES de clonemedium/closemedium/clonevm: cualquier cambio se declara.
+call :VBOX_CFG_WATCH POST "!_vb_cfg0!" "la adquisicion del disco"
 :: Verificación de integridad OPCIONAL (decisión del operador)
 call :HASH_EVIDENCE FILE "!vb_dest!" "" "!DEST!\hashes.sha256" "VirtualBox_Disco"
 
@@ -7282,7 +7675,7 @@ call :HASH_EVIDENCE FILE "!vb_dest!" "" "!DEST!\hashes.sha256" "VirtualBox_Disco
 :: VirtualBox no puede registrar/abrir esta VM después (equivalente al .vmx
 :: de VMware). Se ubica vía VBoxManage showvminfo, propiedad oficial CfgFile.
 set "vb_cfgfile="
-for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VB_SEL_UUID!" --machinereadable 2^>nul ^| findstr /I "^CfgFile=""') do set "vb_cfgfile=%%B"
+for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VB_SEL_UUID!" --machinereadable 2^>nul"') do if /i "%%A"=="CfgFile" set "vb_cfgfile=%%B"
 if defined vb_cfgfile set "vb_cfgfile=!vb_cfgfile:~1,-1!"
 if defined vb_cfgfile if exist "!vb_cfgfile!" (
     if not exist "!VB_EVIDENCE!\Config" mkdir "!VB_EVIDENCE!\Config"
@@ -7312,7 +7705,7 @@ if "!VB_SNAP_MODE!"=="1" if !vb_snap_count! gtr 0 if defined HAS_ROBOCOPY (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Preserving associated snapshot files...!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Preservando archivos de snapshots asociados...!C_RESET!
     set "vb_snap_folder="
-    for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VB_SEL_UUID!" --machinereadable 2^>nul ^| findstr /I "^SnapshotFolder=""') do set "vb_snap_folder=%%B"
+    for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VB_SEL_UUID!" --machinereadable 2^>nul"') do if /i "%%A"=="SnapshotFolder" set "vb_snap_folder=%%B"
     if defined vb_snap_folder set "vb_snap_folder=!vb_snap_folder:~1,-1!"
     if defined vb_snap_folder if exist "!vb_snap_folder!" (
         rem El filtro era "*.vdi *.vmdk *.vhd": en la VM real de este equipo eso
@@ -7457,6 +7850,8 @@ set "VBR_SEL_NAME=!VBR_NAME_%vbr_sel%!"
 set "VBR_SEL_MODE=!VBR_MODE_%vbr_sel%!"
 set "VBR_SEL_STATE=!VBR_STATE_%vbr_sel%!"
 if not defined VBR_SEL_UUID goto PROMPT_VB_MEM_SEL
+:: [fix O-5] El menu limpia el contexto: este flujo fija el suyo.
+call :LOG_CTX "VIRTUALBOX" "!VBR_SEL_NAME!" "!VBR_SEL_UUID!"
 
 :ASK_VB_MEM_DEST
 set "vb_mem_dest="
@@ -7615,7 +8010,7 @@ echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Acquiring the SAVED STATE (.sav) of !VBR_SEL_NAME!...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Adquiriendo el ESTADO GUARDADO (.sav) de !VBR_SEL_NAME!...!C_RESET!
 set "vb_sav_folder="
-for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VBR_SEL_UUID!" --machinereadable 2^>nul ^| findstr /I "^SnapshotFolder=""') do set "vb_sav_folder=%%B"
+for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VBR_SEL_UUID!" --machinereadable 2^>nul"') do if /i "%%A"=="SnapshotFolder" set "vb_sav_folder=%%B"
 if defined vb_sav_folder set "vb_sav_folder=!vb_sav_folder:"=!"
 if not defined vb_sav_folder goto VB_MEM_SAV_NOFOLDER
 if not exist "!vb_sav_folder!" goto VB_MEM_SAV_NOFOLDER
@@ -7877,6 +8272,8 @@ call :NORM_SEL vbc_sel
 set "VBC_UUID=!VB_UUID_%vbc_sel%!"
 set "VBC_NAME=!VB_NAME_%vbc_sel%!"
 if not defined VBC_UUID goto PROMPT_VBC_SEL
+:: [fix O-5] El menu limpia el contexto: este flujo fija el suyo.
+call :LOG_CTX "VIRTUALBOX" "!VBC_NAME!" "!VBC_UUID!"
 
 call :VBOX_HANDLE_VM_RUNNING "!VBC_UUID!" "!VBC_NAME!"
 if "!VBXR_ABORT!"=="1" goto MENU_VM_VBOX
@@ -7884,7 +8281,7 @@ if "!VBXR_ABORT!"=="1" goto MENU_VM_VBOX
 :: Localizar la carpeta de la máquina vía CfgFile (propiedad oficial de
 :: showvminfo --machinereadable): el .vbox esta en la RAIZ de esa carpeta.
 set "vbc_cfgfile="
-for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VBC_UUID!" --machinereadable 2^>nul ^| findstr /I "^CfgFile=""') do set "vbc_cfgfile=%%B"
+for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VBC_UUID!" --machinereadable 2^>nul"') do if /i "%%A"=="CfgFile" set "vbc_cfgfile=%%B"
 if defined vbc_cfgfile set "vbc_cfgfile=!vbc_cfgfile:~1,-1!"
 if not defined vbc_cfgfile (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Could not locate the VM .vbox file.!C_RESET!
@@ -7924,6 +8321,7 @@ echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Hashing original files before copying ^(integrity verification^)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Hasheando archivos originales antes de copiar ^(verificación de integridad^)...!C_RESET!
 call :LOG_EVENT "Clon completo VirtualBox iniciado: VM=!VBC_NAME! carpeta=!VBC_VMFOLDER!"
+call :VBOX_CFG_WATCH PRE "!vbc_cfgfile!" "el clon completo"
 call :HASH_EVIDENCE FOLDER "!VBC_VMFOLDER!" "*.vdi,*.vmdk,*.vhd,*.vbox,*.vbox-prev,*.sav" "!VBC_EVIDENCE!\hashes_originales_PREcopia.sha256" "VirtualBox_Original_PreCopia_ClonCompleto" PREVIO
 
 echo.
@@ -7973,6 +8371,7 @@ echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hashing the ORIGIN after the copy (PRE/POST of the source)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hasheando el ORIGEN después de la copia (PRE/POST del origen)...!C_RESET!
 call :HASH_EVIDENCE FOLDER "!VBC_VMFOLDER!" "*.vdi,*.vmdk,*.vhd,*.vbox,*.vbox-prev,*.sav" "!VBC_EVIDENCE!\hashes_originales_POSTcopia.sha256" "VirtualBox_Original_PostCopia_ClonCompleto"
+call :VBOX_CFG_WATCH POST "!vbc_cfgfile!" "el clon completo"
 :: El texto de abajo se imprimia SIEMPRE, incluso si el operador declino los
 :: hashes con la opcion [4] de :HASH_EVIDENCE: entonces afirmaba tres listas que
 :: no existian. Se comprueba que los tres archivos esten realmente ahi.
@@ -8926,7 +9325,7 @@ if not defined VMWM_LIVE_LIST (
     for %%E in (vmss vmem) do (
         for %%F in ("!vm_dir!\*.%%E") do (
             set "_vmwm_skip=0"
-            findstr /X /I /C:"%%~nF" "!_vmwm_exclude!" >nul 2>&1
+            <"!_vmwm_exclude!" findstr /X /I /C:"%%~nF" >nul 2>&1
             if !errorlevel! equ 0 set "_vmwm_skip=1"
             if "!_vmwm_skip!"=="0" set "VMWM_LIVE_LIST=!VMWM_LIVE_LIST! "%%~nxF""
         )
@@ -9044,7 +9443,7 @@ set "_vmwm_rep=!DEST!\Memoria_VM_informe.txt"
 call :UTCNOW _vmwm_rts
 :: memsize del .vmx viene en MEBIBYTES y entre comillas: memsize = "2048"
 set "_vmwm_memmb="
-for /f "usebackq tokens=2 delims==" %%A in (`findstr /I /B /C:"memsize" "!vm_vmx!"`) do set "_vmwm_memmb=%%A"
+for /f "usebackq tokens=2 delims==" %%A in (`findstr /I /B /C:"memsize" ^<"!vm_vmx!"`) do set "_vmwm_memmb=%%A"
 if defined _vmwm_memmb set "_vmwm_memmb=!_vmwm_memmb: =!"
 if defined _vmwm_memmb set "_vmwm_memmb=!_vmwm_memmb:"=!"
 >"!_vmwm_rep!" echo ===========================================================================
@@ -10479,7 +10878,7 @@ set "_vha_errtxt=NO SE PUDO MEDIR: no existe el archivo de errores !VMW_HOT_ERR!
 if not exist "!VMW_HOT_ERR!" goto VHA_ERRCHK_DONE
 set "_vha_errtxt=Ninguno: qemu-img no escribio nada en su flujo de errores (!VMW_HOT_ERR!, 0 bytes). Medido, no declarado de memoria."
 if "!_vha_errsz!"=="0" goto VHA_ERRCHK_DONE
-findstr /i /c:"error while reading" "!VMW_HOT_ERR!" >nul 2>&1
+<"!VMW_HOT_ERR!" findstr /i /c:"error while reading" >nul 2>&1
 :: El errorlevel se captura AQUI: el siguiente "set" lo pondria a 0 y la comprobacion
 :: siguiente leeria un exito que no es el de findstr.
 set "_vha_rderr=!errorlevel!"
@@ -10531,7 +10930,7 @@ if "!_vha_hash!"=="NO_CALCULADO" set "_vha_hel=1"
 if defined _HA_NINGUNO call :LOG_CMD "VMware_Hot_Hash_Imagen" "(omitido por el operador: !_HA_MOTIVO!)" "1" "!_VHA_HTS1!" "!_VHA_HTS2!" "!VMW_HOT_IMG!" "!_vha_hashfile!"
 if not defined _HA_NINGUNO call :LOG_CMD "VMware_Hot_Hash_Imagen" "HashMyFiles !_vha_halgtxt! ""!VMW_HOT_IMG!""" "!_vha_hel!" "!_VHA_HTS1!" "!_VHA_HTS2!" "!VMW_HOT_IMG!" "!_vha_hashfile!"
 if defined _HA_NINGUNO call :LOG_EVENT "El operador RENUNCIO al hash de la imagen adquirida en caliente. Motivo declarado: !_HA_MOTIVO!. La imagen existe pero queda SIN huella criptografica y NO debe declararse integridad verificada de ella - !VMW_HOT_IMG!"
-if not defined _HA_NINGUNO if "!_vha_hel!"=="0" call :LOG_EVENT "Hash !_vha_halgtxt! de la IMAGEN adquirida en caliente (HashMyFiles) = !_vha_hash! (!_vha_size! bytes) - !VMW_HOT_IMG!"
+if not defined _HA_NINGUNO if "!_vha_hel!"=="0" call :LOG_EVENT "Hash SHA-256 de la IMAGEN adquirida en caliente (HashMyFiles; algoritmos elegidos: !_vha_halgtxt!) = !_vha_hash! (!_vha_size! bytes) - !VMW_HOT_IMG!"
 if not defined _HA_NINGUNO if defined _vha_hmd5 call :LOG_EVENT "MD5 complementario de la IMAGEN adquirida en caliente = !_vha_hmd5! - !VMW_HOT_IMG!"
 if not defined _HA_NINGUNO if defined _vha_hsha1 call :LOG_EVENT "SHA-1 complementario de la IMAGEN adquirida en caliente = !_vha_hsha1! - !VMW_HOT_IMG!"
 if not defined _HA_NINGUNO if "!_vha_hel!"=="1" call :LOG_EVENT "Advertencia: no se pudo calcular el hash de la imagen adquirida en caliente con HashMyFiles - !VMW_HOT_IMG!"
@@ -11160,7 +11559,7 @@ goto VMW_MANUAL_VMX
 :: "tokens=1,*" y no "tokens=2": con "tokens=2 delims==" una ruta que contuviera
 :: un "=" se cortaba en ese caracter y la VM quedaba con una ruta truncada, es
 :: decir invisible. Con "1,*" el segundo token es TODO lo que sigue al primer "=".
-for /f "tokens=1,* delims==" %%A in ('findstr /I ".vmx" "%APPDATA%\VMware\inventory.vmls"') do (
+for /f "tokens=1,* delims==" %%A in ('findstr /I ".vmx" ^<"%APPDATA%\VMware\inventory.vmls"') do (
     for %%F in (%%B) do (
         set "vp=%%~dpF"
         if "!vp:~-1!"=="\" set "vp=!vp:~0,-1!"
@@ -11203,7 +11602,7 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Máquinas Virtuales detectadas en
 for /L %%i in (1,1,!vm_count!) do (
     set "_svm_state=!C_DIM!Apagada!C_RESET!"
     if /i "!FORENSIC_LANG!"=="EN" set "_svm_state=!C_DIM!Powered off!C_RESET!"
-    findstr /I /X /C:"!VM_VMX_%%i!" "!_svm_running!" >nul 2>&1
+    <"!_svm_running!" findstr /I /X /C:"!VM_VMX_%%i!" >nul 2>&1
     if !errorlevel! equ 0 (
         set "_svm_state=!C_OK!Encendida!C_RESET!"
         if /i "!FORENSIC_LANG!"=="EN" set "_svm_state=!C_OK!Running!C_RESET!"
@@ -11602,7 +12001,7 @@ set "_c_cid="
 set "_c_parentcid="
 set "_c_parenthint="
 set "_c_isbase=1"
-for /f "usebackq tokens=1,* delims==" %%K in (`findstr /B /I /C:"CID=" /C:"parentCID=" /C:"parentFileNameHint=" %1 2^>nul`) do (
+for /f "usebackq tokens=1,* delims==" %%K in (`findstr /B /I /C:"CID=" /C:"parentCID=" /C:"parentFileNameHint=" ^<%1 2^>nul`) do (
     set "_c_key=%%K"
     set "_c_val=%%L"
     if /I "!_c_key!"=="CID" set "_c_cid=!_c_val!"
@@ -13728,10 +14127,10 @@ set "HVC_OUT=!TEMP!\forensic_!HVC_GUID!.out"
 powershell -NoProfile -ExecutionPolicy Bypass -File "!HVC_MERGE_PS!" > "!HVC_OUT!" 2>&1
 :: "type" no reinterpreta el contenido: es la forma segura de mostrarlo.
 type "!HVC_OUT!"
-findstr /b /c:"NO_CHAIN" "!HVC_OUT!" >nul 2>&1 && set "hvc_no_chain=1"
-findstr /b /c:"MERGE_OK" "!HVC_OUT!" >nul 2>&1 && set "hvc_merge_result=OK"
-findstr /b /c:"MERGE_FAIL" "!HVC_OUT!" >nul 2>&1 && set "hvc_merge_result=FAIL"
-for /f "usebackq tokens=1,* delims=|" %%A in (`findstr /b /c:"CONSOLIDATED" "!HVC_OUT!"`) do (
+<"!HVC_OUT!" findstr /b /c:"NO_CHAIN" >nul 2>&1 && set "hvc_no_chain=1"
+<"!HVC_OUT!" findstr /b /c:"MERGE_OK" >nul 2>&1 && set "hvc_merge_result=OK"
+<"!HVC_OUT!" findstr /b /c:"MERGE_FAIL" >nul 2>&1 && set "hvc_merge_result=FAIL"
+for /f "usebackq tokens=1,* delims=|" %%A in (`findstr /b /c:"CONSOLIDATED" ^<"!HVC_OUT!"`) do (
     set /a hvc_cons_count+=1
     set "HVC_CONS_!hvc_cons_count!=%%B"
     if not defined hvc_first_name set "hvc_first_name=%%B"
@@ -14257,6 +14656,20 @@ exit /b
 :: =====================================================
 :: MÓDULO DOCKER - ADQUISICIÓN FORENSE
 :: =====================================================
+
+:: [fix O-4] DOCKER_ENGINE_PROBE - DOCKER_ENGINE=1 solo si "docker version" devuelve la
+:: version del SERVIDOR en 8 s como mucho (un motor colgado no bloquea el arranque).
+:: La ruta de docker.exe viaja por entorno (DOCKER_EXE), nunca interpolada.
+:DOCKER_ENGINE_PROBE
+set "DOCKER_ENGINE="
+if not defined PS_AVAILABLE goto DEP_NOPS
+powershell -NoProfile -Command "$i=New-Object Diagnostics.ProcessStartInfo; $i.FileName=$env:DOCKER_EXE; $i.Arguments='version --format {{.Server.Version}}'; $i.UseShellExecute=$false; $i.CreateNoWindow=$true; $i.RedirectStandardOutput=$true; $i.RedirectStandardError=$true; $p=[Diagnostics.Process]::Start($i); if(-not $p.WaitForExit(8000)){ try{ $p.Kill() }catch{}; exit 3 }; $o=$p.StandardOutput.ReadToEnd(); if($p.ExitCode -eq 0 -and $o.Trim() -ne ''){ exit 0 }; exit 1" >nul 2>&1
+if not errorlevel 1 set "DOCKER_ENGINE=1"
+exit /b 0
+:DEP_NOPS
+"!DOCKER_EXE!" version --format "{{.Server.Version}}" >nul 2>&1
+if not errorlevel 1 set "DOCKER_ENGINE=1"
+exit /b 0
 
 :MENU_DOCKER
 set "HE_MODO="
@@ -15428,6 +15841,46 @@ set "AMB_NAV_PATH="
 if "!adb_nav_path!"=="" set "adb_nav_path=/"
 goto ADB_NAV_BROWSE
 
+:: [fix 7] Codigo distinto de 0: si algo SI se copio se conserva y se hashea como
+:: PARCIAL; si no se copio nada, solo se retiran las carpetas VACIAS que creo adb.
+:ADB_PULL_NONZERO
+call :ADB_PULL_ANYFILE
+if defined _adb_any goto ADB_PULL_PARTIAL
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error extracting. Verify read permissions on the device.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error al extraer. Verifique permisos de lectura en el dispositivo.!C_RESET!
+call :LOG_EVENT "ADB pull fallo: !adb_pull_src! (codigo real de adb: !ACQ_LAST_RAWRC!; no se copio ningun archivo)"
+call :ADB_PULL_RMEMPTY
+pause
+goto ADB_NAV_BROWSE
+:ADB_PULL_PARTIAL
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![WARNING] adb pull exited with code !ACQ_LAST_RAWRC!: PARTIAL copy ^(unreadable files^). What was copied is kept and hashed.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![AVISO] adb pull termino con el codigo !ACQ_LAST_RAWRC!: copia PARCIAL ^(archivos sin permiso de lectura^). Lo copiado se conserva y se hashea.!C_RESET!
+call :LOG_EVENT "ADB pull de !adb_pull_src!: codigo !ACQ_LAST_RAWRC!, copia PARCIAL (archivos sin permiso de lectura). Se conserva lo copiado: !adb_acq_dest!" "ADB_pull" "PARCIAL"
+call :HASH_EVIDENCE FOLDER "!adb_acq_dest!" "*" "!adb_acq_dest!_PARCIAL_hashes.txt" "ADB_Logico_PARCIAL" PARCIAL
+pause
+goto ADB_NAV_BROWSE
+:ADB_PULL_EMPTY
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![WARNING] adb pull copied NO files ^(code 0^): the path is empty or the Android shell user cannot read it.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![AVISO] adb pull NO copio ningun archivo ^(codigo 0^): la ruta esta vacia o el usuario shell de Android no puede leerla.!C_RESET!
+call :LOG_EVENT "ADB pull de !adb_pull_src!: 0 archivos copiados (codigo 0). Ruta vacia o sin permiso de lectura para el usuario shell: NO se ha obtenido contenido y no se genera contenedor ni hash." "ADB_pull" "AVISO"
+call :ADB_PULL_RMEMPTY
+pause
+goto ADB_NAV_BROWSE
+:ADB_PULL_ANYFILE
+set "_adb_any="
+if not exist "!adb_acq_dest!" exit /b 0
+if not exist "!adb_acq_dest!\" set "_adb_any=1"
+if not exist "!adb_acq_dest!\" exit /b 0
+for /f "delims=" %%Z in ('dir /s /b /a-d "!adb_acq_dest!" 2^>nul') do set "_adb_any=1"
+exit /b 0
+:ADB_PULL_RMEMPTY
+:: rd SIN /s: solo borra carpetas vacias, nunca un archivo.
+if not exist "!adb_acq_dest!\" exit /b 0
+for /f "delims=" %%Z in ('dir /s /b /ad "!adb_acq_dest!" 2^>nul ^| sort /r') do rd "%%Z" >nul 2>&1
+rd "!adb_acq_dest!" >nul 2>&1
+if not exist "!adb_acq_dest!" call :LOG_EVENT "Carpeta vacia creada por adb retirada: !adb_acq_dest!"
+exit /b 0
+
 :ADB_NAV_DO_ACQ
 :: Mismo saneado completo que en Docker: una ruta de Android con * ? " < > | o \
 :: producia un nombre invalido en Windows y adb pull fallaba.
@@ -15463,13 +15916,11 @@ if "!_adbp_el!"=="2" (
     pause
     goto ADB_NAV_BROWSE
 )
-if !_adbp_el! neq 0 (
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error extracting. Verify read permissions on the device.!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error al extraer. Verifique permisos de lectura en el dispositivo.!C_RESET!
-    call :LOG_EVENT "ADB pull fallo: !adb_pull_src!"
-    pause
-    goto ADB_NAV_BROWSE
-)
+if !_adbp_el! neq 0 goto ADB_PULL_NONZERO
+:: [fix 7] adb pull de una ruta que el usuario shell no puede leer termina con codigo 0
+:: y "0 files pulled" (prueba real RW-04b): no se da por adquirido (como en Linux).
+call :ADB_PULL_ANYFILE
+if not defined _adb_any goto ADB_PULL_EMPTY
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Acquired: !adb_acq_dest!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Adquirido: !adb_acq_dest!!C_RESET!
 call :LOG_EVENT "Artefacto ADB adquirido: !adb_pull_src! hacia !adb_acq_dest!"
@@ -16080,6 +16531,7 @@ if not exist "!WRAPPER_PS1!" (
 :: cualquier linea que empezara por ';' dejando el campo Comando vacio.
 set "_acq_cmd_str="
 <"%~2" set /p "_acq_cmd_str="
+call :ACQ_RBC_PREP "%~2"
 :: [v3.1 - AUD W-03] El inventario de herramientas se genera ANTES de la primera
 :: ejecucion de la sesion. Antes se generaba dentro de :LOG_CMD, es decir,
 :: DESPUES de que la primera herramienta ya se hubiera ejecutado.
@@ -16101,6 +16553,9 @@ set "ACQ_EL=!errorlevel!"
 set "LOG_CMD_RAWRC="
 if exist "%~2.rc" <"%~2.rc" set /p LOG_CMD_RAWRC=
 if exist "%~2.rc" del "%~2.rc" >nul 2>&1
+:: [fix O-1] robocopy: el codigo REAL (0-7 exito, 8+ error) llega por el .rc y aqui
+:: se normaliza a 0/1; antes el comando lo reducia a 1 y el real no quedaba en ningun sitio.
+if defined ACQ_RC_OKMAX call :ACQ_RC_MAP
 rem 99 = el wrapper no pudo compilar sus tipos P/Invoke (.NET inaccesible, politica
 rem que bloquea Add-Type). No es un fallo de la adquisicion: el comando NI SE LANZO
 rem y el archivo temporal sigue intacto, asi que se repite por la via degradada en
@@ -16136,13 +16591,43 @@ rem script con "was unexpected at this time"). Se pasa vía variable + centinela
 :: resultado a ninguna en concreto (ISO/IEC 27037, ISO/IEC 27042, NIST SP 800-86).
 :: Se limpia despues de usarla para que la siguiente adquisicion no herede una version
 :: que no es la de su herramienta.
+rem [fix O-1] :LOG_CMD consume LOG_CMD_RAWRC; el asiento del diario y el modulo lo leen de aqui.
+set "ACQ_LAST_RAWRC=!LOG_CMD_RAWRC!"
 set "_IN_ACQUIRE=1"
 call :LOG_CMD "%~1" @ACQ_CMD_STR "!ACQ_EL!" "!_ACQ_TS_START!" "!_ACQ_TS_END!" "!DEST!" "" "!ACQ_TOOL_VER!"
 set "_IN_ACQUIRE="
 call :ACQ_JOURNAL "%~1"
 set "ACQ_TOOL_VER="
 call :JOURNAL_SEAL "Tras adquisicion: %~1"
+set "ACQ_RC_OKMAX="
 exit /b !ACQ_EL!
+
+:: ---------------------------------------------------------------------------
+:: [fix O-1] ACQ_RBC_PREP <archivo de comando> - Los comandos robocopy del framework
+:: terminaban en "& if errorlevel 8 (exit 1) else (exit 0)": el wrapper solo veia 0/1
+:: y el codigo REAL de robocopy (bits 1-16) se perdia (prueba real RW-05b). Se quita
+:: ese sufijo del comando que se ejecuta y se registra, y ACQ_RC_OKMAX=7 hace que
+:: :ACQ_RC_MAP normalice despues: 0-7 = exito, 8 o mas = error. Si el sufijo ya no
+:: esta (relanzamiento por la via degradada) se conserva ACQ_RC_OKMAX.
+:: ---------------------------------------------------------------------------
+:ACQ_RBC_PREP
+if /i not "!_acq_cmd_str:~0,9!"=="robocopy " set "ACQ_RC_OKMAX="
+if /i not "!_acq_cmd_str:~0,9!"=="robocopy " exit /b 0
+set "_arp=!_acq_cmd_str: & if errorlevel 8 (exit 1) else (exit 0)=!"
+if "!_arp!"=="!_acq_cmd_str!" exit /b 0
+>"%~1" echo(!_arp!
+set "_acq_cmd_str=!_arp!"
+set "ACQ_RC_OKMAX=7"
+exit /b 0
+
+:: [fix O-1] ACQ_RC_MAP - ACQ_EL = 0 si el codigo real (LOG_CMD_RAWRC) es numerico y
+:: <= ACQ_RC_OKMAX, 1 si es mayor. Un aborto ("ABORTADO_POR_OPERADOR") no se toca.
+:ACQ_RC_MAP
+set "_arm=!LOG_CMD_RAWRC!"
+if not defined _arm exit /b 0
+for /f "delims=0123456789" %%Z in ("!_arm!") do exit /b 0
+if !_arm! LEQ !ACQ_RC_OKMAX! (set "ACQ_EL=0") else (set "ACQ_EL=1")
+exit /b 0
 
 :: ---------------------------------------------------------------------------
 :: ACQUIRE_NO_PS - Modo degradado sin PowerShell (XP/Vista de serie, o
@@ -16175,6 +16660,7 @@ rem "set /p" y no "for /f" por el mismo motivo que en :ACQUIRE: for destruye los
 rem del comando (targets compuestos de KAPE) antes de que se pueda registrar.
 set "_acq_cmd_str="
 <"%~2" set /p "_acq_cmd_str="
+call :ACQ_RBC_PREP "%~2"
 set "_acq_nops_cmd=%~2.cmd"
 call :TOOL_INVENTORY_ONCE
 move /y "%~2" "!_acq_nops_cmd!" >nul 2>&1
@@ -16182,6 +16668,7 @@ if not exist "!_acq_nops_cmd!" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The command file could not be prepared: !_acq_nops_cmd!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se pudo preparar el archivo de comando: !_acq_nops_cmd!!C_RESET!
     del "%~2" >nul 2>&1
+    set "ACQ_RC_OKMAX="
     exit /b 1
 )
 call :UTCNOW _ACQ_TS_START
@@ -16198,15 +16685,19 @@ rem En esta via NO hay wrapper que normalice nada: el codigo que se acaba de cap
 rem el de la herramienta. Se registra tambien como codigo real para que el expediente
 rem diga lo mismo por las dos vias y se pueda distinguir un fallo de otro.
 set "LOG_CMD_RAWRC=!ACQ_EL!"
+if defined ACQ_RC_OKMAX call :ACQ_RC_MAP
 call :UTCNOW _ACQ_TS_END
 call :UTCNOW_SEGS _ACQ_S1
 del "!_acq_nops_cmd!" >nul 2>&1
+rem [fix O-1] :LOG_CMD consume LOG_CMD_RAWRC; el asiento del diario y el modulo lo leen de aqui.
+set "ACQ_LAST_RAWRC=!LOG_CMD_RAWRC!"
 set "_IN_ACQUIRE=1"
 call :LOG_CMD "%~1" @ACQ_CMD_STR "!ACQ_EL!" "!_ACQ_TS_START!" "!_ACQ_TS_END!" "!DEST!" "" "!ACQ_TOOL_VER!"
 set "_IN_ACQUIRE="
 call :ACQ_JOURNAL "%~1"
 set "ACQ_TOOL_VER="
 call :JOURNAL_SEAL "Tras adquisicion: %~1"
+set "ACQ_RC_OKMAX="
 exit /b !ACQ_EL!
 
 :: ===========================================================================
@@ -16518,11 +17009,15 @@ if defined HAS_VBOX (
     call :BOOT_ROW SKIP "VirtualBox" "No detectado|Not detected"
 )
 
-set "HAS_DOCKER=" & set "DOCKER_EXE="
+set "HAS_DOCKER=" & set "DOCKER_EXE=" & set "DOCKER_ENGINE="
 for %%P in (docker.exe) do if not "%%~$PATH:P"=="" set "HAS_DOCKER=1" & set "DOCKER_EXE=%%~$PATH:P"
-if defined HAS_DOCKER (
-    call :BOOT_ROW OK "Docker" "Detectado|Detected"
+:: [fix O-4] docker.exe en el PATH no prueba que el MOTOR responda (prueba real RW-03).
+if defined HAS_DOCKER call :DOCKER_ENGINE_PROBE
+if defined DOCKER_ENGINE (
+    call :BOOT_ROW OK "Docker" "Detectado, motor respondiendo|Detected, engine responding"
     set /a _bo+=1
+) else if defined HAS_DOCKER (
+    call :BOOT_ROW SKIP "Docker" "Cliente detectado, motor parado|Client detected, engine stopped"
 ) else (
     call :BOOT_ROW SKIP "Docker" "No detectado|Not detected"
 )
@@ -17200,7 +17695,8 @@ set "_LE_TOOL=!ACQ_TOOL_VER!"
 set "_LE_CMD=!_acq_cmd_str!"
 set "_LE_RC=!ACQ_EL!"
 :: El wrapper reduce todo fallo a 1; el codigo REAL de la herramienta viaja aparte.
-if defined LOG_CMD_RAWRC if not "!LOG_CMD_RAWRC!"=="!ACQ_EL!" set "_LE_RC=!ACQ_EL! (codigo real de la herramienta: !LOG_CMD_RAWRC!)"
+rem [fix O-1] LOG_CMD ya consumio LOG_CMD_RAWRC: se usa la copia ACQ_LAST_RAWRC.
+if defined ACQ_LAST_RAWRC if not "!ACQ_LAST_RAWRC!"=="!ACQ_EL!" set "_LE_RC=!ACQ_EL! (codigo real de la herramienta: !ACQ_LAST_RAWRC!)"
 set "_LE_SRC=!ACQ_SRC!"
 set "_LE_DST=!ACQ_DST!"
 set "_LE_SIZE="
@@ -17314,6 +17810,7 @@ set "CMD_LOG=!LOG_DIR!\Forensic_Commands.log"
     rem Codigo REAL de la herramienta cuando se ha podido recuperar: es el que permite
     rem distinguir un tipo de fallo de otro en ewfacquire, ftkimager, dc3dd o qemu-img.
     if not "!_lc_rawrc!"=="" echo CodigoReal: !_lc_rawrc!  ^(devuelto por la herramienta^)
+    if defined ACQ_RC_OKMAX if not "!_lc_rawrc!"=="" echo Criterio  : codigo real 0-!ACQ_RC_OKMAX! = exito ^(robocopy: bits de estado^), 8 o mas = error
     echo Inicio    : !_lc_tstart!
     echo Fin       : !_lc_tend!
     echo Duración  : !_lc_dur!

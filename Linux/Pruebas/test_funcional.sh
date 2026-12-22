@@ -55,9 +55,10 @@ mkdir -p "$SB/ev/sub"; printf 'uno' > "$SB/ev/a.bin"; printf 'dos' > "$SB/ev/sub
 HE_MODO=SHA256; hash_evidence "$SB/ev/a.bin" FILE "$SB/a.hash" "Prueba" >/dev/null
 hash_evidence "$SB/ev" DIR "$SB/ev/dir.hash" "Prueba" >/dev/null; rd=$?
 chk "F-09 hash_evidence FILE/DIR" eval 'grep -q "^$(sha256sum "$SB/ev/a.bin" | cut -c1-64) " "$SB/a.hash" && [ $rd -eq 0 ] && [ "$(grep -c "^[0-9a-f]\{64\} " "$SB/ev/dir.hash")" -eq 2 ]'
-# F-10 hash_evidence con opcion "4 = sin hash" desde la entrada.
+# F-10 Ya no hay opcion "sin hash": la 4 calcula SHA-256 + MD5 + SHA-1 y el diario nombra los algoritmos.
 HE_MODO=''; printf '4\n' | { hash_evidence "$SB/ev/a.bin" FILE "$SB/n.hash" "Prueba" >/dev/null; }
-chk "F-10 Opcion sin hash no genera informe y se registra" eval '[ ! -e "$SB/n.hash" ] && grep -q "\[HASH\] \[OMITIDO\]" "$LOG_DIR/Forensic_Journal_Global.log"'
+chk "F-10 Opcion 4 = SHA-256 + MD5 + SHA-1 (sin opcion 'ninguno')" eval 'grep -q "^$(sha256sum "$SB/ev/a.bin" | cut -c1-64) " "$SB/n.hash" && grep -q "^$(md5sum "$SB/ev/a.bin" | cut -c1-32) " "$SB/n.hash" &&
+    grep -q "^$(sha1sum "$SB/ev/a.bin" | cut -c1-40) " "$SB/n.hash" && grep -q "algoritmos: SHA-256, MD5, SHA-1" "$LOG_DIR/Forensic_Journal_Global.log"'
 # F-11 nombre_unico: nunca devuelve un nombre existente.
 : > "$SB/ev/img.dd"; u="$(nombre_unico "$SB/ev" img.dd)"
 chk "F-11 nombre_unico ($u)" eval '[ "$u" != img.dd ] && [ "${u%.dd}" != "$u" ] && [ ! -e "$SB/ev/$u" ]'
@@ -134,8 +135,10 @@ AMB_ROOT_OK=1
 
 # --- Regresiones de la auditoria (sin dispositivos reales: lsblk, docker y adb simulados) ---
 # F-34 disk_roots_dev: LVM sobre sda2 -> sda; md sobre sda2 y sdb1 -> "sda sdb" (lsblk simulado).
-o1="$(lsblk() { case "$*" in *-nrs*) printf 'vg-lv sda2\nsda2 sda\nsda \n' ;; *) return 1 ;; esac; }; disk_roots_dev /dev/mapper/vg-lv)"
-o2="$(lsblk() { case "$*" in *-nrs*) printf 'md0 sda2\nsda2 sda\nsda \nmd0 sdb1\nsdb1 sdb\nsdb \n' ;; *) return 1 ;; esac; }; disk_roots_dev /dev/md0)"
+# Formato del lsblk REAL (util-linux 2.41, prueba R2-11): en el recorrido inverso la fila sin
+# PKNAME es el propio dispositivo, por eso se filtra por TYPE.
+o1="$(lsblk() { case "$*" in *-nrs*TYPE*) printf 'vg-lv lvm\nsda2 part\nsda disk\n' ;; *-nrs*PKNAME*) printf 'vg-lv \nsda2 dm-0\nsda sda2\n' ;; *) return 1 ;; esac; }; disk_roots_dev /dev/mapper/vg-lv)"
+o2="$(lsblk() { case "$*" in *-nrs*TYPE*) printf 'md0 raid1\nsda2 part\nsda disk\nsdb1 part\nsdb disk\n' ;; *) return 1 ;; esac; }; disk_roots_dev /dev/md0)"
 o3="$(lsblk() { case "$*" in *-nrs*) return 1 ;; *PKNAME*) printf 'sda\n' ;; esac; }; disk_roots_dev /dev/sda2)"
 chk "F-34 disk_roots_dev resuelve hasta el disco ('$o1' / '$o2' / sin -s: '$o3')" eval '[ "$o1" = sda ] && [ "$o2" = "sda sdb" ] && [ "$o3" = sda ] && grep -q "no permite el recorrido inverso" "$LOG_DIR/Forensic_Journal_Global.log"'
 # F-35 check_dest_not_source: se bloquea si los conjuntos de discos se cortan (LVM en sda2 frente a sda).
@@ -218,6 +221,85 @@ chk "F-46 dest_inside_source sin realpath rechaza (rc=$ri); opciones GNU: '$(amb
 # F-47 mark_partial documenta tambien una carpeta a medias (docker cp, adb pull).
 mkdir -p "$SB/mp/copia"; printf 'x' > "$SB/mp/copia/a"; mark_partial "$SB/mp" copia "docker cp" 2 "c:/ruta" "?" >/dev/null
 chk "F-47 mark_partial con carpeta" eval 'grep -q "copia/ - carpeta con 1 archivos" "$SB/mp"/copia_PARCIAL_*.txt'
+
+# --- Limitaciones eliminadas (F-09, copia logica verificada, F-11, S-04, W-07, bloqueo entre sistemas) ---
+# F-48 SHA-256 SIEMPRE: un HE_MODO heredado ("NINGUNO", "MD5") no lo evita; el menu no ofrece "sin hash"
+# (una opcion invalida y fin de entrada = SHA-256); sin motor MD5 se omite solo el adicional.
+h256="$(sha256sum "$SB/ev/a.bin" | cut -c1-64)"
+HE_MODO=NINGUNO; hash_evidence "$SB/ev/a.bin" FILE "$SB/h1.hash" "Prueba" >/dev/null; q1=$?
+HE_MODO=MD5; hash_evidence "$SB/ev/a.bin" FILE "$SB/h2.hash" "Prueba" >/dev/null; q2=$?
+o="$(HE_MODO=''; printf '9\n' | hash_evidence "$SB/ev/a.bin" FILE "$SB/h3.hash" "Prueba" 2>&1)"; q3=$?
+( tool_path() { case "$1" in md5sum) return 1 ;; *) command -v -- "$1" ;; esac; }; HE_MODO='SHA256 MD5'; hash_evidence "$SB/ev/a.bin" FILE "$SB/h4.hash" "Prueba" ) >/dev/null 2>&1; q4=$?
+chk "F-48 SHA-256 siempre (NINGUNO=$q1 MD5=$q2 menu=$q3 sin-md5sum=$q4)" eval '[ $q1$q2$q3$q4 = 0000 ] && grep -q "^$h256 " "$SB/h1.hash" && grep -q "^$h256 " "$SB/h2.hash" &&
+    grep -q "^$(md5sum "$SB/ev/a.bin" | cut -c1-32) " "$SB/h2.hash" && grep -q "^$h256 " "$SB/h3.hash" && ! grep -qi "sin hash" <<<"$o" &&
+    grep -q "^$h256 " "$SB/h4.hash" && grep -q "MD5: NO DISPONIBLE" "$SB/h4.hash" && [ "$(hash_contar "$SB/h4.hash")" -eq 1 ]'
+# Copia logica: nombres con espacio, salto de linea, tabulador, barra invertida, "#", "-" y un enlace duro.
+LC="$SB/lc_origen"; mkdir -p "$LC/sub"
+printf 'uno' > "$LC/a b.txt"; printf 'dos' > "$LC/nl"$'\n'"x"; printf 'tres' > "$LC/tab"$'\t'"x"; printf 'cuatro' > "$LC/barra\\x"
+printf 'cinco' > "$LC/#almohadilla"; printf 'seis' > "$LC/-guion"; head -c 70000 /dev/urandom > "$LC/sub/bin.dat"; ln "$LC/a b.txt" "$LC/sub/enlace"
+copia() { # copia <destino> [rsync simulado|-] -> salida en $SB/copia.out
+    ( DEFAULT_DEST="$SB/x"; EVID_DIR=''; RS="${2:-}"
+      if [ "$RS" = - ]; then tool_path() { case "$1" in rsync) return 1 ;; *) command -v -- "$1" ;; esac; }
+      elif [ -n "$RS" ]; then tool_path() { case "$1" in rsync) printf '%s' "$RS" ;; *) command -v -- "$1" ;; esac; }; fi
+      printf '%s\n%s\nS\n\n\n' "$LC" "$1" | discos_copia_logica ) > "$SB/copia.out" 2>&1
+}
+datos() { grep -c "$(printf '\t')" -- "$1"; }
+# F-49 Copia COMPLETA con rsync (o tar si no hay rsync): 8 archivos del origen = 8 de la copia; listas selladas.
+copia "$SB/lc_d1"; E1="$(dirname "$(ls -d "$SB"/lc_d1/*/Copia_logica/lc_origen_sha256_origen.txt)")"
+chk "F-49 Copia logica COMPLETA verificada archivo a archivo ($(tool_path rsync >/dev/null && echo rsync || echo tar); $(datos "$E1/lc_origen_sha256_origen.txt") / $(datos "$E1/lc_origen_sha256_copia.txt") archivos)" eval '
+    [ "$(datos "$E1/lc_origen_sha256_origen.txt")" -eq 8 ] && [ "$(grep "$(printf "\t")" "$E1/lc_origen_sha256_origen.txt")" = "$(grep "$(printf "\t")" "$E1/lc_origen_sha256_copia.txt")" ] &&
+    grep -q "nl\\\\nx" "$E1/lc_origen_sha256_origen.txt" && grep -q "Copia_logica\] \[COMPLETA\] .*los 8 archivos" "$LOG_DIR/Forensic_Journal_Global.log" &&
+    grep -q "8 coinciden; 0 distintos; 0 faltan" "$E1/lc_origen_comparacion.txt" && ! ls "$E1"/*_PARCIAL_* >/dev/null 2>&1 &&
+    grep -q "lc_origen_sha256_origen.txt" "$LOG_DIR/Forensic_Seals.jsonl" && grep -q "lc_origen_sha256_copia.txt" "$LOG_DIR/Forensic_Seals.jsonl" &&
+    [ "$(hash_contar "$E1"/lc_origen*.hash.txt)" -eq "$([ -d "$E1/lc_origen" ] && echo 8 || echo 1)" ] && ! grep -q INCOMPLETO "$E1"/lc_origen*.hash.txt'
+# F-50 Lo mismo con tar (sin rsync): la lista de la copia sale del contenido del tar, sin extraerlo.
+copia "$SB/lc_d2" -; E2="$(dirname "$(ls -d "$SB"/lc_d2/*/Copia_logica/lc_origen.tar)")"
+chk "F-50 Copia logica con tar COMPLETA ($(datos "$E2/lc_origen_sha256_copia.txt") archivos en el tar)" eval '[ "$(datos "$E2/lc_origen_sha256_copia.txt")" -eq 8 ] &&
+    [ "$(grep "$(printf "\t")" "$E2/lc_origen_sha256_origen.txt")" = "$(grep "$(printf "\t")" "$E2/lc_origen_sha256_copia.txt")" ] && [ "$(ls -A "$E2" | grep -c -v "^lc_origen\|^Forensic_Journal.log$")" -eq 0 ]'
+# F-51 Copia que NO coincide (rsync simulado: un archivo cambiado, uno sin copiar, uno de mas) -> PARCIAL con cuentas y testigo.
+mkdir -p "$SB/bin2"; cat > "$SB/bin2/rsync" <<'EOS'
+#!/bin/sh
+for a; do s="$d"; d="$a"; done
+mkdir -p "$d" && cp -a "$s." "$d" && printf X >> "$d/sub/bin.dat" && rm -f -- "$d/-guion" && printf extra > "$d/extra.txt"
+EOS
+chmod +x "$SB/bin2/rsync"; copia "$SB/lc_d3" "$SB/bin2/rsync"; E3="$(dirname "$(ls -d "$SB"/lc_d3/*/Copia_logica/lc_origen_comparacion.txt)")"
+chk "F-51 Copia distinta del origen: PARCIAL con cuentas y testigo" eval 'grep -q "Copia_logica\] \[PARCIAL\] .*8 archivos regulares en el origen; 6 coinciden, 1 distintos, 1 faltan en la copia, 1 sobran en la copia, 0 ilegibles" "$LOG_DIR/Forensic_Journal_Global.log" &&
+    grep -q "^DISTINTO	sub/bin.dat" "$E3/lc_origen_comparacion.txt" && grep -q "^FALTA EN LA COPIA	-guion" "$E3/lc_origen_comparacion.txt" && grep -q "^SOBRA EN LA COPIA	extra.txt" "$E3/lc_origen_comparacion.txt" &&
+    grep -q "codigo de salida: 0, pero la copia no coincide" "$E3"/lc_origen_PARCIAL_*.txt && grep -q "ADQUISICION PARCIAL" "$E3/lc_origen.hash.txt"'
+# F-52 dd (F-11): relectura AUTOMATICA del origen (archivo de prueba como origen); coincide, no coincide
+# (NOVERIF + testigo) y origen en vivo escribible (no verificable, sin releer). dd sigue sin conv=noerror.
+RR="$SB/rr"; mkdir -p "$RR"; head -c 100000 /dev/urandom > "$RR/origen.bin"; cp "$RR/origen.bin" "$RR/ok.dd"; cp "$RR/origen.bin" "$RR/mal.dd"; printf 'Z' | dd of="$RR/mal.dd" bs=1 seek=500 conv=notrunc 2>/dev/null
+( discos_releer "$RR/origen.bin" "$RR/ok.dd" RAW dd 1 "" "$RR" ok 100000 </dev/null >/dev/null 2>&1; r=$?; [ "$DR_NOTA" != "${DR_NOTA#\# VERIFICADO}" ] && exit $r; exit 9 ); d1=$?
+discos_releer "$RR/origen.bin" "$RR/mal.dd" RAW dd 1 "" "$RR" mal 100000 </dev/null >/dev/null 2>&1; d2=$?
+discos_releer "$RR/origen.bin" "$RR/ok.dd" RAW dd 0 "" "$RR" ok 100000 </dev/null >/dev/null 2>&1; d3=$?
+chk "F-52 dd: relectura automatica (coincide=$d1 distinta=$d2 en-vivo=$d3) y sin conv=noerror" eval '[ $d1 -eq 0 ] && [ $d2 -eq 1 ] && [ $d3 -eq 2 ] && ls "$RR"/mal_PARCIAL_*.txt >/dev/null 2>&1 && ! ls "$RR"/ok_PARCIAL_* >/dev/null 2>&1 &&
+    grep -q "Transferencia no verificable" "$LOG_DIR/Forensic_Journal_Global.log" && grep -q "relectura de $RR/origen.bin: NO COINCIDE" "$LOG_DIR/Forensic_Journal_Global.log" &&
+    grep "acquire \"Imagen_dd\"" "$R/modulos/discos.sh" | grep -q "conv=fsync status=progress" && ! grep "acquire \"Imagen_dd\"" "$R/modulos/discos.sh" | grep -q noerror'
+# F-53 S-04: en dc3dd/dcfldd/ewfacquire la relectura se pregunta con SI por defecto (Enter); N la omite y se registra.
+# E01: se compara con el SHA-256 guardado que informa ewfverify -d sha256.
+discos_releer "$RR/origen.bin" "$RR/ok.dd" RAW dc3dd 1 "" "$RR" ok 100000 <<<'' >/dev/null 2>&1; s1=$?
+discos_releer "$RR/origen.bin" "$RR/ok.dd" RAW dcfldd 1 "" "$RR" ok 100000 <<<'N' >/dev/null 2>&1; s2=$?
+printf 'SHA256 hash stored in file:\t\t%s\n' "$(sha256sum "$RR/origen.bin" | cut -c1-64)" > "$RR/e_ewfverify.txt"; : > "$RR/e.E01"
+discos_releer "$RR/origen.bin" "$RR/e.E01" E01 ewfacquire 1 "" "$RR" e 100000 <<<'' >/dev/null 2>&1; s3=$?
+chk "F-53 Relectura por defecto SI (dc3dd Enter=$s1, dcfldd N=$s2, E01 Enter=$s3)" eval '[ $s1 -eq 0 ] && [ $s2 -eq 2 ] && [ $s3 -eq 0 ] && grep -q "OMITIDA por el operador" "$LOG_DIR/Forensic_Journal_Global.log" &&
+    grep -q "ewfverify.txt\"$" <<<"$(grep "Verificar_E01" "$R/modulos/discos.sh")" && grep -q "\"\$1\" -q -d sha256" "$R/modulos/discos.sh"'
+# F-54 W-07: un diario que no admite asientos se avisa UNA vez (error estandar y pantalla), sin recursion.
+( LOG_DIR="$SB/wlog"; EVID_DIR=''; mkdir -p "$LOG_DIR/Forensic_Journal_Global.log"; log_event uno; log_event dos; log_event tres ) >"$SB/w.out" 2>"$SB/w.err"; we=$?
+chk "F-54 Fallo al anadir al diario: aviso unico (rc=$we)" eval '[ $we -eq 0 ] && [ "$(grep -c "no se pudo anadir un asiento" "$SB/w.err")" -eq 1 ] && [ "$(grep -c "No se puede escribir en el diario" "$SB/w.out")" -eq 1 ]'
+# F-55 Bloqueo entre sistemas (Forensic_Seals.lock, creacion exclusiva): formato "linux|equipo|pid|UTC";
+# uno reciente de Windows impide sellar; uno de mas de 300 s se registra, se elimina y se sella; no queda bloqueo.
+L5="$SB/lk"; mkdir -p "$L5"; printf 'x\n' > "$L5/j.log"
+seal_lock_get "$L5/prueba.lock"; lg=$?; lc5="$(cat "$L5/prueba.lock")"; rm -f "$L5/prueba.lock"
+seal_emit "$L5" "primero" "$L5/j.log" >/dev/null 2>&1; k0=$?; [ -e "$L5/Forensic_Seals.lock" ]; k0l=$?
+printf 'windows|EQUIPO-W|4242|2026-12-20T10:00:00Z\r\n' > "$L5/Forensic_Seals.lock"
+AMB_SEAL_LOCK_WAIT=1 seal_emit "$L5" "bloqueado" "$L5/j.log" >/dev/null 2>"$SB/lk1.err"; k1=$?
+n1="$(wc -l < "$L5/Forensic_Seals.jsonl")"
+touch -d '10 minutes ago' "$L5/Forensic_Seals.lock"
+AMB_SEAL_LOCK_WAIT=1 seal_emit "$L5" "tras abandonado" "$L5/j.log" >/dev/null 2>"$SB/lk2.err"; k2=$?
+seal_verify "$L5" >/dev/null 2>&1; k3=$?
+chk "F-55 Forensic_Seals.lock (toma=$lg sello=$k0 reciente=$k1 abandonado=$k2 verifica=$k3)" eval '[ $lg -eq 0 ] && [[ "$lc5" =~ ^linux\|.+\|$$\|[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$ ]] && [ $k0 -eq 0 ] && [ $k0l -ne 0 ] &&
+    [ $k1 -eq 1 ] && [ "$n1" -eq 1 ] && grep -q "bloqueado por otro proceso" "$SB/lk1.err" && [ $k2 -eq 0 ] && [ $k3 -eq 0 ] && [ "$(wc -l < "$L5/Forensic_Seals.jsonl")" -eq 2 ] &&
+    [ ! -e "$L5/Forensic_Seals.lock" ] && grep -q "windows|EQUIPO-W|4242" "$SB/lk2.err" && grep -q "CADUCADO .*eliminado.*windows|EQUIPO-W|4242" "$LOG_DIR/Forensic_Journal_Global.log" && tail -n1 "$L5/Forensic_Seals.jsonl" | grep -q "tras abandonado \[cerrojo de sellado CADUCADO"'
 
 # F-30 Sesion completa no interactiva (idioma, caso, entorno, inventario, sellos, salida).
 # Si no se es root, AMB_NO_SUDO evita relanzar con sudo.

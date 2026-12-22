@@ -64,6 +64,35 @@ seal_track() {
     grep -qxF -- "$1" "$l" 2>/dev/null || printf '%s\n' "$1" >> "$l"
 }
 
+# Bloqueo ENTRE SISTEMAS (Windows y Linux sobre la misma carpeta, p. ej. un USB compartido o
+# /mnt/c en WSL): flock no lo ve Windows. Ademas de flock, se crea Forensic_Seals.lock junto a
+# Forensic_Seals.jsonl por creacion EXCLUSIVA (set -C = O_EXCL), con el contenido
+# "linux|equipo|pid|UTC" (Windows escribe "windows|equipo|pid|UTC" en el mismo archivo).
+# Se reintenta cada 0,2 s hasta AMB_SEAL_LOCK_WAIT segundos (60 por defecto). Un bloqueo con mas
+# de 300 s (proceso muerto) se registra con su contenido (error estandar, diario y, como en
+# Windows, el motivo del propio sello: SL_NOTA), se elimina y se reintenta.
+# seal_lock_get <archivo_bloqueo> -> 0 obtenido, 1 no obtenido.
+seal_lock_get() {
+    local lock="$1" host utc i=0 max m c n
+    max=$(( ${AMB_SEAL_LOCK_WAIT:-60} * 5 ))
+    host="$(amb_host)"; SL_NOTA=''
+    while :; do
+        utc="$(utcnow)"
+        ( set -C; printf 'linux|%s|%s|%s\n' "$host" "$$" "$utc" > "$lock" ) 2>/dev/null && return 0
+        m="$(stat -c %Y -- "$lock" 2>/dev/null)"
+        if [ -n "$m" ] && [ $(( $(epoch) - m )) -gt 300 ]; then
+            c="$(head -c 200 -- "$lock" 2>/dev/null | tr -d '\r\n')"; [ -n "$c" ] || c='(ilegible)'
+            n="cerrojo de sellado CADUCADO (mas de 300 s) eliminado: $lock [$c]"
+            printf 'AVISO: %s\n' "$n" >&2
+            log_event "Bloqueo de sellos: $n." "SELLO" "AVISO" >&2
+            SL_NOTA="$SL_NOTA [$n]"
+            rm -f -- "$lock"; continue
+        fi
+        [ "$i" -ge "$max" ] && return 1
+        i=$((i + 1)); sleep 0.2
+    done
+}
+
 # seal_emit <carpeta_logs> <motivo> [archivos...]: anade UN sello. Imprime "<seq> <chain>".
 seal_emit() {
     local dir="$1" reason="$2"; shift 2
@@ -79,6 +108,13 @@ seal_emit() {
             printf 'ERROR: no se obtuvo el bloqueo de %s en %s s; no se emite el sello.\n' "$sf" "${AMB_SEAL_LOCK_WAIT:-60}" >&2
             exit 1
         fi
+        if ! seal_lock_get "$dir/Forensic_Seals.lock"; then
+            printf 'ERROR: %s esta bloqueado por otro proceso (Windows o Linux) desde hace menos de 300 s; no se obtuvo en %s s; no se emite el sello.\n' "$dir/Forensic_Seals.lock" "${AMB_SEAL_LOCK_WAIT:-60}" >&2
+            exit 1
+        fi
+        # Se libera al salir del subshell, tambien por error o senal (TERM/HUP ejecutan EXIT).
+        trap 'rm -f -- "$dir/Forensic_Seals.lock"' EXIT
+        reason="$reason$SL_NOTA"
         if [ -s "$sf" ]; then
             last="$(grep -v '^[[:space:]]*$' "$sf" | tail -n1 | tr -d '\r')"
             if [[ "$last" =~ ,\"chain\":\"([0-9a-f]{64})\"\}$ ]]; then prev="${BASH_REMATCH[1]}"

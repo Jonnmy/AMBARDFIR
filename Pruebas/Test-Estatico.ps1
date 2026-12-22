@@ -74,7 +74,7 @@ for ($i = 0; $i -lt $lines.Count; $i++) {
 }
 Report 'P-04' ($hits.Count -eq 0) ("interpolaciones sin escapar: {0} {1}" -f $hits.Count, ($hits -join '; '))
 # P-05 compatibilidad declarada con PowerShell 2.0 (analisis estatico, no ejecucion)
-$ps2 = @('Sistema\lib\journal_seal.ps1', 'Sistema\lib\forensic_wrapper.ps1', 'Sistema\lib\launch_noctrlc.ps1')
+$ps2 = @('Sistema\lib\journal_seal.ps1', 'Sistema\lib\forensic_wrapper.ps1', 'Sistema\lib\launch_noctrlc.ps1', 'Sistema\lib\source_hash.ps1')
 $ps3 = [ordered]@{ 'Get-Content -Raw' = 'Get-Content[^|\r\n]*-Raw'; 'Get-CimInstance' = 'Get-CimInstance'; '[pscustomobject]' = '\[pscustomobject\]'; '[ordered]' = '\[ordered\]'; 'GCI -File/-Directory/-Depth' = '(Get-ChildItem|\bgci\b)[^|\r\n]*\s-(File|Directory|Depth)\b'; '.ForEach/.Where' = '\.(ForEach|Where)\('; '-in/-notin' = '\s-(notin|in)\s'; '$PSItem' = '\$PSItem'; 'ConvertTo/From-Json' = '(?<!function )\bConvert(To|From)-Json\b(?!String)'; 'Get-FileHash' = '(?<!sin )Get-FileHash'; '::new(' = '::new\('; 'Out-File/Set-Content -NoNewline' = '(Out-File|Set-Content|Add-Content)[^|\r\n]*-NoNewline'; '$PSScriptRoot' = '\$PSScriptRoot'; 'C# var' = '\bvar\s+\w+\s*=' }
 $hits5 = @()
 foreach ($rel in $ps2) {

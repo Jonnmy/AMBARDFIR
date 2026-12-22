@@ -139,7 +139,11 @@ catch {
 # cmd /c "ruta" partia las rutas con & o ^ y el framework salia en silencio.
 $cmdExe = Join-Path $env:SystemRoot 'System32\cmd.exe'
 if (-not (Test-Path -LiteralPath $cmdExe)) { $cmdExe = 'cmd.exe' }
-$cmd = '"' + $cmdExe + '" /d /s /c ""' + $Bat + '""'
+# [fix D-13] Si ya se pidio elevacion (AMB_ELEV_TRIED, lo fija AMBARDFIR.bat), el .bat
+# hijo recibe /ELEVADO: antes se relanzaba sin el y volvia a pedir UAC (prueba real RW-00).
+$batArgs = ''
+if ($env:AMB_ELEV_TRIED) { $batArgs = ' /ELEVADO' }
+$cmd = '"' + $cmdExe + '" /d /s /c ""' + $Bat + '"' + $batArgs + '"'
 try {
     $rc = [NoCtrlCLauncher]::Run($cmd)
 }

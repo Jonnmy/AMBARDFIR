@@ -8,11 +8,13 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
 
 ## Alcance y garantías
 
-1. **Hash opcional.** El hash prueba que el contenido no cambió **desde que se calculó**, no antes.
-   Su cálculo es decisión del operador: el menú recomienda SHA-256 (valor por defecto) pero admite
-   MD5, SHA-1 o ninguno. Una adquisición sin hash queda registrada explícitamente como tal en el
-   diario y en un acta. *No debe afirmarse que "cada artefacto se verifica con SHA-256".* (F-09; el
-   autor decidió no hacer SHA-256 obligatorio en v3.1.)
+1. **Qué prueba el hash.** El hash prueba que el contenido no cambió **desde que se calculó**, no
+   antes. Desde el 20/12/2026 el SHA-256 se calcula siempre, en Windows y en Linux; MD5 y SHA-1 solo
+   se pueden añadir como hashes extra por interoperabilidad, y ya no existe la opción de no hashear
+   (F-09 corregido). Que lo adquirido coincida con el **origen** solo se acredita donde hay
+   verificación contra él: la relectura del origen en las imágenes de disco, el hash que calcula la
+   propia herramienta al leer (dc3dd, ewfacquire) y la comparación archivo por archivo de la copia
+   lógica.
 2. **Sellado de registros por puntos de control.** Los registros son texto plano. Tras cada
    adquisición, tras cada cálculo de hash o acción directa sobre una VM y al salir, se emite un sello
    (SHA-256 y longitud de cada registro, encadenado al anterior) en `Forensic_Seals.jsonl`. El sello:
@@ -22,8 +24,12 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
      equipo** (formulario de custodia);
    - no protege lo escrito después del último sello;
    - cubre los diarios de todas las evidencias de la sesión, los informes de hash y el log de
-     ewfverify (lista `Forensic_Seal_Files.lst`, también sellada); no cubre los demás logs propios de
-     las herramientas (p. ej. de dc3dd/ewfacquire/robocopy) ni `Caso.txt`;
+     ewfverify (lista `Forensic_Seal_Files.lst`, también sellada); desde el 13/12/2026 también los
+     logs de ewfacquire y robocopy e `IMG_VERIFICACION.txt`, y desde el 20/12/2026 las listas SHA-256
+     del origen y de la copia lógica y el informe de relectura del origen. No cubre `Caso.txt`;
+   - desde el 20/12/2026 Windows y Linux usan el mismo cerrojo de archivo (`Forensic_Seals.lock`
+     junto a `Forensic_Seals.jsonl`), así que no pueden sellar la misma carpeta a la vez. Un cerrojo
+     de más de 5 minutos se considera abandonado: se borra y queda anotado en el sello;
    - usa la hora del reloj del equipo; no hay sellado de tiempo independiente (p. ej. RFC 3161).
 3. **No es una cadena de custodia completa.** No registra precintos, traspasos ni firmas. Caso y
    evidencia pueden quedar como `SIN_CASO`/`SIN_ID` y el examinador es texto libre. (F-13)
@@ -32,10 +38,12 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
    cada una en [REQUISITOS.md](REQUISITOS.md) y [LINUX.md](LINUX.md).
 5. **Ejecuciones reales en Windows.** Entre el 25 y el 28/11/2026 se ejecutaron en el equipo del autor, elevado,
    el volcado de RAM, el bloqueo de escritura, imágenes dc3dd y E01 de un USB, copia lógica,
-   evaluación de cifrado, KAPE y el sellado (resultados en INFORME_PRUEBAS §5). Siguen **sin
-   adquisición real en Windows** VMware, VirtualBox, Hyper-V, QEMU, Docker y ADB. La prueba F-27 sí
-   ejecuta `qemu-img` real sobre discos sintéticos cuando está instalado (no lo estaba el 13/12/2026),
-   pero eso no es adquirir una VM.
+   evaluación de cifrado, KAPE y el sellado (resultados en INFORME_PRUEBAS §5). El 20 y el 21/12/2026
+   se probaron en real, sin elevar y luego elevado, VirtualBox (disco y clon completo de una VM de
+   prueba), ADB contra el emulador de Android y la copia lógica verificada (INFORME_PRUEBAS §5.3).
+   Siguen **sin adquisición real en Windows** VMware, Hyper-V, QEMU y Docker: Docker Desktop no
+   arrancaba en el equipo. La prueba F-27 ejecuta `qemu-img` real sobre discos sintéticos cuando
+   está instalado, pero eso no es adquirir una VM.
 
 ## Adquisición en vivo
 
@@ -59,11 +67,15 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
 
 ## Copia lógica y triaje
 
-10. **Copia lógica (robocopy)**: no es una instantánea; los archivos bloqueados no se copian
-    (`/R:1 /W:1`) y la copia se marca PARCIAL. El origen no se hashea, así que el hash de lo copiado
-    no acredita completitud. No se usan `/B`, `/DCOPY:T` ni `/XJ`. Un fallo o un aborto con CTRL+C
-    marcan la copia como PARCIAL y ofrecen hashear lo copiado; el código real de robocopy figura al
-    final de su log. (F-05, F-06; F-04, R-F06 y R-F07 corregidos)
+10. **Copia lógica (robocopy en Windows, rsync o tar en Linux)**: no es una instantánea. Desde el
+    20/12/2026, antes de copiar se guarda una lista con el SHA-256 de cada archivo del origen y,
+    al terminar, se compara con la copia: solo es COMPLETA si coinciden todos; si no, PARCIAL con el
+    recuento de distintos, ausentes y sobrantes. Las dos listas y la comparación se sellan. Un
+    archivo que cambie entre la lista y la copia sale como distinto (es lo correcto en un sistema en
+    vivo). robocopy usa `/DCOPY:DAT /XJ` y, con permisos de administrador, `/B` y `/COPYALL`; sin
+    ellos no puede leer los archivos protegidos por ACL y lo deja en el diario. Los archivos
+    bloqueados por el sistema siguen sin copiarse (`/R:1 /W:1`). (F-05, F-06, F-04, R-F06 y R-F07
+    corregidos)
 11. **KAPE**: es triaje, no adquisición completa. En los ConsoleLog de prueba del autor, KapeTriage
     terminó sin fase de copia; no se presentan como logrados MFT, USN, Prefetch o SRUM. No se registra
     la versión de kape.exe ni el hash de los `.tkape`; solo se hashea el primer contenedor. (F-14)
@@ -103,7 +115,11 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
     RR-05b AMBARDFIR compara ambos logs y registra el resultado (desde el 13/12/2026 el log de
     ewfacquire, el de robocopy e `IMG_VERIFICACION.txt` también entran en el sellado: N3). Los textos que afirmaban un "SHA-256 interno"
     se corrigieron. No se ha medido el formato EWF2 (`.Ex01`).
-15. **dd**: sin hash ni `conv=noerror`; un error de lectura produce una imagen truncada. (F-11)
+15. **dd**: no calcula hash al leer, así que desde el 20/12/2026 AMBARDFIR relee el origen
+    completo y compara su SHA-256 con el de la imagen (si el origen está en vivo y es escribible,
+    la transferencia queda como no verificable). Sigue sin `conv=noerror` a propósito: ante un error
+    de lectura dd se para y la imagen queda incompleta (y marcada), en vez de rellenar con ceros sin
+    avisar. Para discos con sectores dañados, mejor dc3dd. (F-11 corregido)
 16. **Informe de hash en modo carpeta**: desde v3.1 se compara el número de archivos con el de
     hashes y se marca INCOMPLETO si no coinciden; con varias máscaras separadas por comas no se
     compara. (W-18 corregido para patrón único)
@@ -121,7 +137,19 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
 19. **Espacio libre**: QEMU y VMware en caliente comparan el tamaño virtual (`qemu-img info`) con el
     espacio libre del destino y piden confirmación si no cabe. Los clones completos y las copias de
     discos de VirtualBox/Hyper-V **no** lo comprueban. (S-06 corregido parcialmente)
-20. Solo el "clon completo" guarda hash PRE y POST del origen, y no los compara automáticamente. (S-04)
+20. Imagen de disco: desde el 20/12/2026, con un origen estático, AMBARDFIR ofrece (con Sí por
+    defecto) releer el origen y comparar su SHA-256 con el de la herramienta o la imagen, en dc3dd,
+    dcfldd, ewfacquire y FTK Imager; en dd lo hace siempre. Si el operador dice que no, queda
+    anotado. En las VMs, solo el "clon completo" guarda hash PRE y POST del origen. (S-04 corregido
+    para discos)
+
+    VirtualBox reescribe archivos de la VM de origen al adquirir su disco: `VBoxManage clonemedium`
+    y `closemedium` vuelven a guardar el `.vbox` (mismo contenido, fecha nueva), rotan el
+    `.vbox-prev` y tocan `VirtualBox.xml` del perfil. No es algo que AMBARDFIR pueda evitar con
+    VBoxManage; desde el 21/12/2026 toma el SHA-256, el tamaño y la fecha del `.vbox` y del
+    `.vbox-prev` antes y después y, si cambian, lo anota en el diario y en
+    `VirtualBox_config_ORIGEN_cambios.txt`, que entra en el sello. En la prueba real los discos, el
+    snapshot y los logs de la VM no cambiaron.
 21. La lectura en caliente (`qemu-img -U`) produce una imagen **consistente ante caída**, no una copia
     estática; está declarado en el flujo VMware y, desde v3.1, también en el informe del módulo QEMU genérico. (S-11)
 
@@ -131,7 +159,10 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
     altera el contenedor y está declarado. No se volcaba memoria de contenedores.
 23. ADB: extracción lógica; sin aislamiento de red del dispositivo; se hashea el `.7z`, no el árbol
     extraído. Las correcciones S-20/S-21 se verificaron por análisis de argumentos, no contra un
-    dispositivo ni un daemon Docker reales. (F-17)
+    dispositivo ni un daemon Docker reales. (F-17) ADB se probó en real el 20–21/12/2026 contra el
+    emulador de Android, no contra un teléfono. Un `adb pull` que acaba bien sin copiar nada (por
+    ejemplo `/data` sin root) queda como AVISO y no genera contenedor. Docker sigue sin prueba real
+    en Windows.
 
 ## Compatibilidad y entorno
 
@@ -148,8 +179,9 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
     desde v3.1 las compactas ya no contienen caracteres inválidos para nombres de archivo. (R-10 corregido)
 26. Duraciones: el diario y el registro de comandos usan marcas ISO con fecha (exactas también por
     encima de 24 h). (R-13 corregido)
-27. La prueba de escritura de registros cubre la carpeta `Logs` inicial y la del caso; no se prueba
-    la escritura del diario dentro de cada carpeta de evidencia. (W-07, R-14)
+27. La prueba de escritura de registros cubre la carpeta `Logs` inicial y la del caso. Desde el
+    13/12/2026 (Windows) y el 20/12/2026 (Linux), si una escritura del diario falla después, se
+    avisa una vez por archivo. (W-07, R-14)
 28. Rutas de instalación: no se admite `!`; rutas profundas pueden superar MAX_PATH dentro de KAPE.
     Los nombres de salida tecleados se sanean (`^ % !` incluidos) y la base se recorta a 64
     caracteres conservando la extensión; el diario guarda el nombre original intacto. (R3-07 corregido)

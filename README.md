@@ -66,9 +66,9 @@ evidencia real.
 | RAM | Sí (DumpIt: 35,4 GB en un equipo de 32 GiB; vuelca el mapa de direcciones físicas, algo mayor que la RAM instalada) | Sí (AVML y LiME) |
 | Triaje | Sí, aunque KAPE 1.3.0.2 no copió nada en mi build de Windows (AMBARDFIR lo marcó como fallido) | Sí (UAC) |
 | Discos, E01 y copia lógica | Sí (USB, discos virtuales, disco lleno, archivo bloqueado) | Sí |
-| Máquinas virtuales | No | Sí con KVM. VBoxManage no |
-| Contenedores | No | Sí (docker y podman) |
-| Android | No | Sí con el emulador. Con un teléfono físico no |
+| Máquinas virtuales | Solo VirtualBox: disco y clon completo de una VM de prueba. VMware, Hyper-V y QEMU no | Sí con KVM. VBoxManage no |
+| Contenedores | No: Docker Desktop no arrancaba en mi equipo | Sí (docker y podman) |
+| Android | Sí con el emulador. Con un teléfono físico no | Sí con el emulador. Con un teléfono físico no |
 | Bloqueo de escritura | Sí | Sí |
 | CTRL+C en mitad de una adquisición | No | Sí, en 24 distribuciones |
 

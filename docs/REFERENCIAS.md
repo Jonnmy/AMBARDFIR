@@ -8,7 +8,8 @@ pudo contrastar cláusula por cláusula (ver nota final).
 
 1. **ISO/IEC 27037:2012**. *Information technology — Security techniques — Guidelines for
    identification, collection, acquisition and preservation of digital evidence*. ISO/IEC JTC 1/SC 27.
-   1.ª edición, 2012; confirmada en revisión sistemática.
+   1.ª edición, 2012. Su estado actual (vigente, revisada o sustituida) hay que consultarlo en la página de
+   ISO: el 20/12/2026 no pude abrirla para comprobarlo.
    <https://www.iso.org/standard/44381.html>
    Uso en el proyecto: principios de identificación, recolección, adquisición y preservación;
    minimización de la alteración; documentación. No cubre la preparación forense ni el análisis.
@@ -32,7 +33,9 @@ El código fuente menciona además ISO/IEC 27041:2015 (idoneidad de métodos), I
 (análisis e interpretación), NIST SP 800-131A (transición de algoritmos criptográficos), NIST CFTT,
 SWGDE y la *ACPO Good Practice Guide for Digital Evidence* (sus cuatro principios). Son referencias existentes y pertinentes, pero **los números de cláusula concretos que
 aparecen en los comentarios del código (p. ej. "ISO/IEC 27037 7.1.4", "6.8", "7.1.6") no se han
-podido contrastar** con el texto oficial y no deben citarse ante el tribunal sin comprobarlos.
+podido contrastar** con el texto oficial y no deben citarse ante el tribunal sin comprobarlos. En cambio, los apartados de NIST SP 800-86 que
+citan los anexos sí los comprobé el 20/12/2026 en el índice del PDF oficial: 3.1.1 *Identifying
+Possible Sources of Data*, 3.1.2 *Acquiring the Data* y 4.2.2 *Data File Integrity*.
 
 ## Documentación de herramientas
 

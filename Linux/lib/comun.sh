@@ -49,6 +49,13 @@ confirmar() {
     case "$r" in [SsYy]) return 0 ;; *) return 1 ;; esac
 }
 
+# confirmar_si "pregunta ES" "question EN" -> como confirmar, pero Enter (o fin de entrada) es SI.
+confirmar_si() {
+    local r
+    preguntar r "$1 [S/n]: " "$2 [Y/n]: " S
+    case "$r" in [SsYy]) return 0 ;; *) return 1 ;; esac
+}
+
 pausa() { local _p; preguntar _p "Pulse Enter para continuar..." "Press Enter to continue..."; }
 
 # ---------------------------------------------------------------------------
@@ -100,14 +107,24 @@ log_event() {
     linea="[$(utcnow)] [$(amb_host) - $(amb_account)] [Examinador: ${FORENSIC_EXAMINER:--}] [SISTEMA] [-] [$cat]"
     [ -n "$est" ] && linea="$linea [$est]"
     linea="$linea $texto"
+    # Un asiento que no se puede anadir (disco lleno, medio protegido, permisos) no se pierde en
+    # silencio: se avisa una vez por archivo (log_fallo_escritura, sin volver a log_event).
     if [ -n "${LOG_DIR:-}" ] && [ -d "$LOG_DIR" ]; then
-        printf '%s\n' "$linea" >> "$LOG_DIR/Forensic_Journal_Global.log"
+        { printf '%s\n' "$linea" >> "$LOG_DIR/Forensic_Journal_Global.log"; } 2>/dev/null || log_fallo_escritura "$LOG_DIR/Forensic_Journal_Global.log"
     fi
     if [ -n "${EVID_DIR:-}" ] && [ -d "$EVID_DIR" ]; then
-        printf '%s\n' "$linea" >> "$EVID_DIR/Forensic_Journal.log"
+        { printf '%s\n' "$linea" >> "$EVID_DIR/Forensic_Journal.log"; } 2>/dev/null || log_fallo_escritura "$EVID_DIR/Forensic_Journal.log"
         seal_track "$EVID_DIR/Forensic_Journal.log"
     fi
     return 0
+}
+# log_fallo_escritura <diario>: aviso UNICO por archivo (error estandar y pantalla) de que el
+# diario no admite escritura. No escribe en ningun diario: no hay recursion.
+log_fallo_escritura() {
+    case "${AMB_LOG_FALLO:-}" in *"|$1|"*) return 0 ;; esac
+    AMB_LOG_FALLO="${AMB_LOG_FALLO:-|}$1|"
+    printf 'AVISO: no se pudo anadir un asiento al diario %s (disco lleno, medio protegido o sin permisos). Los asientos siguientes de ese diario pueden perderse.\n' "$1" >&2
+    msg_warn "No se puede escribir en el diario $1: los asientos se están perdiendo. Revise el destino." "The journal $1 cannot be written: entries are being lost. Check the destination."
 }
 
 # Registro de comandos externos (Forensic_Commands.log): herramienta, version, comando
@@ -211,14 +228,17 @@ disk_of_dev() {
     [ -b "$1" ] || { printf ''; return; }
     disk_roots_dev "$1"
 }
-# Recorrido inverso de lsblk (-s): el dispositivo y todos sus antecesores; se quedan los que no
-# tienen padre (PKNAME vacio). Si lsblk no admite -s, se usa el padre inmediato y se registra.
+# Recorrido inverso de lsblk (-s): el dispositivo y todos sus antecesores; se quedan los de TIPO
+# disk o loop, que son los discos de verdad. (Antes se tomaban las filas sin PKNAME, pero en el
+# recorrido inverso real la fila sin PKNAME es el propio dispositivo consultado: con un LV sobre el
+# disco de origen se devolvia el LV y el destino no se bloqueaba. Hallado en la prueba real R2-11.)
+# Si lsblk no admite -s, se usa el padre inmediato y se registra.
 disk_roots_dev() {
     local d="$1" l pk
-    l="$(lsblk -nrs -o NAME,PKNAME "$d" 2>/dev/null | awk 'NF == 1 {print $1}' | sort -u | tr '\n' ' ')"
+    l="$(lsblk -nrs -o NAME,TYPE "$d" 2>/dev/null | awk '$2 == "disk" || $2 == "loop" {print $1}' | sort -u | tr '\n' ' ')"
     l="${l% }"
     if [ -n "$l" ]; then printf '%s' "$l"; return; fi
-    if command -v lsblk >/dev/null 2>&1; then
+    if command -v lsblk >/dev/null 2>&1 && ! lsblk -nrs -o NAME "$d" >/dev/null 2>&1; then
         log_event "LIMITACION: lsblk no permite el recorrido inverso (-s) para $d; se usa solo su disco padre inmediato (LVM, LUKS o md sobre una particion no se resuelven hasta el disco)."
     fi
     pk="$(lsblk -n -d -o PKNAME "$d" 2>/dev/null | head -n1 | tr -d ' ')"

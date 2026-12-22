@@ -1,5 +1,45 @@
 # Cambios
 
+## v3.1.1, 21/12/2026: fuera las limitaciones de diseño que se podían quitar
+
+La etiqueta `v3.1.1` marca este estado del repositorio; los menús siguen diciendo v3.1.
+
+- SHA-256 siempre, en Windows y en Linux. MD5 y SHA-1 solo como hashes extra; ya no hay opción de
+  no hashear.
+- Copia lógica verificada contra el origen: lista SHA-256 de cada archivo antes de copiar,
+  comparación con la copia al terminar, COMPLETA solo si coincide todo. robocopy con
+  `/DCOPY:DAT /XJ` y, como administrador, `/B /COPYALL`. tar con `--hard-dereference`.
+- dd: relectura automática del origen y comparación con la imagen. dc3dd, dcfldd, ewfacquire y FTK
+  Imager ofrecen la relectura con Sí por defecto.
+- Cerrojo de sellado común a Windows y Linux (`Forensic_Seals.lock`).
+- Linux avisa si no puede escribir el diario.
+- La copia lógica de la raíz de una unidad (`C:\`) copiaba la carpeta actual de esa unidad: ahora
+  se le pasa `C:\.` a robocopy.
+- Linux: la prueba real con un LV sobre un disco loop (R2-11) mostró que el arreglo del 13/12 para
+  LVM no funcionaba con el `lsblk` real, solo con el simulado. Ahora se filtra por tipo de
+  dispositivo y la prueba simulada imita la salida real.
+- Pruebas reales nuevas: Linux con dispositivos loop (dd, dc3dd, dcfldd, E01 en dos segmentos,
+  rsync, tar, destino en el disco de origen, sellos) y Windows con una VM de VirtualBox, el emulador
+  de Android, robocopy y `qemu-img`. Docker en Windows no se pudo probar: Docker Desktop no arrancaba.
+- Lo que salió en las pruebas reales de Windows, ya arreglado:
+  - una VM apagada se veía como "estado transitorio" y no se podía adquirir (el `^` de
+    `findstr "^VMState="` se perdía con la expansión retardada);
+  - se pedía UAC dos veces al arrancar sin elevar;
+  - con `Ñ` o tildes en el nombre de la VM, la imagen RAW se quedaba sin hash: `findstr` lee ahora
+    los archivos por la entrada estándar;
+  - el clon completo no copiaba el disco padre si estaba fuera de la carpeta de la VM;
+  - VirtualBox reescribe el `.vbox` y el `.vbox-prev` de la VM de origen; ahora se toma su huella
+    antes y después y el cambio queda en el diario y en el sello;
+  - un `adb pull` que no copiaba nada se daba por adquirido;
+  - robocopy: se registra su código real, el testigo de copia parcial entra en el sello y el
+    navegador de origen muestra bien los nombres con `!` y `^`;
+  - el menú dice "Docker (motor parado)" si el motor no responde.
+- Documentación: las citas de la SP 800-86 se comprobaron en el PDF oficial; las de la ISO 27037
+  quedan marcadas como no contrastadas.
+- Pruebas: Windows 5/5 estáticas y 58 de 59 funcionales (59 de 59 con `qemu-img`); Linux 54/54 y
+  4/4 en Debian, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch; sellos cruzados 9/9. Dos pruebas
+  de Linux usaban `cmp`, que Arch no trae sin diffutils: ahora comparan con bash.
+
 ## 13/12/2026: arreglos de la auditoría integral (sin cambiar de versión)
 
 Revisé otra vez las dos versiones y arreglé lo que salió. Detalle en
@@ -61,10 +101,10 @@ herramientas de Linux. Todo explicado en [docs/LINUX.md](docs/LINUX.md).
   - Contenedores (docker o podman), Android (adb) y bloqueo de escritura (`blockdev --setro`,
     verificado).
 - Fallos que salieron en las pruebas reales y ya están arreglados:
-  - El aviso de origen montado no saltaba (`lsblk` recibía `loop0` en vez de `/dev/loop0`).
+  - El aviso de origen montado no saltaba (`lsblk` recibía `loop0` en vez de `/dev/loop0`), y si
+    rechazabas una adquisición en vivo no quedaba en el diario.
   - AVML 0.21 exige el subcomando `acquire`.
   - UAC 3.4.0 solo funciona si se ejecuta desde su carpeta.
-  - Si rechazabas una adquisición en vivo, no quedaba en el diario.
 - Fallos que salieron al probar en 24 distribuciones:
   - Sin `awk` (la imagen de Fedora para WSL no lo trae) los sellos salían mal sin avisar. Ahora
     AMBARDFIR comprueba sus utilidades imprescindibles y no arranca si falta alguna.

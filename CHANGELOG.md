@@ -26,7 +26,8 @@ Repasé el código del 20–21/12 y salieron fallos que las pruebas no cubrían.
 - Pruebas: Windows 5/5 estáticas y 61 de 62 funcionales (62 de 62 con `qemu-img`). El código de
   Linux no cambia; se repitieron sus pruebas en las mismas cinco distribuciones. Las funcionales de
   Windows usan ahora su propio `%TEMP%` y el `PATH` de AMBARDFIR: lanzadas desde Git Bash, o dos a la
-  vez, daban fallos falsos.
+  vez, daban fallos falsos. En real repetí la copia de un solo archivo, el rechazo del destino y el
+  clon completo de VirtualBox, con la cadena entera y con un disco de menos.
 
 ## v3.1.1, 21/12/2026: fuera las limitaciones de diseño que se podían quitar
 

@@ -245,6 +245,20 @@ parado. Todo se arregló el 21/12/2026 y se repitió, esta vez con la consola ya
 | RW-03 | Docker con un contenedor | Docker Desktop no arranca en el equipo | NO EJECUTADA |
 | RW-00' | Que no se pida UAC dos veces | No se repitió en real porque exige aceptar un UAC; lo cubre F-56 | SOLO PRUEBA FUNCIONAL |
 
+El 22/12/2026, tras los últimos arreglos, repetí en real lo que habían tocado, con los menús y sin
+elevar:
+
+| ID | Qué se probó | Resultado medido | Veredicto |
+|---|---|---|---|
+| RW-06a | Copia lógica de un solo archivo, `informe! ^1 (a) & b%.bin`, en la carpeta `Car!peta (x) & y`, pasando por "subir un nivel" | COMPLETA; mismo nombre y mismo SHA-256 que el original; ruta entera en el diario | APROBADO |
+| RW-06b | Un archivo en la raíz de una unidad (`subst Q:`) | COMPLETA; mismo SHA-256 | APROBADO |
+| RW-06c | Destino con `!` | Rechazado, se vuelve a pedir y no se crea ninguna carpeta | APROBADO |
+| RW-06d | Clon completo de una VM de VirtualBox a la que le falta el disco padre (VM de 4 MB creada para esto) | "Clon INCOMPLETO" en pantalla y ERROR en el diario con el disco que falta | APROBADO |
+| RW-06e | Clon completo de la VM de prueba | Tres listas de hash; disco, snapshot y `.vbox` copiados con el mismo SHA-256; la VM original no cambió | APROBADO |
+
+Los sellos de las dos sesiones dan CORRECTO. Al terminar un clon incompleto la pantalla sigue
+explicando cómo registrarlo en VirtualBox: hay que hacer caso del aviso de INCOMPLETO.
+
 Sin probar en real: el volcado de RAM de una VM de VirtualBox, VMware, Hyper-V, QEMU y Docker.
 
 ## 6. Versión para Linux (29/11/2026)

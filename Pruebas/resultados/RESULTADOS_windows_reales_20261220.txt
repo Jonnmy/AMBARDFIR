@@ -71,3 +71,19 @@ RW-03' | Docker con contenedor | No se repitio: Docker Desktop sigue sin arranca
 #   run_fix, run_fix_pkg y las Evidencias de la copia); se detuvo el proceso que bloqueaba bloqueado.db; se borro /sdcard/amb_rw04
 #   del emulador, se detuvo el emulador (adb emu kill) y los servidores adb de Windows y de WSL. La VM VirtualBox sigue apagada,
 #   con su snapshot y sin cambios de contenido; solo cambiaron las fechas descritas en RW-02'c.
+
+# ======================================================================================================================
+# Repeticion tras los arreglos del 22/12/2026 (commit 927f3d5)
+# ======================================================================================================================
+# AMBARDFIR.bat SHA-256 FF0AB427...82B5, igual en el repositorio y en la copia con herramientas. Mismo arnes ConPTY, sesion SIN
+#   elevar, VirtualBox 7.2.22r175245. Horas del diario: 23/12 01:06-01:12 UTC. Origenes sinteticos.
+#
+# ID | Objetivo | Resultado medido | Veredicto
+RW-06a | Copia logica de UN archivo "informe! ^1 (a) & b%.bin" en "Car!peta (x) & y" (navegador: "..", volver a entrar y elegir el archivo) | 1 de 1 COMPLETA; copia con el mismo nombre y SHA-256 4eea56ba3b53d569... que sha256sum del original; el diario guarda la ruta con sus signos | APROBADO
+RW-06b | Copia logica de un archivo en la raiz de una unidad (Q: con subst, "normal.txt") | 1 de 1 COMPLETA; SHA-256 133ee989293f9273... = original | APROBADO
+RW-06c | Destino "...\evid!l22" | "[-] El destino no puede llevar signos de exclamacion, de porcentaje ni circunflejos"; se vuelve a pedir; no se crea la carpeta | APROBADO
+RW-06d | Clon completo de "AMB cadena rota" (VM creada para la prueba, disco de 4 MB con snapshot y el disco padre retirado) | "[-] Clon INCOMPLETO: falta o no se copio un disco de la cadena"; diario "ERROR: el ancestro n.1 ... no existe en ..."; .vbox de origen sin cambios | APROBADO
+RW-06e | Clon completo de "VM Ñandú & test" (apagada) | debian12.vdi en Discos_Externos d506a55a61ae5ff6..., snapshot e485ebbc93ff5ff4... y .vbox f68a28751101b350..., iguales al original; tres listas de hash completas; los tres archivos de origen con el mismo SHA-256 antes y despues | APROBADO
+# Sellos: 10 en la sesion de VirtualBox; journal_seal.ps1 -Mode Verify da CORRECTO en las dos.
+# Observacion: al acabar RW-06d la pantalla sigue explicando como registrar el clon en VirtualBox, aunque antes dice INCOMPLETO.
+# Limpieza: VM "AMB cadena rota" dada de baja y borrada, unidad Q: retirada. "VM Ñandú & test" sigue apagada y con su snapshot.

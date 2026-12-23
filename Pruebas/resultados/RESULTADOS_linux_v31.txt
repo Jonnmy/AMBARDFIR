@@ -391,3 +391,33 @@ Test-SellosCruzados.ps1 -Distro Debian: 7/0.
 # F-34 a F-47 son nuevas; con el codigo anterior (git archive HEAD) fallan las 14.
 # Sin probar en real: LiME con la ruta entre comillas, E01 completo con y sin ewfverify, copia
 # de discos con virsh y CTRL+C real durante sha256sum (F-45 llama al manejador directamente).
+
+## Repeticion del 22/12/2026 (v3.1.1, mismo codigo de Linux que la etiqueta)
+# distribucion: test_estatico.sh | test_funcional.sh | test_interrupcion.sh (codigo de salida y resumen)
+### Debian
+GNU bash, version 5.2.37(1)-release (x86_64-pc-linux-gnu)
+test_estatico.sh rc=0 |  Resultado: 8 pasan, 0 fallan
+test_funcional.sh rc=0 |  Resultado: 54 pasan, 0 fallan  (sistema: Debian GNU/Linux 13 (trixie); bash 5.2.37(1)-release)
+test_interrupcion.sh rc=0 |  Resultado: 4 pasan, 0 fallan
+### Ubuntu-24.04
+GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)
+test_estatico.sh rc=0 |  Resultado: 7 pasan, 0 fallan
+test_funcional.sh rc=0 |  Resultado: 54 pasan, 0 fallan  (sistema: Ubuntu 24.04.5 LTS; bash 5.2.21(1)-release)
+test_interrupcion.sh rc=0 |  Resultado: 4 pasan, 0 fallan
+### OracleLinux_7_9
+GNU bash, version 4.2.46(2)-release (x86_64-redhat-linux-gnu)
+test_estatico.sh rc=0 |  Resultado: 7 pasan, 0 fallan
+test_funcional.sh rc=0 |  Resultado: 54 pasan, 0 fallan  (sistema: Oracle Linux Server 7.9; bash 4.2.46(2)-release)
+test_interrupcion.sh rc=0 |  Resultado: 4 pasan, 0 fallan
+### FedoraLinux-45
+GNU bash, version 5.3.15(1)-release (x86_64-redhat-linux-gnu)
+test_estatico.sh rc=0 |  Resultado: 7 pasan, 0 fallan
+test_funcional.sh rc=0 |  Resultado: 54 pasan, 0 fallan  (sistema: Fedora Linux 45 (WSL); bash 5.3.15(1)-release)
+test_interrupcion.sh rc=0 |  Resultado: 4 pasan, 0 fallan
+### archlinux
+GNU bash, version 5.3.20(1)-release (x86_64-pc-linux-gnu)
+test_estatico.sh rc=0 |  Resultado: 7 pasan, 0 fallan
+test_funcional.sh rc=0 |  Resultado: 54 pasan, 0 fallan  (sistema: Arch Linux; bash 5.3.20(1)-release)
+test_interrupcion.sh rc=0 |  Resultado: 4 pasan, 0 fallan
+### Test-SellosCruzados.ps1 -Distro Debian
+Resultado: 9 pasan, 0 fallan (distro Debian)

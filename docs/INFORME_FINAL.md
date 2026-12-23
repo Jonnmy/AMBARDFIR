@@ -242,6 +242,9 @@ El detalle está en [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md).
   distribuciones; sellos cruzados 9/9. Pruebas reales nuevas: en Linux 14 de 16 aprobadas, una
   fallida y ya arreglada (R2-11) y una sin ejecutar; en Windows, VirtualBox, ADB y la copia lógica
   aprobadas tras arreglar lo que salió, y Docker sin ejecutar.
+- **Tras la revisión del 22/12/2026:** Windows 5/5 estáticas y 61 de 62 funcionales en el
+  repositorio (62 de 62 con `qemu-img` real); Linux 54/54 y 4/4 en las mismas cinco distribuciones;
+  sellos cruzados 9/9.
 - **Con el original:** fallan P-04, P-05 (cuatro `var` de C#), F-01…F-06, F-08, F-09 (se reprodujo
   el secuestro), F-11 (se reprodujo la inyección) y F-12…F-14.
 

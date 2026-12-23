@@ -300,10 +300,12 @@ function Get-Env([string]$name) {
     if ($null -eq $v) { return '' }
     return $v.Trim().Trim('"')
 }
-# Carpeta normalizada: "C:" -> "C:\" (raiz, no el directorio actual de la unidad); sin
-# barra final en las demas.
+# Carpeta normalizada: "C:" -> "C:\" (raiz, no el directorio actual de la unidad); los tramos
+# "." y ".." se resuelven aqui ("C:\." es lo que recibe robocopy para un archivo de la raiz),
+# porque con el prefijo \\?\ Windows no lo hace; sin barra final en las demas.
 function Get-NormDir([string]$p) {
-    if ($p -match '^[A-Za-z]:\\?$') { return $p.Substring(0, 2) + '\' }
+    if ($p -match '^[A-Za-z]:$') { return $p + '\' }
+    if ($p -match '\\\.\.?(\\|$)') { try { $p = [System.IO.Path]::GetFullPath($p) } catch { } }
     while ($p.Length -gt 3 -and $p.EndsWith('\')) { $p = $p.Substring(0, $p.Length - 1) }
     return $p
 }
@@ -334,6 +336,9 @@ if ($Mode -eq 'Tree') {
     $errs = New-Object 'System.Collections.Generic.List[string]'
     Write-Host ('[*] Recorriendo el origen: ' + $root)
     $files = [AmbHash]::Walk($root, $filter, $excl, $errs)
+    # Con un archivo concreto, cero resultados es que no se encontro: una lista vacia daria
+    # despues una copia "COMPLETA" de cero archivos.
+    if ($filter -and ($files.Count + $errs.Count + $excl.Count) -eq 0) { Fail ('no se encontro el archivo de origen: ' + $filter + ' en ' + $root) }
     $w = New-Writer $out
     $fl = '*'; if ($filter) { $fl = $filter }
     $bkt = 'no disponible (proceso sin elevar: lectura con los permisos de la cuenta)'; if ($bk) { $bkt = 'ACTIVO (lectura en modo copia de seguridad, como robocopy /B)' }

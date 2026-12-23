@@ -10,6 +10,13 @@ param(
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path $Root).Path
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+$OutDir = (Resolve-Path -LiteralPath $OutDir).Path
+# Mismo orden de PATH que fija AMBARDFIR.bat (System32 delante): desde Git Bash, "sort" o "find"
+# serian los de GNU. Y %TEMP% propio: dos campanas a la vez se pisaban los temporales.
+$ws = Join-Path $env:SystemRoot 'System32'
+$env:PATH = ($ws + ';' + $env:SystemRoot + ';' + $ws + '\Wbem;' + $ws + '\WindowsPowerShell\v1.0;' + $env:PATH)
+$env:TEMP = Join-Path $OutDir 'temp'; $env:TMP = $env:TEMP
+New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
 $Bat = Join-Path $Root 'AMBARDFIR.bat'
 $BatLines = [System.IO.File]::ReadAllLines($Bat)
 $script:fail = 0; $script:results = @()
@@ -974,11 +981,21 @@ $hl = Join-Path $OutDir 'harness_log.txt'; $l0 = 0; if (Test-Path -LiteralPath $
 $o = Invoke-Harness 'h_chain57' @('set "VBOX_EXE=%AMB_T_VB%"', 'set "VBC_UUID=vm57"', 'set "VBC_VMFOLDER=%AMB_T_V%"', 'set "VBC_EVIDENCE=%AMB_T_E%"', 'call :VBOX_COPY_EXTERNAL_MEDIA', 'echo N=[!_vbcx_n!]') $rt57
 $lg57 = ''; if (Test-Path -LiteralPath $hl) { $lg57 = (@([System.IO.File]::ReadAllLines($hl)) | Select-Object -Skip $l0) -join ' | ' }
 $mf57 = ''; $mp = Join-Path $ev57 'Discos_Externos_MANIFIESTO.txt'; if (Test-Path -LiteralPath $mp) { $mf57 = [System.IO.File]::ReadAllText($mp) }
-$cp57 = Join-Path $ev57 'Discos_Externos\base57.vdi'
+$cp57 = Join-Path $ev57 'Discos_Externos\base57.vdi'; $cpe57 = Test-Path -LiteralPath $cp57
 $ok57 = ($o -match 'N=\[1\]') -and (Test-Path -LiteralPath $cp57) -and ($mf57.Contains($b57)) -and ($lg57 -match 'ancestro n\.1 .*DENTRO') -and ($lg57 -match 'ancestro n\.2 .*FUERA') -and ($o -match 'HASH=\[') -and -not (Test-Path -LiteralPath (Join-Path $ev57 'Discos_Externos\{d1}.vdi'))
+# Cadena rota: el base no figura en el inventario de VirtualBox -> clon INCOMPLETO, dicho en
+# pantalla y en el diario, y nunca "todos los medios estan bajo su propia carpeta".
+[System.IO.File]::WriteAllText($fk57, ($fkt -replace 'UUID:           b0', 'UUID:           zz'))
+$ev57b = Join-Path $OutDir 'ev57b'; New-Item -ItemType Directory -Force -Path $ev57b | Out-Null; $env:AMB_T_E = $ev57b
+$l0 = @([System.IO.File]::ReadAllLines($hl)).Count
+$ob = Invoke-Harness 'h_chain57b' @('set "VBOX_EXE=%AMB_T_VB%"', 'set "VBC_UUID=vm57"', 'set "VBC_VMFOLDER=%AMB_T_V%"', 'set "VBC_EVIDENCE=%AMB_T_E%"', 'call :VBOX_COPY_EXTERNAL_MEDIA', 'echo N=[!_vbcx_n!] INC=[!_vbcx_inc!]') $rt57
+$lb57 = (@([System.IO.File]::ReadAllLines($hl)) | Select-Object -Skip $l0) -join ' | '
+$okb57 = ($ob -match 'N=\[0\] INC=\[1\]') -and ($ob -match 'Clon INCOMPLETO') -and ($lb57 -match 'ancestro n\.2 .*no figura en el inventario') -and ($lb57 -notmatch 'todos los medios')
+$ok57 = $ok57 -and $okb57
 $env:AMB_T_B = $null; $env:AMB_T_V = $null; $env:AMB_T_E = $null; $env:AMB_T_VB = $null
+Remove-Item -LiteralPath $ev57b -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $v57, (Split-Path $b57), $ev57, $fk57 -Recurse -Force -ErrorAction SilentlyContinue
-Report 'F-57' '5: clon completo VirtualBox: se recorre la cadena de padres del disco adjunto; el base FUERA de la carpeta se copia y se anota (manifiesto y diario), el intermedio de Snapshots no se duplica' $ok57 ("{0}; base copiado={1}" -f (($o -split "`r?`n" | Where-Object { $_ -match '^(N|HASH)=' }) -join ' '), (Test-Path -LiteralPath $cp57))
+Report 'F-57' '5: clon completo VirtualBox: se recorre la cadena de padres del disco adjunto; el base FUERA de la carpeta se copia y se anota (manifiesto y diario), el intermedio de Snapshots no se duplica; con un eslabon que falta, clon INCOMPLETO declarado' $ok57 ("{0}; cadena rota declarada=$okb57; base copiado={1}" -f (($o -split "`r?`n" | Where-Object { $_ -match '^(N|HASH)=' }) -join ' '), $cpe57)
 # ---- F-58 6: huella del .vbox/.vbox-prev de la VM origen antes y despues ------
 # :VBOX_CFG_WATCH y :VBOX_CFG_HASH LITERALES sobre un .vbox SINTETICO con tilde, ene,
 # & y parentesis: sin cambios -> "sin cambios"; .vbox-prev reescrito (como hace
@@ -994,11 +1011,16 @@ $o = Invoke-Harness 'h_cfg58' @('chcp 65001 >nul', 'set "PS_AVAILABLE=1"', 'set 
 $lg58 = ''; if (Test-Path -LiteralPath $hl) { $lg58 = (@([System.IO.File]::ReadAllLines($hl)) | Select-Object -Skip $l0) -join ' | ' }
 $rp58 = Join-Path $f58 'VirtualBox_config_ORIGEN_cambios.txt'; $t58 = ''; if (Test-Path -LiteralPath $rp58) { $t58 = [System.IO.File]::ReadAllText($rp58) }
 $sl58 = Join-Path $OutDir 'logs58\Forensic_Seal_Files.lst'; $s58 = ''; if (Test-Path -LiteralPath $sl58) { $s58 = [System.IO.File]::ReadAllText($sl58, [System.Text.Encoding]::UTF8) }
+# Un .vbox que no se puede leer ni antes ni despues NO es "sin cambios": es NO MEDIDO.
+$env:AMB_T_VBOX = Join-Path $f58 'noexiste.vbox'; $l0 = @([System.IO.File]::ReadAllLines($hl)).Count
+$null = Invoke-Harness 'h_cfg58b' @('chcp 65001 >nul', 'set "PS_AVAILABLE=1"', 'set "DEST=%AMB_T_D%"', 'set "LOG_DIR=%AMB_T_L%"', 'call :VBOX_CFG_WATCH PRE "%AMB_T_VBOX%" "la prueba tres"', 'call :VBOX_CFG_WATCH POST "%AMB_T_VBOX%" "la prueba tres"', 'call :VBOX_CFG_WATCH POST "" "la prueba cuatro"') (@($BatLines[$cw..($ch - 1)]) + @(':UTCNOW', 'set "%~1=2026-01-01T00:00:00Z"', 'exit /b 0'))
+$lb58 = (@([System.IO.File]::ReadAllLines($hl)) | Select-Object -Skip $l0) -join ' | '
+$okb58 = ($lb58 -match 'no se pudo medir si la prueba tres') -and ($lb58 -notmatch 'sin cambios') -and ($lb58 -match 'no se localizo el \.vbox .*la prueba cuatro')
 $h58 = (Get-FileHash -LiteralPath $vb58 -Algorithm SHA256).Hash.ToLowerInvariant()
-$ok58 = ($lg58 -match 'sin cambios tras la prueba uno') -and ($lg58 -match 'ALTERACION DEL ORIGEN CAUSADA POR VIRTUALBOX durante la prueba dos: cambio \.vbox-prev') -and $t58.Contains('RESULTADO: sin cambios') -and $t58.Contains('RESULTADO: ALTERADO POR VIRTUALBOX: .vbox-prev') -and $t58.Contains($h58) -and ($s58 -match 'VirtualBox_config_ORIGEN_cambios')
+$ok58 = $okb58 -and ($lg58 -match 'sin cambios tras la prueba uno') -and ($lg58 -match 'ALTERACION DEL ORIGEN CAUSADA POR VIRTUALBOX durante la prueba dos: cambio \.vbox-prev') -and $t58.Contains('RESULTADO: sin cambios') -and $t58.Contains('RESULTADO: ALTERADO POR VIRTUALBOX: .vbox-prev') -and $t58.Contains($h58) -and ($s58 -match 'VirtualBox_config_ORIGEN_cambios')
 $env:AMB_T_VBOX = $null; $env:AMB_T_D = $null; $env:AMB_T_L = $null; $env:AMB_T_HK = $null
 Remove-Item -LiteralPath $f58, (Join-Path $OutDir 'logs58'), $hk58 -Recurse -Force -ErrorAction SilentlyContinue
-Report 'F-58' '6: .vbox/.vbox-prev de la VM origen (ruta con tilde, ene, & y parentesis) hasheados antes y despues: sin cambios = declarado; .vbox-prev reescrito = ALTERACION declarada, en el informe y en la lista del sello' $ok58 ((($lg58 -split ' \| ') | Where-Object { $_ -match 'sin cambios|ALTERACION' } | ForEach-Object { $_.Substring(0, [Math]::Min(90, $_.Length)) }) -join ' || ')
+Report 'F-58' '6: .vbox/.vbox-prev de la VM origen (ruta con tilde, ene, & y parentesis) hasheados antes y despues: sin cambios = declarado; .vbox-prev reescrito = ALTERACION declarada, en el informe y en la lista del sello; .vbox ausente = NO MEDIDO, nunca "sin cambios"' $ok58 ((($lg58 -split ' \| ') | Where-Object { $_ -match 'sin cambios|ALTERACION' } | ForEach-Object { $_.Substring(0, [Math]::Min(90, $_.Length)) }) -join ' || ')
 # ---- F-59 O-4: Docker "(disponible)" solo con el motor respondiendo ----------
 # :DOCKER_ENGINE_PROBE LITERAL con un docker.exe FALSO (.cmd): responde (version del
 # servidor), falla (motor parado) o se cuelga (debe cortarse a los 8 s).
@@ -1019,6 +1041,70 @@ $env:AMB_T_DK = $null; Remove-Item -LiteralPath $dk59 -Force -ErrorAction Silent
 $mm59 = ($BatLines -join "`n") -match 'if defined HAS_DOCKER if not defined DOCKER_ENGINE set "_tgDK=!C_WARN! \(motor parado\)'
 $ok59 = ($r59['responde'].o -eq 'EN=[1]') -and ($r59['parado'].o -eq 'EN=[]') -and ($r59['colgado'].o -eq 'EN=[]') -and ($r59['colgado'].s -lt 11) -and $mm59
 Report 'F-59' 'O-4: motor de Docker: responde = disponible; parado = "(motor parado)"; colgado = cortado a los 8 s' $ok59 ("responde={0} parado={1} colgado={2} ({3:N1} s) menu={4}" -f $r59['responde'].o, $r59['parado'].o, $r59['colgado'].o, $r59['colgado'].s, $mm59)
+# ---- F-60 copia logica de UN archivo: raiz de unidad y nombres con ! ^ % & ( ) --
+# Bloque LITERAL de :ADQ_LOG_RBC_FILE a :RBC_COMPARE con robocopy y source_hash.ps1 REALES.
+# a) archivo en la raiz de una unidad (creada con subst sobre una carpeta de prueba);
+# b) nombre y carpeta con ! ^ % & ( ): antes se buscaba el nombre sin "!", no se copiaba nada
+#    y salia COMPLETA (0 de 0); c) archivo que desaparece antes de copiar: nunca COMPLETA.
+$d60 = Join-Path $OutDir 'rbc60'; $s60 = Join-Path $d60 'or!gen ^x (1) & %y%'; $o60 = Join-Path $d60 'dest'
+if (Test-Path -LiteralPath $d60) { Remove-Item -LiteralPath $d60 -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $s60, $o60 | Out-Null
+$n60 = 'informe! ^1 (a) & b%c%!.txt'
+[System.IO.File]::WriteAllText((Join-Path $s60 $n60), 'contenido raro'); [System.IO.File]::WriteAllText((Join-Path $d60 'suelto.txt'), 'raiz'); [System.IO.File]::WriteAllText((Join-Path $d60 'otro.txt'), 'no se copia')
+$rf60 = [array]::IndexOf($BatLines, ':ADQ_LOG_RBC_FILE')
+function Invoke-Rbc60([string]$name, [string]$log, [string]$src) {
+    New-Item -ItemType Directory -Force -Path (Join-Path $o60 $log) | Out-Null
+    $b = @('set "PS_AVAILABLE=1"', 'set "PS_VER=5"', 'set /p HASH_PS1=', 'set /p LOG_SRC_Q=', 'set /p LOG_DEST=', ('set "LOG_NAME=' + $log + '"'), 'set "LOG_SRC_TYPE=FILE"', 'set "IS_ADMIN="', 'set "WIN_BUILD=26100"',
+           'set "LOG_COPY_DEST=!LOG_DEST!\!LOG_NAME!"', 'set "RBC_LOG=!LOG_DEST!\!LOG_NAME!_robocopy.log"', 'call :RBC_FLAGS', 'call :NEWGUID ACQ_GUID', 'set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"') +
+         @($BatLines[$rf60..$re49]) + @('echo ST=[!RBC_STATE!] LISTA=[!RBC_SRCLIST_OK!] F=[!_rbc_file!]')
+    return (Invoke-Harness $name $b $rt49 ($hashPs + "`r`n" + $src + "`r`n" + $o60 + "`r`n"))
+}
+# La letra es nuestra solo si subst la concede (codigo 0): dos campanas a la vez no comparten unidad.
+$let60 = $null; foreach ($c in 'QRSTUVWXYZ'.ToCharArray()) { if (Test-Path -LiteralPath ($c + ':\')) { continue }; & subst.exe ($c + ':') $d60 | Out-Null; if ($LASTEXITCODE -eq 0) { $let60 = [string]$c + ':'; break } }
+$a60 = ''
+if ($let60) { try { $a60 = Invoke-Rbc60 'h_rbc60a' 'ra' ($let60 + '\suelto.txt') } finally { & subst.exe $let60 /d | Out-Null } }
+$b60 = Invoke-Rbc60 'h_rbc60b' 'rb' (Join-Path $s60 $n60)
+$c60 = Invoke-Rbc60 'h_rbc60c' 'rc' (Join-Path $s60 'ya no esta.txt')
+$oka60 = ($a60 -match 'ST=\[COMPLETA\] LISTA=\[1\] F=\[suelto\.txt\]') -and (Test-Path -LiteralPath (Join-Path $o60 'ra\suelto.txt')) -and -not (Test-Path -LiteralPath (Join-Path $o60 'ra\otro.txt'))
+$cb60 = Join-Path $o60 (Join-Path 'rb' $n60)
+$okb60 = ($b60 -match 'ST=\[COMPLETA\] LISTA=\[1\]') -and $b60.Contains('F=[' + $n60 + ']') -and (Test-Path -LiteralPath $cb60) -and ([System.IO.File]::ReadAllText((Join-Path $o60 'rb_comparacion_sha256.txt'))).Contains('COINCIDEN=1')
+$okc60 = ($c60 -match 'ST=\[NOVERIF\] LISTA=\[\]')
+# "Subir un nivel" del navegador, LITERAL, desde una carpeta con "!" en la ruta.
+$up60 = [array]::IndexOf($BatLines, ':ADQ_LOG_UP'); $ue60 = $up60; while ($BatLines[$ue60] -ne 'goto ADQ_LOG_NAV') { $ue60++ }
+$u60 = Invoke-Harness 'h_up60' @('set /p LOG_SRC=', 'call :ADQ_LOG_UP', 'echo U1=[!LOG_SRC!]', 'set "LOG_SRC=C:\"', 'call :ADQ_LOG_UP', 'echo U2=[!LOG_SRC!]') (@($BatLines[$up60..$ue60]) + @(':ADQ_LOG_NAV', 'exit /b 0', ':ADQ_LOG_DRIVES', 'echo UNIDADES', 'exit /b 0')) ('C:\a!b ^c\sub dir\' + "`r`n")
+$oku60 = $u60.Contains('U1=[C:\a!b ^c\]') -and $u60.Contains('UNIDADES') -and $u60.Contains('U2=[C:\]')
+Remove-Item -LiteralPath $d60 -Recurse -Force -ErrorAction SilentlyContinue
+Report 'F-60' 'Copia logica de un solo archivo: en la raiz de una unidad y con ! ^ % & ( ) en el nombre y la carpeta = se copia y queda COMPLETA; si el archivo ya no esta = NO VERIFICADA, nunca COMPLETA; "subir un nivel" conserva los "!"' ($oka60 -and $okb60 -and $okc60 -and $oku60) ("raiz({0})={1} especiales={2} ausente={3} subir={4}" -f $let60, $oka60, $okb60, $okc60, $oku60)
+# ---- F-61 clones completos: "tres listas de hash" solo si estan y estan completas --
+$d61 = Join-Path $OutDir ('listas ' + [char]0xD1 + ' (61) & x'); $r61 = @{}
+$tres = 'hashes_originales_PREcopia', 'hashes_copia_POSTcopia', 'hashes_originales_POSTcopia'
+$env:AMB_T_D = $d61
+foreach ($m in 'completas', 'falta', 'sin_motor', 'incompleta') {
+    if (Test-Path -LiteralPath $d61) { Remove-Item -LiteralPath $d61 -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $d61 | Out-Null
+    foreach ($t in $tres) { [System.IO.File]::WriteAllText((Join-Path $d61 ($t + '.sha256')), "SHA-256 : 00`r`n") }
+    if ($m -eq 'falta') { [System.IO.File]::Delete((Join-Path $d61 ($tres[0] + '.sha256'))) }
+    if ($m -eq 'sin_motor') { [System.IO.File]::WriteAllText((Join-Path $d61 ($tres[1] + '.sha256')), "# NO SE PUDO CALCULAR NINGUN HASH - x`r`n") }
+    if ($m -eq 'incompleta') { [System.IO.File]::AppendAllText((Join-Path $d61 ($tres[2] + '.sha256')), "# INFORME INCOMPLETO: 3 archivos en el objetivo y 2 hashes`r`n") }
+    $r61[$m] = Invoke-Harness ('h_h3_' + $m) @('chcp 65001 >nul', 'call :HASH3_CHECK "%AMB_T_D%"', 'echo OK=[!_H3_OK!]', 'if not "!_H3_OK!"=="1" call :HASH3_WARN "Hyper-V"') ((Get-Routine 'HASH3_CHECK' 1) + (Get-Routine 'HASH3_ONE' 2) + (Get-Routine 'HASH3_WARN' 1))
+}
+$env:AMB_T_D = $null; Remove-Item -LiteralPath $d61 -Recurse -Force -ErrorAction SilentlyContinue
+$txt61 = $BatLines -join "`n"
+# Ningun aviso de "tres listas" sin su condicion, y los tres clones pasan por la comprobacion.
+$suelto61 = @($BatLines | Where-Object { $_ -match 'Se registraron tres listas|Three hash lists were recorded|se registraron TRES listas' -and $_ -notmatch '^if "!_H3_OK!"=="1" ' }).Count
+$n61 = ([regex]::Matches($txt61, 'call :HASH3_CHECK "!(VBC|VMWC|HVC)_EVIDENCE!"')).Count
+$ok61 = ($r61['completas'] -match 'OK=\[1\]') -and ($r61['completas'] -notmatch 'NO est') -and ($r61['falta'] -match 'OK=\[0\]') -and ($r61['sin_motor'] -match 'OK=\[0\]') -and ($r61['incompleta'] -match 'OK=\[0\]') -and ($r61['falta'] -match 'NO se puede sostener') -and ($suelto61 -eq 0) -and ($n61 -eq 3) -and ($txt61 -notmatch 'por decisi.n del operador: no est')
+Report 'F-61' 'Clones completos (VirtualBox, VMware, Hyper-V): "tres listas de hash" solo se anuncia si existen y estan completas; si falta una, no hubo motor o quedo incompleta, se dice' $ok61 ("completas={0} falta={1} sin_motor={2} incompleta={3} avisos_sin_condicion={4} modulos={5}" -f (($r61['completas'] -match 'OK=\[1\]')), (($r61['falta'] -match 'OK=\[0\]')), (($r61['sin_motor'] -match 'OK=\[0\]')), (($r61['incompleta'] -match 'OK=\[0\]')), $suelto61, $n61)
+# ---- F-62 destino con ! % o ^: se rechaza (la evidencia acabaria en otra carpeta) --
+# "call" quita "!" y "%" y duplica "^": :ENSURE_DIR creaba una carpeta distinta de la tecleada.
+$v62 = [array]::IndexOf($BatLines, ':VALIDATE_DEST_DIR'); $w62 = [array]::IndexOf($BatLines, ':VALIDATE_SRC_DRIVE')
+$in62 = 'C:\caso!1', 'C:\caso 100%', 'C:\x %y% z', 'C:\a^b', "C:\caso (1) & 'uno' + [2], x=3"
+$b62 = @(); foreach ($i in 1..5) { $b62 += @('set "Q="', 'set /p Q=', 'call :VALIDATE_DEST_DIR "!Q!" Q', ('echo R' + $i + '=[!_VD_OK!]')) }
+$o = Invoke-Harness 'h_dest62' $b62 @($BatLines[$v62..($w62 - 1)]) (($in62 -join "`r`n") + "`r`n")
+$r62 = @($o -split "`r?`n" | Where-Object { $_ -match '^R\d=' }) -join ' '
+$sin62 = @($BatLines | Where-Object { $_ -match 'call :VALIDATE_DEST_DIR' -and $_ -notmatch 'call :VALIDATE_DEST_DIR "!(\w+)!" \1\s*$' }).Count
+$ok62 = ($r62 -eq 'R1=[0] R2=[0] R3=[0] R4=[0] R5=[1]') -and ($o -match 'signos de exclamaci') -and ($sin62 -eq 0)
+Report 'F-62' 'Destino con ! % o ^ rechazado (cmd.exe los altera y la evidencia acabaria en otra carpeta); con parentesis, &, comillas simples, corchetes y espacios se acepta; todas las llamadas lo comprueban' $ok62 ("{0} llamadas_sin_comprobar={1}" -f $r62, $sin62)
 # ---- F-17 el proyecto no fue modificado por las pruebas ----------------------
 $after = (Get-FileHash $Bat -Algorithm SHA256).Hash
 Report 'F-17' 'Las pruebas no modifican el orquestador del proyecto (hash al inicio = hash al final)' ($after -eq $BatHashInicial) ("inicio={0} fin={1}" -f $BatHashInicial.Substring(0,16), $after.Substring(0,16))

@@ -999,7 +999,7 @@ rem DEST se VACIA al cancelar: dejarlo en "0" haria que :LOG_EVENT buscara una
 rem carpeta de evidencia llamada "0" en vez de escribir en el diario global.
 if "!DEST!"=="0" set "DEST=" & goto MENU_VOLCADO
 if "!DEST!"=="" set "DEST=!DEFAULT_DEST!"
-call :VALIDATE_DEST_DIR "!DEST!"
+call :VALIDATE_DEST_DIR "!DEST!" DEST
 if not "!_VD_OK!"=="1" goto CONFIG_VOLCADO_ASK
 call :TRIM_DEST_SLASH DEST
 :: [v3.1 - FUSION repo] El repositorio del autor anadia aqui :RAM_DEST_SYSDRIVE (aviso si el
@@ -1216,7 +1216,7 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Se conserva y puede hashearse
 call :LOG_EVENT "VOLCADO DE RAM CON ERROR: la herramienta termino con codigo !RAM_EL! y dejo !_ram_filesize! bytes en !DEST!\!MEM_NAME!. Se conserva como posiblemente INCOMPLETO; no se declara completado."
 :RAMCHK_HASH
 
-:: Verificación de integridad OPCIONAL (decisión del operador)
+:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 call :HASH_EVIDENCE FILE "!DEST!\!MEM_NAME!" "" "!DEST!\!MEM_NAME!_hashes.txt" "VolcadoRAM"
 pause
 goto MENU_VOLCADO
@@ -1466,7 +1466,9 @@ goto ADQ_LOG_NAV
 :ADQ_LOG_UP
 :: Si estamos en la raiz de la unidad, volver a selección de unidades
 if "!LOG_SRC:~3,1!"=="" goto ADQ_LOG_DRIVES
-for %%P in ("!LOG_SRC!..") do set "LOG_SRC=%%~fP\"
+:: Con sustituciones y no con "for": %%~fP pierde los "!" de la ruta (ver :ADQ_LOG_RBC_FILE).
+set "LOG_SRC=!LOG_SRC:~0,-1!"
+for /L %%i in (1,1,260) do if not "!LOG_SRC:~-1!"=="\" set "LOG_SRC=!LOG_SRC:~0,-1!"
 goto ADQ_LOG_NAV
 
 :ADQ_LOG_CONFIRM
@@ -1507,7 +1509,7 @@ if /i not "!FORENSIC_LANG!"=="EN" set /p LOG_DEST="!C_PROMPT!Ruta destino [Enter
 if defined LOG_DEST set "LOG_DEST=!LOG_DEST:"=!"
 if "!LOG_DEST!"=="0" set "LOG_DEST=" & goto MENU_ADQUISICION
 if "!LOG_DEST!"=="" set "LOG_DEST=!DEFAULT_DEST!"
-call :VALIDATE_DEST_DIR "!LOG_DEST!"
+call :VALIDATE_DEST_DIR "!LOG_DEST!" LOG_DEST
 if not "!_VD_OK!"=="1" goto ADQ_LOG_DEST_ASK
 call :TRIM_DEST_SLASH LOG_DEST
 :: [v3.1 - AUD F-03] Aviso si el destino esta en el mismo volumen que el origen.
@@ -1517,7 +1519,8 @@ if "!LOG_SRC_TYPE!"=="FOLDER" call :DEST_INSIDE_SRC "!LOG_DEST!\Windows\Adquisic
 if "!LOG_SRC_TYPE!"=="FOLDER" if defined _DIS_IN (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The destination is INSIDE the source folder. Not allowed: the copy would recurse forever.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] El destino esta DENTRO de la carpeta de origen. No se permite: la copia entraria en recursion.!C_RESET!
-    call :LOG_EVENT "BLOQUEADO: destino !LOG_DEST! dentro de la carpeta de origen !LOG_SRC! (copia recursiva). Se vuelve a pedir el destino."
+    set "LE_MSG=BLOQUEADO: destino !LOG_DEST! dentro de la carpeta de origen !LOG_SRC! (copia recursiva). Se vuelve a pedir el destino."
+    call :LOG_EVENT "*"
     goto ADQ_LOG_DEST_ASK
 )
 call :WARN_DEST_SAME_VOLUME "!LOG_DEST!" "!LOG_SRC:~0,2!" "Copia logica"
@@ -1606,7 +1609,8 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Source : !LOG_SRC_Q!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Origen : !LOG_SRC_Q!!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Destination: !LOG_COPY_DEST!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Destino: !LOG_COPY_DEST!!C_RESET!
-call :LOG_EVENT "Adquisicion logica robocopy. Caso:!fcase! Evidencia:!fevid! Examinador:!fexam! Origen:!LOG_SRC_Q! Destino:!LOG_COPY_DEST!"
+set "LE_MSG=Adquisicion logica robocopy. Caso:!fcase! Evidencia:!fevid! Examinador:!fexam! Origen:!LOG_SRC_Q! Destino:!LOG_COPY_DEST!"
+call :LOG_EVENT "*"
 
 set "RBC_LOG=!LOG_DEST!\!LOG_NAME!_robocopy.log"
 
@@ -1648,8 +1652,16 @@ if "!RBC_SRC:~1!"==":" set "RBC_SRC=!RBC_SRC!\."
 goto ADQ_LOG_RBC_RUN
 
 :ADQ_LOG_RBC_FILE
-for %%F in ("!LOG_SRC_Q!") do set "_rbc_dir=%%~dpF"
-for %%F in ("!LOG_SRC_Q!") do set "_rbc_file=%%~nxF"
+:: La ruta se parte con sustituciones, no con "for ... set x=%%~nxF": con la expansion
+:: retardada activa esa forma pierde los "!" (y los "^" que los acompanan), y un archivo
+:: "informe!.txt" se buscaba como "informe.txt": no se copiaba nada y salia COMPLETA (0 de 0).
+set "_rbc_dir=!LOG_SRC_Q!"
+set "_rbc_file=!LOG_SRC_Q!"
+for /L %%i in (1,1,130) do (
+    set "_rbc_tl=!_rbc_file:*\=!"
+    if defined _rbc_tl if not "!_rbc_tl!"=="!_rbc_file!" set "_rbc_file=!_rbc_tl!"
+)
+for /L %%i in (1,1,260) do if not "!_rbc_dir:~-1!"=="\" set "_rbc_dir=!_rbc_dir:~0,-1!"
 set "_rbc_dir=!_rbc_dir:~0,-1!"
 if "!_rbc_dir:~1!"==":" set "_rbc_dir=!_rbc_dir!\."
 >"!ACQ_CMD!" echo robocopy "!_rbc_dir!" "!LOG_COPY_DEST!" "!_rbc_file!" !RBC_COPYFLAG! !RBC_XFLAGS! /R:1 /W:1 /NP /TEE /LOG:"!RBC_LOG!" ^& if errorlevel 8 (exit 1) else (exit 0)
@@ -1691,7 +1703,8 @@ if "!RBC_ERR!"=="2" (
 if not "!RBC_ERR!"=="0" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Robocopy failed. See log: !RBC_LOG!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Robocopy fallo. Ver log: !RBC_LOG!!C_RESET!
-    call :LOG_EVENT "Error: copia logica fallo (codigo real de robocopy: !RBC_RAWRC!). Origen:!LOG_SRC_Q!"
+    set "LE_MSG=Error: copia logica fallo (codigo real de robocopy: !RBC_RAWRC!). Origen:!LOG_SRC_Q!"
+    call :LOG_EVENT "*"
     goto ADQ_LOG_PARTIAL
 )
 if "!RBC_STATE!"=="PARCIAL" goto ADQ_LOG_PARTIAL
@@ -1748,7 +1761,7 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    Destino : !LOG_COPY_DEST!!C_R
 echo !C_TEXT!    Log     : !RBC_LOG!!C_RESET!
 call :LOG_EVENT "Copia logica terminada. RobocopyExit:!RBC_ERR! Estado: !RBC_STATE! (comparacion SHA-256 origen-copia: !RBC_CMP!). Destino:!LOG_COPY_DEST!"
 
-:: Verificación de integridad OPCIONAL (decisión del operador)
+:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 set "HMF_REPORT=!LOG_DEST!\!LOG_NAME!_hashes.txt"
 call :HASH_EVIDENCE FOLDER "!LOG_COPY_DEST!" "*" "!HMF_REPORT!" "Adquisicion_Logica" "!_rbc_hm!"
 pause
@@ -2016,7 +2029,7 @@ if /i not "!FORENSIC_LANG!"=="EN" set /p DEST="!C_PROMPT!Ruta de destino [Enter 
 if defined DEST set "DEST=!DEST:"=!"
 if "!DEST!"=="0" set "DEST=" & goto MENU_ADQUISICION
 if "!DEST!"=="" set "DEST=!DEFAULT_DEST!"
-call :VALIDATE_DEST_DIR "!DEST!"
+call :VALIDATE_DEST_DIR "!DEST!" DEST
 if not "!_VD_OK!"=="1" goto ADQ_DESTINO_ASK
 call :TRIM_DEST_SLASH DEST
 :: El destino NO puede vivir en el disco que se esta leyendo: la imagen creceria
@@ -3325,8 +3338,6 @@ exit /b 0
 ::     !_HA_SHA256!  SIEMPRE 1: SHA-256 se calcula siempre [v3.1 - AUD F-09]
 ::     !_HA_MD5!     1 si se AÑADE MD5 (interoperabilidad)
 ::     !_HA_SHA1!    1 si se AÑADE SHA-1 (interoperabilidad)
-::     !_HA_NINGUNO! siempre vacio: ya no existe la renuncia al hash
-::     !_HA_MOTIVO!  motivo escrito cuando renuncia
 ::     !_HA_TXT!     etiqueta legible del conjunto elegido (para informes)
 ::
 :: El hash SIEMPRE se calcula sobre el ARTEFACTO YA PRODUCIDO, nunca sobre la
@@ -3341,8 +3352,6 @@ exit /b 0
 set "_HA_SHA256=1"
 set "_HA_MD5="
 set "_HA_SHA1="
-set "_HA_NINGUNO="
-set "_HA_MOTIVO="
 set "_HA_TXT=SHA-256"
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Hash of the produced artefact:!C_RESET!
@@ -4099,6 +4108,7 @@ exit /b 0
 :VBOX_COPY_EXTERNAL_MEDIA
 call :VBOX_LOAD_HDDS
 set "_vbcx_n=0"
+set "_vbcx_inc=0"
 set "_vbcx_done=;"
 set "_vbcx_manifest=!VBC_EVIDENCE!\Discos_Externos_MANIFIESTO.txt"
 for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VBC_UUID!" --machinereadable 2^>nul"') do (
@@ -4112,6 +4122,9 @@ for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VBC_UUID!" --ma
         )
     )
 )
+if not "!_vbcx_inc!"=="0" if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] INCOMPLETE clone: a disk of the chain is missing or was not copied. See the journal.!C_RESET!
+if not "!_vbcx_inc!"=="0" if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Clon INCOMPLETO: falta o no se copió un disco de la cadena. Vea el diario.!C_RESET!
+if not "!_vbcx_inc!"=="0" if !_vbcx_n! equ 0 exit /b 0
 if !_vbcx_n! equ 0 (
     call :LOG_EVENT "Clon completo VirtualBox: todos los medios de la VM estan bajo su propia carpeta (!VBC_VMFOLDER!). No hay discos externos que copiar."
     exit /b 0
@@ -4126,6 +4139,33 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] before it can be registered. See 
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] antes de poder registrarlo. Vea el manifiesto:!C_RESET!
 echo !C_WARN!    !_vbcx_manifest!!C_RESET!
 call :HASH_EVIDENCE FOLDER "!VBC_EVIDENCE!\Discos_Externos" "*.vdi,*.vmdk,*.vhd" "!VBC_EVIDENCE!\hashes_discos_externos.sha256" "VirtualBox_DiscosExternos_ClonCompleto"
+exit /b 0
+
+:: -------------------------------------------------------------------------
+:: HASH3_CHECK %1=carpeta -> _H3_OK=1 si las tres listas de un clon completo (origen antes,
+:: copia y origen despues) existen y ninguna declara que no se pudo calcular o que quedo
+:: incompleta. Antes VMware y Hyper-V anunciaban las tres sin mirar, y con una VM de VMware en
+:: uso la primera no existe (:VOI_REF escribe solo una referencia). El operador no puede
+:: renunciar al hash: si falta una lista es por un fallo o por una fuente viva.
+:: -------------------------------------------------------------------------
+:HASH3_CHECK
+set "_H3_OK=1"
+for %%L in (hashes_originales_PREcopia hashes_copia_POSTcopia hashes_originales_POSTcopia) do call :HASH3_ONE "%~1\%%L.sha256"
+exit /b 0
+:HASH3_ONE
+if not exist "%~1" set "_H3_OK=0"
+if not exist "%~1" exit /b 0
+<"%~1" findstr /c:"NO SE PUDO CALCULAR NINGUN HASH" /c:"INFORME INCOMPLETO" >nul 2>&1
+if not errorlevel 1 set "_H3_OK=0"
+exit /b 0
+
+:: HASH3_WARN %1=hipervisor: diario y pantalla cuando no estan las tres listas completas.
+:HASH3_WARN
+call :LOG_EVENT "Clon completo %~1 SIN VERIFICACION DE INTEGRIDAD COMPLETA: falta o esta incompleta alguna de las tres listas de hash (origen PRE-copia, copia POST-copia, origen POST-copia). El motivo consta en esa lista o en los asientos anteriores. NO se puede sostener que el original no cambiara durante la copia."
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The three hash lists are NOT all complete: it CANNOT be sustained that the!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] NO están completas las tres listas de hash: NO se puede sostener que el!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR!    original did not change during the copy. See the reason in the journal.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR!    original no cambiara durante la copia. El motivo está en el diario.!C_RESET!
 exit /b 0
 
 :: -------------------------------------------------------------------------
@@ -4147,6 +4187,8 @@ set "_vbcx_par=!_VHL_PAR!"
 if not defined _vbcx_par exit /b 0
 if /i "!_vbcx_par!"=="base" exit /b 0
 set /a _vbcx_hop+=1
+if !_vbcx_hop! gtr 50 set "_vbcx_inc=1"
+if !_vbcx_hop! gtr 50 call :LOG_EVENT "LIMITACION: la cadena de discos de %~1 pasa de 50 eslabones y no se recorrio entera: el clon completo puede quedar INCOMPLETO."
 if !_vbcx_hop! gtr 50 exit /b 0
 set "_vbcx_cur=!_vbcx_par!"
 goto VBCX_CHAIN
@@ -4154,8 +4196,12 @@ goto VBCX_CHAIN
 :: VBOX_CHECK_EXTERNAL_ONE %1=UUID %2=0 (medio adjunto) o n (ancestro n de la cadena)
 :VBOX_CHECK_EXTERNAL_ONE
 call :VBOX_HDD_LOOKUP "%~1"
+if not "%~2"=="0" if not "!_VHL_OK!"=="1" set "_vbcx_inc=1"
+if not "%~2"=="0" if not "!_VHL_OK!"=="1" call :LOG_EVENT "ERROR: el ancestro n.%~2 (UUID %~1) del disco de la VM no figura en el inventario de VirtualBox: no se puede localizar y el clon completo queda INCOMPLETO."
 if not "!_VHL_OK!"=="1" exit /b 0
 if not defined _VHL_LOC exit /b 0
+if not exist "!_VHL_LOC!" set "_vbcx_inc=1"
+if "%~2"=="0" if not exist "!_VHL_LOC!" call :LOG_EVENT "ERROR: el disco adjunto (UUID %~1) no existe en !_VHL_LOC!: el clon completo queda INCOMPLETO."
 if not "%~2"=="0" if not exist "!_VHL_LOC!" call :LOG_EVENT "ERROR: el ancestro n.%~2 (UUID %~1) del disco de la VM no existe en !_VHL_LOC!: el clon completo queda INCOMPLETO."
 if not exist "!_VHL_LOC!" exit /b 0
 call :VBOX_PATH_UNDER "!_VHL_LOC!" "!VBC_VMFOLDER!"
@@ -4164,12 +4210,14 @@ if not "%~2"=="0" if not "!_VPU_UNDER!"=="1" call :LOG_EVENT "Clon completo Virt
 if "!_VPU_UNDER!"=="1" exit /b 0
 set /a _vbcx_n+=1
 call :ENSURE_DIR "!VBC_EVIDENCE!\Discos_Externos"
+if not "!_ED_OK!"=="1" set "_vbcx_inc=1"
 if not "!_ED_OK!"=="1" exit /b 0
 copy /y "!_VHL_LOC!" "!VBC_EVIDENCE!\Discos_Externos\" >nul 2>&1
 set "_vbcx_cp_el=!errorlevel!"
 for %%F in ("!_VHL_LOC!") do set "_vbcx_leaf=%%~nxF"
 if "!_vbcx_cp_el!"=="0" >>"!_vbcx_manifest!" echo ORIGINAL: !_VHL_LOC!  ^-^>  COPIA: !VBC_EVIDENCE!\Discos_Externos\!_vbcx_leaf!
 if "!_vbcx_cp_el!"=="0" call :LOG_EVENT "Clon completo VirtualBox: medio EXTERNO a la carpeta de la VM copiado. Origen: !_VHL_LOC! (formato !_VHL_FMT!) -> !VBC_EVIDENCE!\Discos_Externos\!_vbcx_leaf!. El .vbox copiado seguira apuntando a la ruta original."
+if not "!_vbcx_cp_el!"=="0" set "_vbcx_inc=1"
 if not "!_vbcx_cp_el!"=="0" >>"!_vbcx_manifest!" echo ORIGINAL: !_VHL_LOC!  ^-^>  NO SE PUDO COPIAR (codigo !_vbcx_cp_el!)
 if not "!_vbcx_cp_el!"=="0" call :LOG_EVENT "Error: no se pudo copiar el medio EXTERNO !_VHL_LOC! al clon completo (codigo !_vbcx_cp_el!). El clon queda INCOMPLETO y no se puede presentar como copia completa de la VM."
 exit /b 0
@@ -4259,7 +4307,7 @@ if "!_vbcs_wa_in!"=="0" set "_vbcs_wa_abort=1"
 if "!_vbcs_wa_in!"=="0" exit /b 0
 if not defined _vbcs_wa_in exit /b 0
 set "_vbcs_wa_in=!_vbcs_wa_in:"=!"
-call :VALIDATE_DEST_DIR "!_vbcs_wa_in!"
+call :VALIDATE_DEST_DIR "!_vbcs_wa_in!" _vbcs_wa_in
 if not "!_VD_OK!"=="1" goto VBOX_WA_ASK
 if "!_vbcs_wa_in:~-1!"=="\" set "_vbcs_wa_in=!_vbcs_wa_in:~0,-1!"
 set "_vbcs_tmpfolder=!_vbcs_wa_in!\vbox_snap_work_!_vbcs_guid!"
@@ -4364,6 +4412,7 @@ exit /b 0
 :: -------------------------------------------------------------------------
 :VBOX_CFG_WATCH
 set "_vcw_f=%~2"
+if not defined _vcw_f if /i "%~1"=="POST" call :LOG_EVENT "LIMITACION: no se localizo el .vbox de la VM ORIGEN, asi que no se midio si %~3 lo altero. VirtualBox suele reescribirlo al registrar medios."
 if not defined _vcw_f exit /b 0
 set "_vcw_f=!_vcw_f:\\=\!"
 set "_vcw_rep=!DEST!\VirtualBox_config_ORIGEN_cambios.txt"
@@ -4382,7 +4431,14 @@ exit /b 0
 >>"!_vcw_rep!" echo     .vbox      : !_vch_a!
 >>"!_vcw_rep!" echo     .vbox-prev : !_vch_b!
 if defined LOG_DIR if exist "!LOG_DIR!\" >>"!LOG_DIR!\Forensic_Seal_Files.lst" echo(!_vcw_rep!
-if "!_vch_a!"=="N/D" goto VCW_ND
+:: Sin una huella valida antes y despues no se puede afirmar "sin cambios": dos lecturas
+:: fallidas iguales (AUSENTE, ILEGIBLE) no son un archivo identico. Un .vbox-prev AUSENTE si vale.
+set "_vcw_nm="
+for %%S in (N/D ILEGIBLE AUSENTE) do if "!_vcw_pa!"=="%%S" set "_vcw_nm=1"
+for %%S in (N/D ILEGIBLE) do if "!_vch_a!"=="%%S" set "_vcw_nm=1"
+for %%S in (N/D ILEGIBLE) do if "!_vcw_pb!"=="%%S" set "_vcw_nm=1"
+for %%S in (N/D ILEGIBLE) do if "!_vch_b!"=="%%S" set "_vcw_nm=1"
+if defined _vcw_nm goto VCW_ND
 set "_vcw_ch="
 if not "!_vcw_pa!"=="!_vch_a!" set "_vcw_ch= .vbox"
 if not "!_vcw_pb!"=="!_vch_b!" set "_vcw_ch=!_vcw_ch! .vbox-prev"
@@ -4397,8 +4453,8 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![AVISO] VirtualBox reescribio la 
 call :LOG_EVENT "ALTERACION DEL ORIGEN CAUSADA POR VIRTUALBOX durante %~3: cambio!_vcw_ch! de la VM ORIGEN (!_vcw_f!). Antes: .vbox = !_vcw_pa! ; .vbox-prev = !_vcw_pb!. Despues: .vbox = !_vch_a! ; .vbox-prev = !_vch_b!. No lo escribe el framework: VirtualBox guarda la configuracion de la VM al registrar o dar de baja medios y rota el .vbox-prev. Los discos de la VM no se escriben por esta causa." "VBOX_CONFIG_ORIGEN" "ALTERADO"
 exit /b 0
 :VCW_ND
->>"!_vcw_rep!" echo     RESULTADO: NO MEDIDO - sin PowerShell
-call :LOG_EVENT "LIMITACION: sin PowerShell no se pudo medir si %~3 altero el .vbox/.vbox-prev de la VM ORIGEN; VirtualBox suele reescribirlos al registrar medios."
+>>"!_vcw_rep!" echo     RESULTADO: NO MEDIDO - sin PowerShell, o archivo ausente o ilegible
+call :LOG_EVENT "LIMITACION: no se pudo medir si %~3 altero el .vbox/.vbox-prev de la VM ORIGEN (sin PowerShell, o archivo ausente o ilegible). Antes: .vbox = !_vcw_pa! ; .vbox-prev = !_vcw_pb!. Despues: .vbox = !_vch_a! ; .vbox-prev = !_vch_b!. VirtualBox suele reescribirlos al registrar medios."
 exit /b 0
 
 :: [fix 6] VBOX_CFG_HASH %1=.vbox -> _vch_a / _vch_b = "sha256 bytesB fechaUTC", AUSENTE,
@@ -5666,6 +5722,11 @@ exit /b 0
 set "_vd_in=%~1"
 set "_VD_OK=0"
 if not defined _vd_in goto VDD_BADFMT
+:: %2 = nombre de la variable que trae la ruta. "call" altera los argumentos: quita "!" y "%",
+:: y duplica "^". Con uno de esos signos la carpeta creada no seria la que se tecleo y la
+:: evidencia y sus registros acabarian repartidos (como S-03 con la ruta de instalacion): si lo
+:: que llega no es igual que la variable original, se rechaza y se vuelve a pedir.
+if not "%~2"=="" if not "!%~2!"=="!_vd_in!" goto VDD_ALTERED
 if not "!_vd_in:~0,2!"=="\\" goto VDD_LOCAL
 :: La rama UNC devolvia _VD_OK=1 sin comprobar nada, contra lo que promete la
 :: cabecera de esta subrutina: un "\\servidor\recurso" mal escrito pasaba la
@@ -5706,6 +5767,12 @@ if not "!_vd_in:~200!"=="" (
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] puede salir bien y luego no poder hashearse ni verificarse. Use una mas corta.!C_RESET!
     call :LOG_EVENT "Advertencia MAX_PATH: la ruta de destino elegida tiene mas de 200 caracteres (!_vd_in!). El framework le anade subcarpetas, y cmd.exe no puede leer rutas de mas de 260 caracteres en ninguna version de Windows. robocopy si puede escribirlas, asi que la evidencia podria quedar copiada y a la vez ilegible para el hashing y la verificacion. Se avisa al operador y se continua con su decision."
 )
+goto :eof
+:VDD_ALTERED
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The destination path cannot contain exclamation, percent or caret signs.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] El destino no puede llevar signos de exclamación, de porcentaje ni circunflejos.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] cmd.exe alters them and the evidence would end up in another folder.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] cmd.exe los altera y la evidencia acabaría en otra carpeta.!C_RESET!
 goto :eof
 :VDD_NOSHARE
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The network share "!_vd_share!" is not reachable.!C_RESET!
@@ -5980,7 +6047,7 @@ if /i not "!FORENSIC_LANG!"=="EN" set /p DEST="!C_PROMPT!Ruta de destino [Enter 
 set "DEST=!DEST:"=!"
 if "!DEST!"=="0" set "DEST=" & goto MENU_ARTEFACTOS
 if "!DEST!"=="" set "DEST=!DEFAULT_DEST!"
-call :VALIDATE_DEST_DIR "!DEST!"
+call :VALIDATE_DEST_DIR "!DEST!" DEST
 if not "!_VD_OK!"=="1" goto KAPE_DEST_ASK
 call :TRIM_DEST_SLASH DEST
 :: El triaje tampoco puede escribir en el volumen que lee: el destino por defecto
@@ -6297,7 +6364,7 @@ if /i not "!FORENSIC_LANG!"=="EN" set /p pa_dest="!C_PROMPT!Carpeta destino [Ent
 if "!pa_dest!"=="0" exit /b 0
 if defined pa_dest set "pa_dest=!pa_dest:"=!"
 if not defined pa_dest set "pa_dest=!DEFAULT_DEST!"
-call :VALIDATE_DEST_DIR "!pa_dest!"
+call :VALIDATE_DEST_DIR "!pa_dest!" pa_dest
 if not "!_VD_OK!"=="1" exit /b 0
 call :TRIM_DEST_SLASH pa_dest
 set "PA_EVID=!pa_dest!\EvaluacionPrevia"
@@ -7432,7 +7499,7 @@ if not defined vb_dest (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Using default destination: !DEFAULT_DEST!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Usando destino por defecto: !DEFAULT_DEST!!C_RESET!
 )
-call :VALIDATE_DEST_DIR "!vb_dest!"
+call :VALIDATE_DEST_DIR "!vb_dest!" vb_dest
 if not "!_VD_OK!"=="1" goto ASK_VB_DEST
 call :TRIM_DEST_SLASH vb_dest
 
@@ -7570,6 +7637,7 @@ if "!VB_SNAP_MODE!"=="3" (
         if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Could not identify the VM disk.!C_RESET!
         if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se pudo identificar el disco de la VM.!C_RESET!
         call :LOG_EVENT "Error: No se pudo identificar disco VirtualBox."
+        call :VBOX_CFG_WATCH POST "!_vb_cfg0!" "la adquisicion del disco"
         pause
         goto MENU_VM_VBOX
     )
@@ -7596,6 +7664,8 @@ if "!VB_SNAP_MODE!"=="3" (
     if not defined _vb_clone_src (
         if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Could not identify the VM disk.!C_RESET!
         if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se pudo identificar el disco de la VM.!C_RESET!
+        call :LOG_EVENT "Error: No se pudo identificar disco VirtualBox (sin UUID ni ruta)."
+        call :VBOX_CFG_WATCH POST "!_vb_cfg0!" "la adquisicion del disco"
         pause
         goto MENU_VM_VBOX
     )
@@ -7668,7 +7738,7 @@ if "!VB_SNAP_MODE!"=="4" (
 
 :: [fix 6] Huella DESPUES de clonemedium/closemedium/clonevm: cualquier cambio se declara.
 call :VBOX_CFG_WATCH POST "!_vb_cfg0!" "la adquisicion del disco"
-:: Verificación de integridad OPCIONAL (decisión del operador)
+:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 call :HASH_EVIDENCE FILE "!vb_dest!" "" "!DEST!\hashes.sha256" "VirtualBox_Disco"
 
 :: Preservar también el archivo de CONFIGURACIÓN .vbox (XML) - sin el,
@@ -7864,7 +7934,7 @@ if not defined vb_mem_dest (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Using default destination: !DEFAULT_DEST!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Usando destino por defecto: !DEFAULT_DEST!!C_RESET!
 )
-call :VALIDATE_DEST_DIR "!vb_mem_dest!"
+call :VALIDATE_DEST_DIR "!vb_mem_dest!" vb_mem_dest
 if not "!_VD_OK!"=="1" goto ASK_VB_MEM_DEST
 call :TRIM_DEST_SLASH vb_mem_dest
 
@@ -7988,7 +8058,7 @@ echo   hueco. Una conversion correcta exige respetar el mapa de segmentos
 echo   ^(direccion fisica de cada PT_LOAD^) y rellenar los huecos.
 ) > "!VBM_EVIDENCE!\Memory\FORMAT_NOTE.txt"
 
-:: Verificación de integridad OPCIONAL (decisión del operador)
+:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 call :HASH_EVIDENCE FILE "!vb_mem_dest!" "" "!DEST!\hashes.sha256" "VirtualBox_Memoria"
 
 pause
@@ -8305,7 +8375,7 @@ if not defined vbc_dest (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Using default destination: !DEFAULT_DEST!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Usando destino por defecto: !DEFAULT_DEST!!C_RESET!
 )
-call :VALIDATE_DEST_DIR "!vbc_dest!"
+call :VALIDATE_DEST_DIR "!vbc_dest!" vbc_dest
 if not "!_VD_OK!"=="1" goto ASK_VBC_DEST
 call :TRIM_DEST_SLASH vbc_dest
 
@@ -8339,6 +8409,7 @@ if "!_vbc_el!"=="2" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Cloning aborted by the user.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Clonado abortado por el usuario.!C_RESET!
     call :LOG_EVENT "Clon completo VirtualBox abortado por el usuario (CTRL+C)."
+    call :VBOX_CFG_WATCH POST "!vbc_cfgfile!" "el clon completo"
     pause
     goto MENU_VM_VBOX
 )
@@ -8346,6 +8417,7 @@ if !_vbc_el! neq 0 (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error copying the complete VM.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error al copiar la VM completa.!C_RESET!
     call :LOG_EVENT "Error: Fallo al copiar VM completa para clon VirtualBox."
+    call :VBOX_CFG_WATCH POST "!vbc_cfgfile!" "el clon completo"
     pause
     goto MENU_VM_VBOX
 )
@@ -8372,31 +8444,22 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hashing the ORIGIN after the 
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hasheando el ORIGEN después de la copia (PRE/POST del origen)...!C_RESET!
 call :HASH_EVIDENCE FOLDER "!VBC_VMFOLDER!" "*.vdi,*.vmdk,*.vhd,*.vbox,*.vbox-prev,*.sav" "!VBC_EVIDENCE!\hashes_originales_POSTcopia.sha256" "VirtualBox_Original_PostCopia_ClonCompleto"
 call :VBOX_CFG_WATCH POST "!vbc_cfgfile!" "el clon completo"
-:: El texto de abajo se imprimia SIEMPRE, incluso si el operador declino los
-:: hashes con la opcion [4] de :HASH_EVIDENCE: entonces afirmaba tres listas que
-:: no existian. Se comprueba que los tres archivos esten realmente ahi.
-set "_vbc_hash3=0"
-if exist "!VBC_EVIDENCE!\hashes_originales_PREcopia.sha256" if exist "!VBC_EVIDENCE!\hashes_copia_POSTcopia.sha256" if exist "!VBC_EVIDENCE!\hashes_originales_POSTcopia.sha256" set "_vbc_hash3=1"
-if "!_vbc_hash3!"=="1" call :LOG_EVENT "Clon completo VirtualBox: se registraron TRES listas de hash - origen PRE-copia, copia POST-copia y origen POST-copia. El framework NO las compara automaticamente: la comparacion archivo por archivo la debe hacer el analista y su resultado no puede darse por supuesto."
-if not "!_vbc_hash3!"=="1" call :LOG_EVENT "Clon completo VirtualBox SIN VERIFICACION DE INTEGRIDAD por decision del operador: no estan las tres listas de hash (origen PRE-copia, copia POST-copia, origen POST-copia), asi que NO se puede sostener que el original no cambiara durante la copia."
+:: Las tres listas solo se anuncian si estan y estan completas.
+call :HASH3_CHECK "!VBC_EVIDENCE!"
+if "!_H3_OK!"=="1" call :LOG_EVENT "Clon completo VirtualBox: se registraron TRES listas de hash - origen PRE-copia, copia POST-copia y origen POST-copia. El framework NO las compara automaticamente: la comparacion archivo por archivo la debe hacer el analista y su resultado no puede darse por supuesto."
 
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![FORENSIC NOTE] This clone is a WORKING COPY for interactive examination,!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![NOTA FORENSE] Este clon es una COPIA OPERATIVA para examen interactivo,!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!not a read-only image.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!no una imagen de solo lectura.!C_RESET!
-if "!_vbc_hash3!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Three hash lists were recorded: SOURCE before copying, COPY after!C_RESET!
-if "!_vbc_hash3!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Se registraron tres listas de hash: ORIGEN antes de copiar, COPIA!C_RESET!
-if "!_vbc_hash3!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!copying, and SOURCE after copying. Compare them file by file before!C_RESET!
-if "!_vbc_hash3!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!después de copiar y ORIGEN después de copiar. Compárelas archivo por!C_RESET!
-if "!_vbc_hash3!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!relying on this clone: the framework does NOT compare them.!C_RESET!
-if "!_vbc_hash3!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!archivo antes de usar este clon: el framework NO las compara.!C_RESET!
-if not "!_vbc_hash3!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR!WITHOUT integrity verification, by operator decision: the three hash!C_RESET!
-if not "!_vbc_hash3!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR!SIN verificación de integridad por decisión del operador: no estan las!C_RESET!
-if not "!_vbc_hash3!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR!lists are not there, so it CANNOT be sustained that the original did!C_RESET!
-if not "!_vbc_hash3!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR!tres listas de hash, asi que NO se puede sostener que el original no!C_RESET!
-if not "!_vbc_hash3!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR!not change during the copy.!C_RESET!
-if not "!_vbc_hash3!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR!cambiara durante la copia.!C_RESET!
+if "!_H3_OK!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Three hash lists were recorded: SOURCE before copying, COPY after!C_RESET!
+if "!_H3_OK!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Se registraron tres listas de hash: ORIGEN antes de copiar, COPIA!C_RESET!
+if "!_H3_OK!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!copying, and SOURCE after copying. Compare them file by file before!C_RESET!
+if "!_H3_OK!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!después de copiar y ORIGEN después de copiar. Compárelas archivo por!C_RESET!
+if "!_H3_OK!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!relying on this clone: the framework does NOT compare them.!C_RESET!
+if "!_H3_OK!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!archivo antes de usar este clon: el framework NO las compara.!C_RESET!
+if not "!_H3_OK!"=="1" call :HASH3_WARN VirtualBox
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] To use it: register the copy in VirtualBox with!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Para usarlo: registre la copia en VirtualBox con!C_RESET!
@@ -8775,7 +8838,7 @@ if not defined vmdk_dest (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Using default destination: !DEFAULT_DEST!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Usando destino por defecto: !DEFAULT_DEST!!C_RESET!
 )
-call :VALIDATE_DEST_DIR "!vmdk_dest!"
+call :VALIDATE_DEST_DIR "!vmdk_dest!" vmdk_dest
 if not "!_VD_OK!"=="1" goto ASK_VMDK_DEST
 call :TRIM_DEST_SLASH vmdk_dest
 
@@ -8851,7 +8914,7 @@ call :LOG_EVENT "Consolidacion de disco VMware completada exitosamente."
 echo.
 
 for %%X in ("!vmdk_dest!") do set "vmdk_out_name=%%~nxX"
-:: Verificación de integridad OPCIONAL (decisión del operador)
+:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 call :HASH_EVIDENCE FOLDER "!DEST!" "!vmdk_out_name!" "!DEST!\!vmdk_out_name!_Hashes.txt" "VMware_Disco"
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Process fully completed.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Proceso terminado por completo.!C_RESET!
@@ -9016,7 +9079,7 @@ if not defined vm_dest (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Using default destination: !DEFAULT_DEST!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Usando destino por defecto: !DEFAULT_DEST!!C_RESET!
 )
-call :VALIDATE_DEST_DIR "!vm_dest!"
+call :VALIDATE_DEST_DIR "!vm_dest!" vm_dest
 if not "!_VD_OK!"=="1" goto ASK_VM_DEST
 call :TRIM_DEST_SLASH vm_dest
 
@@ -9390,7 +9453,7 @@ echo.
 call :VMWM_VALIDATE_AND_REPORT
 echo.
 
-:: Verificación de integridad OPCIONAL (decisión del operador)
+:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 :: La memoria se copia a !DEST!\Memory, no a !DEST!: apuntar el hash a la
 :: carpeta padre con profundidad 0 no encontraba ningun archivo y la evidencia
 :: quedaba sin huella. Comprobado: el mismo patron sobre \Memory si la calcula.
@@ -9790,7 +9853,7 @@ if not defined vmw_recon_dest (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Using default destination: !DEFAULT_DEST!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Usando destino por defecto: !DEFAULT_DEST!!C_RESET!
 )
-call :VALIDATE_DEST_DIR "!vmw_recon_dest!"
+call :VALIDATE_DEST_DIR "!vmw_recon_dest!" vmw_recon_dest
 if not "!_VD_OK!"=="1" goto ASK_VMW_RECON_DEST
 call :TRIM_DEST_SLASH vmw_recon_dest
 
@@ -10063,7 +10126,7 @@ if not defined vmwc_dest (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Using default destination: !DEFAULT_DEST!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Usando destino por defecto: !DEFAULT_DEST!!C_RESET!
 )
-call :VALIDATE_DEST_DIR "!vmwc_dest!"
+call :VALIDATE_DEST_DIR "!vmwc_dest!" vmwc_dest
 if not "!_VD_OK!"=="1" goto ASK_VMW_CLONE_DEST
 call :TRIM_DEST_SLASH vmwc_dest
 
@@ -10172,7 +10235,8 @@ echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hashing the ORIGIN after the copy (PRE/POST of the source)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hasheando el ORIGEN después de la copia (PRE/POST del origen)...!C_RESET!
 call :HASH_EVIDENCE FOLDER "!SELECTED_VM_PATH!" "*.vmdk,*.vmsn,*.vmem,*.vmx,*.vmxf,*.vmsd,*.nvram" "!VMWC_EVIDENCE!\hashes_originales_POSTcopia.sha256" "VMware_Original_PostCopia_ClonCompleto"
-call :LOG_EVENT "Clon completo VMware: se registraron TRES listas de hash - origen PRE-copia, copia POST-copia y origen POST-copia. El framework NO las compara automaticamente: la comparacion archivo por archivo la debe hacer el analista."
+call :HASH3_CHECK "!VMWC_EVIDENCE!"
+if "!_H3_OK!"=="1" call :LOG_EVENT "Clon completo VMware: se registraron TRES listas de hash - origen PRE-copia, copia POST-copia y origen POST-copia. El framework NO las compara automaticamente: la comparacion archivo por archivo la debe hacer el analista."
 
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![FORENSIC NOTE] This clone is a WORKING COPY for interactive examination,!C_RESET!
@@ -10183,12 +10247,15 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!VM RESUMES execution ^(RAM restored f
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!VM REANUDA su ejecución ^(RAM restaurada desde el .vmem^): esto es una!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!active and controlled alteration of the CLONE, document it as such in the chain!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!alteración activa y controlada del CLON, documentela como tal en la cadena!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!of custody. Three hash lists were recorded: SOURCE before copying,!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!de custodia. Se registraron tres listas de hash: ORIGEN antes de!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!COPY after copying and SOURCE after copying. Compare them file by!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!copiar, COPIA después de copiar y ORIGEN después de copiar.!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!file: the framework does NOT compare them automatically.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Compárelas archivo por archivo: el framework NO las compara solo.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!of custody.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!de custodia.!C_RESET!
+if "!_H3_OK!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Three hash lists were recorded: SOURCE before copying, COPY after!C_RESET!
+if "!_H3_OK!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Se registraron tres listas de hash: ORIGEN antes de copiar, COPIA!C_RESET!
+if "!_H3_OK!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!copying and SOURCE after copying. Compare them file by file:!C_RESET!
+if "!_H3_OK!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!después de copiar y ORIGEN después de copiar. Compárelas archivo!C_RESET!
+if "!_H3_OK!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!the framework does NOT compare them automatically.!C_RESET!
+if "!_H3_OK!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!por archivo: el framework NO las compara solo.!C_RESET!
+if not "!_H3_OK!"=="1" call :HASH3_WARN VMware
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] To use it: open!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Para usarlo: abra!C_RESET!
@@ -10895,11 +10962,7 @@ call :LOG_EVENT "Errores de lectura de la adquisicion en caliente (medidos sobre
 :: reproducible y no acreditaria nada. La imagen, en cambio, es un archivo
 :: terminado y su hash SI es reproducible por un tercero.
 ::
-:: El operador elige el algoritmo y puede renunciar (opcion 4), en cuyo caso se
-:: registra como fallo, no como exito, porque eso es lo que es. Antes esto
-:: se imponia sin preguntar; ahora se pregunta siempre, con SHA-256 por defecto
-:: al pulsar Enter, de modo que el camino comodo sigue siendo el que deja la
-:: evidencia hasheada.
+:: SHA-256 se calcula siempre; el operador solo elige si anade MD5 o SHA-1 (F-09).
 ::
 :: Motor: HashMyFiles, que viaja en el proyecto. Nunca certutil ni ningun otro
 :: binario del equipo analizado.
@@ -10910,7 +10973,6 @@ set "_vha_hmd5="
 set "_vha_hsha1="
 set "_vha_halgtxt=!_HA_TXT!"
 call :UTCNOW _VHA_HTS1
-if defined _HA_NINGUNO goto VHA_HASH_OMITIDO
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Calculating !_vha_halgtxt! of the ACQUIRED IMAGE...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Calculando !_vha_halgtxt! de la IMAGEN ADQUIRIDA...!C_RESET!
@@ -10919,7 +10981,6 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    !_vha_size! bytes. Esto puede 
 call :HASH_SHA256 "!VMW_HOT_IMG!" _vha_hash
 if defined _HA_MD5  call :HASH_SHA256 "!VMW_HOT_IMG!" _vha_hmd5 MD5
 if defined _HA_SHA1 call :HASH_SHA256 "!VMW_HOT_IMG!" _vha_hsha1 SHA1
-:VHA_HASH_OMITIDO
 call :UTCNOW _VHA_HTS2
 :: :HASH_SHA256 ya valida longitud y alfabeto y devuelve VACIO si no pudo. Un
 :: vacio aqui significa "no calculado", nunca un valor de procedencia dudosa
@@ -10927,13 +10988,11 @@ call :UTCNOW _VHA_HTS2
 if not defined _vha_hash set "_vha_hash=NO_CALCULADO"
 set "_vha_hel=0"
 if "!_vha_hash!"=="NO_CALCULADO" set "_vha_hel=1"
-if defined _HA_NINGUNO call :LOG_CMD "VMware_Hot_Hash_Imagen" "(omitido por el operador: !_HA_MOTIVO!)" "1" "!_VHA_HTS1!" "!_VHA_HTS2!" "!VMW_HOT_IMG!" "!_vha_hashfile!"
-if not defined _HA_NINGUNO call :LOG_CMD "VMware_Hot_Hash_Imagen" "HashMyFiles !_vha_halgtxt! ""!VMW_HOT_IMG!""" "!_vha_hel!" "!_VHA_HTS1!" "!_VHA_HTS2!" "!VMW_HOT_IMG!" "!_vha_hashfile!"
-if defined _HA_NINGUNO call :LOG_EVENT "El operador RENUNCIO al hash de la imagen adquirida en caliente. Motivo declarado: !_HA_MOTIVO!. La imagen existe pero queda SIN huella criptografica y NO debe declararse integridad verificada de ella - !VMW_HOT_IMG!"
-if not defined _HA_NINGUNO if "!_vha_hel!"=="0" call :LOG_EVENT "Hash SHA-256 de la IMAGEN adquirida en caliente (HashMyFiles; algoritmos elegidos: !_vha_halgtxt!) = !_vha_hash! (!_vha_size! bytes) - !VMW_HOT_IMG!"
-if not defined _HA_NINGUNO if defined _vha_hmd5 call :LOG_EVENT "MD5 complementario de la IMAGEN adquirida en caliente = !_vha_hmd5! - !VMW_HOT_IMG!"
-if not defined _HA_NINGUNO if defined _vha_hsha1 call :LOG_EVENT "SHA-1 complementario de la IMAGEN adquirida en caliente = !_vha_hsha1! - !VMW_HOT_IMG!"
-if not defined _HA_NINGUNO if "!_vha_hel!"=="1" call :LOG_EVENT "Advertencia: no se pudo calcular el hash de la imagen adquirida en caliente con HashMyFiles - !VMW_HOT_IMG!"
+call :LOG_CMD "VMware_Hot_Hash_Imagen" "HashMyFiles !_vha_halgtxt! ""!VMW_HOT_IMG!""" "!_vha_hel!" "!_VHA_HTS1!" "!_VHA_HTS2!" "!VMW_HOT_IMG!" "!_vha_hashfile!"
+if "!_vha_hel!"=="0" call :LOG_EVENT "Hash SHA-256 de la IMAGEN adquirida en caliente (HashMyFiles; algoritmos elegidos: !_vha_halgtxt!) = !_vha_hash! (!_vha_size! bytes) - !VMW_HOT_IMG!"
+if defined _vha_hmd5 call :LOG_EVENT "MD5 complementario de la IMAGEN adquirida en caliente = !_vha_hmd5! - !VMW_HOT_IMG!"
+if defined _vha_hsha1 call :LOG_EVENT "SHA-1 complementario de la IMAGEN adquirida en caliente = !_vha_hsha1! - !VMW_HOT_IMG!"
+if "!_vha_hel!"=="1" call :LOG_EVENT "Advertencia: no se pudo calcular el hash de la imagen adquirida en caliente con HashMyFiles - !VMW_HOT_IMG!"
 
 :: Si el hash no salio, este archivo NO puede seguir titulandose "autoritativo"
 :: ni acreditar integridad alguna: se declara la ausencia. Lo contrario es
@@ -12776,7 +12835,7 @@ if "!HV_BANG_PATH!"=="1" (
     call :LOG_EVENT "RECHAZADO: la ruta de destino de la adquisicion de discos Hyper-V contiene un signo de exclamacion."
     goto ASK_HV_DEST
 )
-call :VALIDATE_DEST_DIR "!hv_dest!"
+call :VALIDATE_DEST_DIR "!hv_dest!" hv_dest
 if not "!_VD_OK!"=="1" goto ASK_HV_DEST
 call :TRIM_DEST_SLASH hv_dest
 
@@ -13042,7 +13101,7 @@ set "hv_disk_dest=!HV_EVIDENCE!\Disks"
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Disks copied successfully to: !hv_disk_dest!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Discos copiados exitosamente a: !hv_disk_dest!!C_RESET!
 
-:: Verificación de integridad OPCIONAL (decisión del operador).
+:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09).
 :: El comodin incluye .avhd y .vhds: en una VM Gen1 con base .vhd (host 8.1/
 :: 2012R2, dentro del objetivo de compatibilidad) los diferenciales son .avhd y
 :: quedaban FUERA del hash aunque la pantalla anunciara "verificación de
@@ -13313,7 +13372,7 @@ if "!HV_BANG_PATH!"=="1" (
     call :LOG_EVENT "RECHAZADO: la ruta de destino del volcado de memoria Hyper-V contiene un signo de exclamacion."
     goto ASK_HVM_DEST
 )
-call :VALIDATE_DEST_DIR "!hvm_dest!"
+call :VALIDATE_DEST_DIR "!hvm_dest!" hvm_dest
 if not "!_VD_OK!"=="1" goto ASK_HVM_DEST
 call :TRIM_DEST_SLASH hvm_dest
 
@@ -13642,7 +13701,7 @@ if /i "!hvm_conv!"=="Y" set "hvm_conv=S"
 if /I "!hvm_conv!"=="S" call :HVM_CONVERT_RAW
 :HVM_SKIP_CONV
 
-:: Verificación de integridad OPCIONAL (decisión del operador). Incluye el .raw
+:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09). Incluye el .raw
 :: generado (si la conversión se realizo) ademas de los archivos de estado.
 call :HASH_EVIDENCE FOLDER "!HVM_EVIDENCE!\Memory" "*.bin,*.vsv,*.vmrs,*.VMRS,*.vmgs,*.raw" "!HVM_EVIDENCE!\Memory\hashes.txt" "HyperV_Memoria"
 
@@ -14185,7 +14244,7 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Consolidación completada: !hvc
 for /L %%i in (1,1,!hvc_cons_count!) do call :HVC_SHOW_CONS %%i
 call :LOG_EVENT "Consolidacion completada para !HV_VMNAME!: !hvc_cons_count! disco/s consolidado/s en !HV_CONS_DIR!. Cada cadena se fundio de la hoja a su raiz con Merge-VHD -DestinationPath y se verifico que la hoja desaparecio y que la raiz ya no declara padre."
 
-:: Verificación de integridad OPCIONAL (decisión del operador)
+:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 set "hvc_hash_path=!HV_CONS_DIR!\hashes.txt"
 call :HASH_EVIDENCE FOLDER "!HV_CONS_DIR!" "!hvc_cons_prefix!*.*" "!hvc_hash_path!" "HyperV_Consolidado"
 call :LOG_EVENT "Consolidacion finalizada: !HV_VMNAME!"
@@ -14378,7 +14437,7 @@ if "!HV_BANG_PATH!"=="1" (
     call :LOG_EVENT "RECHAZADO: la ruta de destino del clon completo Hyper-V contiene un signo de exclamacion."
     goto ASK_HVC_DEST
 )
-call :VALIDATE_DEST_DIR "!hvc_dest!"
+call :VALIDATE_DEST_DIR "!hvc_dest!" hvc_dest
 if not "!_VD_OK!"=="1" goto ASK_HVC_DEST
 call :TRIM_DEST_SLASH hvc_dest
 
@@ -14394,7 +14453,7 @@ echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Hashing original files before copying ^(integrity verification^)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Hasheando archivos originales antes de copiar ^(verificación de integridad^)...!C_RESET!
 call :LOG_EVENT "Clon completo Hyper-V iniciado: VM=!HVC_VMNAME! carpeta=!HVC_VMFOLDER!"
-call :HASH_EVIDENCE FOLDER "!HVC_VMFOLDER!" "*.vhdx,*.vhd,*.avhdx,*.vmcx,*.vmrs,*.xml,*.bin,*.vsv" "!HVC_EVIDENCE!\hashes_originales_PREcopia.sha256" "HyperV_Original_PreCopia_ClonCompleto"
+call :HASH_EVIDENCE FOLDER "!HVC_VMFOLDER!" "*.vhdx,*.vhd,*.vhds,*.avhdx,*.avhd,*.vmcx,*.vmrs,*.vmgs,*.xml,*.bin,*.vsv" "!HVC_EVIDENCE!\hashes_originales_PREcopia.sha256" "HyperV_Original_PreCopia_ClonCompleto"
 
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Copying complete VM ^(config + disks + checkpoints^)...!C_RESET!
@@ -14568,7 +14627,8 @@ echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hashing the ORIGIN after the copy (PRE/POST of the source)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hasheando el ORIGEN después de la copia (PRE/POST del origen)...!C_RESET!
 call :HASH_EVIDENCE FOLDER "!HVC_VMFOLDER!" "*.vhdx,*.vhd,*.vhds,*.avhdx,*.avhd,*.vmcx,*.vmrs,*.vmgs,*.xml,*.bin,*.vsv" "!HVC_EVIDENCE!\hashes_originales_POSTcopia.sha256" "HyperV_Original_PostCopia_ClonCompleto"
-call :LOG_EVENT "Clon completo Hyper-V: se registraron TRES listas de hash - origen PRE-copia, copia POST-copia y origen POST-copia. El framework NO las compara automaticamente: la comparacion archivo por archivo la debe hacer el analista."
+call :HASH3_CHECK "!HVC_EVIDENCE!"
+if "!_H3_OK!"=="1" call :LOG_EVENT "Clon completo Hyper-V: se registraron TRES listas de hash - origen PRE-copia, copia POST-copia y origen POST-copia. El framework NO las compara automaticamente: la comparacion archivo por archivo la debe hacer el analista."
 :: Alcance de las dos listas del ORIGEN: cubren la carpeta Path de la VM, no la
 :: union de ubicaciones. Los discos alojados en VirtualHardDiskPath quedan fuera
 :: de esas dos listas (si estan en la lista de la COPIA, que se toma sobre lo
@@ -14582,12 +14642,15 @@ call :LOG_EVENT "Alcance declarado: las listas de hash del ORIGEN del clon compl
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![FORENSIC NOTE] This clone is a WORKING COPY for interactive examination,!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![NOTA FORENSE] Este clon es una COPIA OPERATIVA para examen interactivo,!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!not a read-only image. Three hash lists were recorded: SOURCE before!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!no una imagen de solo lectura. Se registraron tres listas de hash:!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!copying, COPY after copying and SOURCE after copying. Compare them!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!ORIGEN antes de copiar, COPIA después y ORIGEN después. Compárelas!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!file by file: the framework does NOT compare them automatically.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!archivo por archivo: el framework NO las compara automáticamente.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!not a read-only image.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!no una imagen de solo lectura.!C_RESET!
+if "!_H3_OK!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Three hash lists were recorded: SOURCE before copying, COPY after!C_RESET!
+if "!_H3_OK!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Se registraron tres listas de hash: ORIGEN antes de copiar, COPIA!C_RESET!
+if "!_H3_OK!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!copying and SOURCE after copying. Compare them file by file:!C_RESET!
+if "!_H3_OK!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!después y ORIGEN después. Compárelas archivo por archivo:!C_RESET!
+if "!_H3_OK!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!the framework does NOT compare them automatically.!C_RESET!
+if "!_H3_OK!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!el framework NO las compara automáticamente.!C_RESET!
+if not "!_H3_OK!"=="1" call :HASH3_WARN "Hyper-V"
 echo.
 if defined HVC_IMPORT_HINT (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] To use it: import the copy in Hyper-V Manager with!C_RESET!
@@ -14831,7 +14894,7 @@ if not defined dk_fs_dest (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Using default destination: !DEFAULT_DEST!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Usando destino por defecto: !DEFAULT_DEST!!C_RESET!
 )
-call :VALIDATE_DEST_DIR "!dk_fs_dest!"
+call :VALIDATE_DEST_DIR "!dk_fs_dest!" dk_fs_dest
 if not "!_VD_OK!"=="1" goto ASK_DK_FS_DEST
 call :TRIM_DEST_SLASH dk_fs_dest
 
@@ -14893,7 +14956,7 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Size: !dk_tar_size! bytes!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Tamaño: !dk_tar_size! bytes!C_RESET!
 call :LOG_EVENT "Docker export completado: !dk_tar_path! (!dk_tar_size! bytes)"
 
-:: Verificación de integridad OPCIONAL (decisión del operador)
+:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 set "dk_hash_file=!DK_EVIDENCE!\hashes.txt"
 call :HASH_EVIDENCE FILE "!dk_tar_path!" "" "!dk_hash_file!" "Docker_Filesystem"
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Filesystem acquisition completed.!C_RESET!
@@ -14926,7 +14989,7 @@ if not defined dk_vol_dest (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Using default destination: !DEFAULT_DEST!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Usando destino por defecto: !DEFAULT_DEST!!C_RESET!
 )
-call :VALIDATE_DEST_DIR "!dk_vol_dest!"
+call :VALIDATE_DEST_DIR "!dk_vol_dest!" dk_vol_dest
 if not "!_VD_OK!"=="1" goto ASK_DK_VOL_DEST
 call :TRIM_DEST_SLASH dk_vol_dest
 
@@ -14998,7 +15061,7 @@ if defined dk_vol_abort (
     pause
     goto DK_MENU_SHOW
 )
-:: Verificación de integridad OPCIONAL (decisión del operador)
+:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 call :HASH_EVIDENCE FOLDER "!DK_EVIDENCE!\Volumes" "*" "!dk_hash_file!" "Docker_Volumenes"
 :: Mensaje HONESTO: no se afirma "completado" si algun volumen fallo. Se dice
 :: cuantos se copiaron de cuantos, para que el perito no crea que capturo todo.
@@ -15112,7 +15175,7 @@ if not defined dk_art_dest (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Using default destination: !DEFAULT_DEST!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Usando destino por defecto: !DEFAULT_DEST!!C_RESET!
 )
-call :VALIDATE_DEST_DIR "!dk_art_dest!"
+call :VALIDATE_DEST_DIR "!dk_art_dest!" dk_art_dest
 if not "!_VD_OK!"=="1" goto ASK_DK_ART_DEST
 call :TRIM_DEST_SLASH dk_art_dest
 
@@ -15670,7 +15733,7 @@ if not defined adb_dest (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Using default destination: !DEFAULT_DEST!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Usando destino por defecto: !DEFAULT_DEST!!C_RESET!
 )
-call :VALIDATE_DEST_DIR "!adb_dest!"
+call :VALIDATE_DEST_DIR "!adb_dest!" adb_dest
 if not "!_VD_OK!"=="1" goto ASK_ADB_DEST
 call :TRIM_DEST_SLASH adb_dest
 
@@ -15853,9 +15916,9 @@ call :ADB_PULL_RMEMPTY
 pause
 goto ADB_NAV_BROWSE
 :ADB_PULL_PARTIAL
-if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![WARNING] adb pull exited with code !ACQ_LAST_RAWRC!: PARTIAL copy ^(unreadable files^). What was copied is kept and hashed.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![AVISO] adb pull termino con el codigo !ACQ_LAST_RAWRC!: copia PARCIAL ^(archivos sin permiso de lectura^). Lo copiado se conserva y se hashea.!C_RESET!
-call :LOG_EVENT "ADB pull de !adb_pull_src!: codigo !ACQ_LAST_RAWRC!, copia PARCIAL (archivos sin permiso de lectura). Se conserva lo copiado: !adb_acq_dest!" "ADB_pull" "PARCIAL"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![WARNING] adb pull exited with code !ACQ_LAST_RAWRC!: PARTIAL copy ^(unreadable files or interrupted transfer^). What was copied is kept and hashed.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![AVISO] adb pull termino con el codigo !ACQ_LAST_RAWRC!: copia PARCIAL ^(archivos ilegibles o transferencia interrumpida^). Lo copiado se conserva y se hashea.!C_RESET!
+call :LOG_EVENT "ADB pull de !adb_pull_src!: codigo !ACQ_LAST_RAWRC!, copia PARCIAL (archivos ilegibles o transferencia interrumpida; adb no distingue la causa en su codigo). Se conserva lo copiado: !adb_acq_dest!" "ADB_pull" "PARCIAL"
 call :HASH_EVIDENCE FOLDER "!adb_acq_dest!" "*" "!adb_acq_dest!_PARCIAL_hashes.txt" "ADB_Logico_PARCIAL" PARCIAL
 pause
 goto ADB_NAV_BROWSE
@@ -16115,7 +16178,7 @@ if not defined qemu_out_dir (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Using default destination: !DERIV_DEST!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Usando destino por defecto: !DERIV_DEST!!C_RESET!
 )
-call :VALIDATE_DEST_DIR "!qemu_out_dir!"
+call :VALIDATE_DEST_DIR "!qemu_out_dir!" qemu_out_dir
 if not "!_VD_OK!"=="1" goto ASK_QEMU_OUT
 call :TRIM_DEST_SLASH qemu_out_dir
 if not exist "!qemu_out_dir!" mkdir "!qemu_out_dir!"
@@ -16422,9 +16485,8 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Verificando imagen convertid
 "!QEMU_IMG!" info -U "!qc_output!"
 echo.
 
-:: Paso 5: Hash SHA256 del destino (OPCIONAL - decisión del operador)
-:: El hash del ORIGEN (Paso 2) se mantiene SIEMPRE como control de integridad
-:: del proceso; el del destino (la evidencia convertida) es opcional.
+:: Paso 5: Hash del destino: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09).
+:: El del ORIGEN (Paso 2) se mantiene aparte, como control de integridad del proceso.
 set "qc_dst_hashes=!qc_dest_dir!\!qc_name!_destino_hashes.txt"
 call :HASH_EVIDENCE FILE "!qc_output!" "" "!qc_dst_hashes!" "QEMU_Destino"
 
@@ -16454,7 +16516,7 @@ echo. >> "!qc_report!"
 echo --- DESTINO --- >> "!qc_report!"
 echo Archivo:         !qc_output! >> "!qc_report!"
 echo Formato:         raw (.!qc_out_ext!) >> "!qc_report!"
-echo Hash:            ver !qc_dst_hashes! ^(opcional - decision del operador^) >> "!qc_report!"
+echo Hash:            ver !qc_dst_hashes! ^(SHA-256; MD5 o SHA-1 como extra si se eligieron^) >> "!qc_report!"
 echo. >> "!qc_report!"
 echo --- LINEA DE COMANDO EJECUTADA --- >> "!qc_report!"
 echo   "!QEMU_IMG!" convert -p -f !qc_fmt! -O raw -U -S 0 -t writeback "!qc_src!" "!qc_output!" >> "!qc_report!"

@@ -17,9 +17,9 @@ Presentaciones: **P** = `0 - Proyecto Final Forense.pptx` · **D** = `Defensa-AM
 | P s2, s4, s5, s6 | "hosts Windows y Linux" | "Host Windows; Linux fuera del alcance" | **Falsa** |
 | G s7 | "Linux basados en Debian" | Retirar | **Falsa** |
 | P s4 | "Registrar automáticamente la cadena de custodia" | "Registrar automáticamente diario y comandos, con sellado encadenado; traspasos y firmas se documentan aparte" | Exagerada |
-| P s4, s12, s18 | "cada artefacto se verifica con SHA-256", "garantizando su integridad" | "SHA-256 recomendado por defecto (el operador puede elegir otro u omitirlo, y queda registrado). Verificación origen-copia solo en dc3dd (flujo) y FTK Imager (`--verify`)" | **Falsa** |
+| P s4, s12, s18 | "cada artefacto se verifica con SHA-256", "garantizando su integridad" | "SHA-256 de cada artefacto, siempre (desde el 20/12/2026). Se compara con el origen en las imágenes de disco (relectura) y en la copia lógica (archivo por archivo); en la RAM, los contenedores y Android solo acredita que el archivo no cambió desde que se copió" | **Falsa** |
 | P s12 | "sin alterar la evidencia original" | "Sin escribir sobre el original, con alteraciones necesarias **declaradas**: driver de RAM, suspensión de VM, `docker exec`, temporales" | Exagerada |
-| P s6 | "sin móviles" | "Incluye extracción lógica Android vía ADB (no ejecutada en las pruebas)" | Inconsistente |
+| P s6 | "sin móviles" | "Incluye extracción lógica Android vía ADB (probada con un emulador, no con un teléfono físico)" | Inconsistente |
 | P s9, s12; D s6 | "logs del daemon", "docker save", "docker logs" | "docker export, cp, inspect, exec" | **Falsa** |
 | P s9 | MFT, USN, Prefetch, SRUM vía KAPE | Condicionar: "si se ejecuta KapeTriage con privilegios"; no hay ejecución completa documentada | No respaldada |
 | P s10 | "versión auditada" | "versión de los binarios empaquetados (manifiesto SHA-256); el inventario de cada sesión registra lo realmente ejecutado" | Aclarar |
@@ -48,6 +48,9 @@ del repositorio) recogen eso y además:
 - R s5: Hyper-V usa los cmdlets oficiales; la cadena WMI solo se usó para validar.
 
 Los originales y las copias del 23/11/2026 no se tocaron.
+
+La diapositiva 12 de esas copias finales es anterior al 20/12/2026 y todavía dice que el operador
+puede omitir el SHA-256: ya no es así (ver la fila "P s4, s12, s18").
 
 ## Frase sugerida para el sellado (defensa oral)
 

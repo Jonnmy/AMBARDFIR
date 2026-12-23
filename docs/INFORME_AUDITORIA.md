@@ -122,6 +122,10 @@ Después de quitar las limitaciones de diseño el 20–21/12/2026: Windows 5/5 e
 funcionales (59 de 59 con `qemu-img` real); Linux 54/54 y 4/4 en las mismas cinco distribuciones;
 9/9 de sellos cruzados.
 
+El 22/12/2026 repasé ese código y encontré fallos que las pruebas no veían (detalle en
+[CHANGELOG.md](../CHANGELOG.md)). El más serio: al copiar un solo archivo con `!` en el nombre no se
+copiaba nada y la copia salía COMPLETA. Arreglados y con prueba propia (F-57, F-58, F-60…F-62).
+
 ## Pendiente (está en LIMITACIONES.md)
 Todo esto cambia la forma de adquirir, así que no se toca sin que yo lo autorice:
 - ~~S-04 (hash antes y después del origen en los flujos de un solo disco)~~: corregido el 20/12/2026 para discos (relectura del origen);

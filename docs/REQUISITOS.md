@@ -33,7 +33,9 @@ Ver [HERRAMIENTAS_TERCEROS.md](HERRAMIENTAS_TERCEROS.md) (versiones, origen, lic
 - En un **medio externo** del examinador (no en el equipo analizado).
 - Ruta **corta** (KAPE contiene rutas internas de ~150 caracteres: durante la auditoría de la v3.1, 29 archivos superaban
   260 caracteres al colocar el proyecto en una carpeta profunda).
-- **Sin `!`** en la ruta (el framework se niega a arrancar desde v3.1). `&`, `^`, `'`, espacios, tildes y ñ están soportados.
+- **Sin `!`** en la ruta (el framework se niega a arrancar desde v3.1). `&`, `'`, paréntesis, espacios, tildes y ñ están
+  soportados. Con `^` o `%` arranca, pero la evidencia no se puede guardar dentro de esa ruta: el destino no admite
+  `!`, `%` ni `^`.
 
 ## Versión para Linux
 

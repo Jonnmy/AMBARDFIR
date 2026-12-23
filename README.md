@@ -79,7 +79,7 @@ instalado. Los resultados completos y los fallos que salieron están en
 
 ## Cómo usarlo
 
-Copia la carpeta a un USB o disco externo, en una ruta corta y sin `!`. No lo ejecutes desde el
+Copia la carpeta a un USB o disco externo, en una ruta corta y sin `!`, `%` ni `^`. No lo ejecutes desde el
 equipo que vas a analizar. Pon las herramientas que vayas a usar y arráncalo:
 
 ```bat
@@ -108,7 +108,11 @@ Más detalle en [INSTALACION](docs/INSTALACION.md), [USO](docs/USO.md) y, para L
 
 - El bloqueo de escritura es por software. No sustituye a un bloqueador físico.
 - Copiar la RAM con el equipo encendido nunca da una copia perfecta.
-- El hash viene activado, pero se puede quitar. Si lo quitas queda apuntado.
+- El SHA-256 se calcula siempre, pero solo prueba que lo copiado coincide con el original en las
+  imágenes de disco y en la copia lógica. En la RAM, los contenedores y Android prueba que el
+  archivo no ha cambiado desde que se copió.
+- VirtualBox reescribe la configuración (`.vbox`) de la VM original al copiar su disco. AMBARDFIR no
+  puede evitarlo: lo mide y lo deja en el diario.
 - Los sellos detectan cambios, pero alguien con acceso a todos los archivos podría rehacer la
   cadena entera. Por eso hay que apuntar el último hash fuera del equipo.
 

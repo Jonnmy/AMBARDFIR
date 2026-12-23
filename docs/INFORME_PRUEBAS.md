@@ -12,7 +12,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Estatico.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Funcional.ps1 [-OutDir <carpeta>]
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1
 ```
-Los resultados de la última campaña están en `Pruebas\resultados\`: `RESULTADOS_funcional_v31.txt` (Windows, 46 funcionales, 13/12/2026) y `RESULTADOS_linux_v31.txt` (Linux en WSL). Las rutas temporales y el nombre del equipo están anonimizados. Las estáticas y el manifiesto no guardan archivo: se repiten en segundos con los comandos de arriba (5/5 y 2584/0 el 12/12/2026; las estáticas, otra vez 5/5 el 13/12/2026).
+Los resultados de la última campaña están en `Pruebas\resultados\`: `RESULTADOS_funcional_v31.txt` (Windows, 62 funcionales, 22/12/2026) y `RESULTADOS_linux_v31.txt` (Linux en WSL: las 24 distribuciones del 29/11/2026 y la repetición del 22/12/2026 en cinco). Las rutas temporales y el nombre del equipo están anonimizados. Las estáticas y el manifiesto no guardan archivo: se repiten en segundos con los comandos de arriba (5/5 el 22/12/2026 y 2584/0 el 21/12/2026).
 
 ## 1. Pruebas automáticas
 
@@ -71,6 +71,22 @@ detecta el fallo. "—" quiere decir que eso no existía en la v3.0.
 | F-44 | KAPE: nombre saneado y carpeta ocupada (N8) | Líneas literales del módulo KAPE; carpeta con un archivo previo | Nombre saneado; carpeta ocupada rechazada y su contenido intacto | APROBADO | — |
 | F-45 | Reintento tras un fallo de imagen (N11) | Rutina literal `ADQ_RETRY_NEWNAME`; carpeta con una imagen parcial y su log | Carpeta y nombre nuevos con sufijo UTC; los archivos del intento fallido intactos | APROBADO | — |
 | F-46 | Conversión de Hyper-V sin sobrescribir (N5) | Comprobación literal del script y del .bat (la conversión real necesita el SDK de Windows y un estado guardado) | `CreateNew`, nombre nuevo si existe y `MARK_PARTIAL` tras un fallo | APROBADO | — |
+| F-47 | SHA-256 siempre (F-09) | Rutinas literales `HASH_EVIDENCE` y `ASK_HASH_ALGO` con cada opción del menú y con un modo heredado de versiones anteriores | SHA-256 en todos los casos; MD5 y SHA-1 solo añadidos | APROBADO | — |
+| F-48 | Opciones de robocopy (F-05/F-06) | Líneas literales; elevado, sin elevar, Windows anterior a 8, archivo suelto y raíz `C:` | `/DCOPY:DAT /XJ` siempre, `/B` solo elevado, raíz como `C:\.` | APROBADO | — |
+| F-49 | Copia lógica de una carpeta comparada con el origen | Bloque literal con robocopy y `source_hash.ps1` reales; nombres con `& ( ) % ! ^` y un punto de unión; un archivo alterado y otro borrado tras copiar | COMPLETA / PARCIAL con 2 / sin PowerShell, NO VERIFICADA | APROBADO | — |
+| F-50 | Relectura del origen (F-11/S-04) | `ADQ_SRC_REREAD` literal con un origen sintético: igual, distinto, vivo, con el log de dc3dd y ewfacquire, y omitida | COINCIDE / PARCIAL con testigo / no verificable / contra su log / omitida | APROBADO | — |
+| F-51 | Cerrojo de sellado entre sistemas | `journal_seal.ps1` real con un cerrojo vigente y otro caducado | Vigente: no se escribe el sello; caducado: se anota, se quita y se sella | APROBADO | — |
+| F-52 | Estado de la VM de VirtualBox (D-12) | Líneas literales con `VMState=` y `VMStateChangeTime=` | Solo se toma la clave exacta | APROBADO | — |
+| F-53 | Informe de hash con tilde y ñ en el nombre (D-16) | Rutinas literales con página de códigos 65001 | El hash se lee y se cuenta | APROBADO | — |
+| F-54 | Veredicto de `adb pull` | Líneas literales con las cuatro combinaciones de código y archivos copiados | AVISO / adquirido / PARCIAL / error | APROBADO | — |
+| F-55 | Código real de robocopy en los registros (O-1) | `:ACQUIRE` literal con el envoltorio real | 1 y 16 registrados tal cual | APROBADO | — |
+| F-56 | Una sola petición de UAC (D-13) | `launch_noctrlc.ps1` y el arranque del .bat con `RunAs` sustituido por un eco | No vuelve a pedir elevación | APROBADO | — |
+| F-57 | Discos padre en el clon completo de VirtualBox | Rutinas literales con un `VBoxManage` falso: cadena de tres discos con el base fuera de la carpeta, y otra a la que le falta un eslabón | El base se copia y se anota; con la cadena rota, clon INCOMPLETO | APROBADO | — |
+| F-58 | Huella del `.vbox` de la VM original | Rutina literal con archivos sintéticos: sin cambios, `.vbox-prev` reescrito y `.vbox` ausente | Sin cambios / ALTERACIÓN declarada / NO MEDIDO | APROBADO | — |
+| F-59 | Motor de Docker | `docker.exe` falso que responde, falla o se cuelga | Disponible / parado / cortado a los 8 s | APROBADO | — |
+| F-60 | Copia lógica de **un solo archivo** | Bloque literal con robocopy y `source_hash.ps1` reales: archivo en la raíz de una unidad (`subst`), nombre y carpeta con `! ^ % & ( )`, y un archivo que ya no está | COMPLETA / COMPLETA / NO VERIFICADA | APROBADO | — (con el código del 21/12: raíz, NO VERIFICADA; `!` en el nombre, COMPLETA sin haber copiado nada; `!` en la carpeta, NO VERIFICADA sin copiar) |
+| F-61 | "Tres listas de hash" de los clones completos | Rutina literal `HASH3_CHECK`: las tres, falta una, una sin motor y una incompleta | Solo se anuncian si están completas | APROBADO | — |
+| F-62 | Destino con `!`, `%` o `^` | `VALIDATE_DEST_DIR` literal | Rechazado; `& ( ) ' [ ]` y espacios, admitidos | APROBADO | — |
 | F-17 | Las pruebas no modifican el proyecto | Hash del .bat al inicio y al final | Iguales | APROBADO | APROBADO |
 | H-01 | Manifiesto de herramientas | `Verificar-Herramientas.ps1` | 2 584 coinciden, 0 incidencias | APROBADO | — |
 
@@ -79,6 +95,13 @@ Resultado final de la v3.1: **5/5 estáticas y 39/39 funcionales** (29/11/2026, 
 Después de la auditoría del 12–13/12/2026 (N1…N11, «Auditoría integral» en [INFORME_AUDITORIA.md](INFORME_AUDITORIA.md)): **5/5 estáticas y 45 de 46 funcionales**, 0 fallidas. La que falta es F-27, que no se ejecuta porque en el equipo no está `qemu-img.exe`. P-02 cuenta ahora 594 etiquetas. F-40…F-46 son nuevas. N3 (sellar los logs de ewfacquire y robocopy), W-07 y W-14 no tienen prueba propia: solo se comprobó que el resto sigue pasando.
 
 Después de los cambios del 20–21/12/2026 (SHA-256 siempre, copia lógica verificada, relectura del origen, cerrojo de sellado y los fallos de las pruebas reales del apartado 5.3): **5/5 estáticas y 58 de 59 funcionales** en el repositorio, 0 fallidas; P-02 cuenta 628 etiquetas. F-27 no se ejecuta en el repositorio porque no trae `qemu-img`; en una copia con las herramientas del paquete completo pasan **59 de 59**, F-27 con `qemu-img` real. F-47…F-59 son nuevas.
+
+El 22/12/2026 volví a revisar el código nuevo del 20–21/12 y salieron fallos que esas pruebas no
+cubrían, sobre todo en la copia lógica de un solo archivo (F-49 solo probaba carpetas). Después de
+arreglarlos: **5/5 estáticas y 61 de 62 funcionales** en el repositorio, 0 fallidas, y **62 de 62**
+en la copia con `qemu-img`; P-02 cuenta 631 etiquetas. F-60…F-62 son nuevas y F-57 y F-58 tienen
+más casos. Los clones de VMware y Hyper-V siguen sin probarse en real: su aviso de las tres listas
+solo tiene prueba funcional.
 
 ## 2. Pruebas de los especialistas (primera auditoría, código v3.0)
 

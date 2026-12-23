@@ -183,6 +183,9 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
     13/12/2026 (Windows) y el 20/12/2026 (Linux), si una escritura del diario falla después, se
     avisa una vez por archivo. (W-07, R-14)
 28. Rutas de instalación: no se admite `!`; rutas profundas pueden superar MAX_PATH dentro de KAPE.
+    Desde el 22/12/2026 un destino con `!`, `%` o `^` se rechaza, porque `cmd.exe` altera esos signos
+    y la evidencia acabaría en otra carpeta. En el **origen**, la copia lógica sí los admite; las VM
+    guardadas en una ruta con esos signos no están soportadas en Windows.
     Los nombres de salida tecleados se sanean (`^ % !` incluidos) y la base se recorta a 64
     caracteres conservando la extensión; el diario guarda el nombre original intacto. (R3-07 corregido)
 

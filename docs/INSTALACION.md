@@ -11,7 +11,8 @@ Esto es para Windows. Para Linux mira [LINUX.md](LINUX.md#2-instalación).
 - Usa un USB o disco externo en NTFS o exFAT con espacio para la evidencia. Si quieres, puedes
   tener las herramientas en uno y la evidencia en otro.
 - Copia el proyecto a una ruta corta en la raíz, por ejemplo `E:\AMBARDFIR\`.
-- La ruta no puede tener `!`. Si la tiene, AMBARDFIR no arranca.
+- La ruta no puede tener `!`. Si la tiene, AMBARDFIR no arranca. Evita también `%` y `^`: la carpeta
+  donde se guarda la evidencia no puede llevar ninguno de los tres.
 - Evita carpetas muy profundas: KAPE trae archivos con nombres muy largos.
 
 ## 2. Pon las herramientas

@@ -1,5 +1,33 @@
 # Cambios
 
+## 22/12/2026: arreglos sobre la v3.1.1 (sin cambiar de versión)
+
+Repasé el código del 20–21/12 y salieron fallos que las pruebas no cubrían. Todos son de Windows.
+
+- Copia lógica de un solo archivo:
+  - con `!` en el nombre se buscaba otro nombre, no se copiaba nada y la copia salía COMPLETA (0 de 0
+    archivos); con `!` en la carpeta tampoco copiaba, aunque quedaba NO VERIFICADA. Ahora se copia
+    bien, y si el archivo no se encuentra nunca sale COMPLETA;
+  - si el archivo estaba en la raíz de una unidad, la copia era correcta pero quedaba NO VERIFICADA.
+    Lo metí yo el 21/12 con el arreglo de `C:\.`;
+  - "subir un nivel" y el diario perdían los `!` de la ruta de origen.
+- Un destino con `!`, `%` o `^` se rechaza: `cmd.exe` altera esos signos y la evidencia acababa en
+  otra carpeta.
+- Clones completos: VMware y Hyper-V anunciaban tres listas de hash sin comprobar que existieran (con
+  una VM de VMware en uso falta la primera), y VirtualBox decía que faltaban "por decisión del
+  operador". Ahora se comprueba en los tres. En Hyper-V la lista de antes no incluía `.avhd`, `.vhds`
+  ni `.vmgs` y la de después sí.
+- Clon completo de VirtualBox: si falta un disco de la cadena, se dice en pantalla y en el diario que
+  el clon está INCOMPLETO.
+- Un `.vbox` que no se puede leer cuenta como NO MEDIDO, no como "sin cambios".
+- El informe de conversión de `qemu-img` ya no dice que el hash es opcional.
+- Documentación: el README, la lista para la defensa y la fe de erratas todavía decían que el hash se
+  podía quitar.
+- Pruebas: Windows 5/5 estáticas y 61 de 62 funcionales (62 de 62 con `qemu-img`). El código de
+  Linux no cambia; se repitieron sus pruebas en las mismas cinco distribuciones. Las funcionales de
+  Windows usan ahora su propio `%TEMP%` y el `PATH` de AMBARDFIR: lanzadas desde Git Bash, o dos a la
+  vez, daban fallos falsos.
+
 ## v3.1.1, 21/12/2026: fuera las limitaciones de diseño que se podían quitar
 
 La etiqueta `v3.1.1` marca este estado del repositorio; los menús siguen diciendo v3.1.

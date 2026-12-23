@@ -46,12 +46,18 @@ queda anotado en el diario.
 
 **Disco (3 → 1 o 2).** Eliges el disco o la partición, si está encendido o apagado, el destino (no
 puede ser el mismo disco) y el nombre (si la carpeta ya tiene archivos, no te deja). Luego la
-herramienta (dc3dd, dd, ewfacquire o FTK Imager), el formato, si quieres partir la imagen y el hash.
+herramienta (dc3dd, dd, ewfacquire o FTK Imager), el formato y si quieres partir la imagen. Al
+terminar vuelve a leer el disco de origen y lo compara con la imagen: con dd siempre; con las demás
+te lo pregunta (Enter = sí). Con un disco en uso esa comparación no es posible y se dice.
 
 **Copia lógica (3 → 3).** Buscas el archivo o la carpeta, eliges destino (te avisa si es el mismo
-volumen) y nombre, rellenas los datos de custodia y copia con robocopy (`/R:1 /W:1`). Si robocopy
-falla a medias, la copia se marca como parcial (`<nombre>_COPIA_PARCIAL.txt`) y te ofrece sacar el
-hash de lo que sí se copió.
+volumen) y nombre, rellenas los datos de custodia y copia con robocopy (`/R:1 /W:1`). Antes de
+copiar saca el SHA-256 de cada archivo del origen y al terminar lo compara con la copia: solo sale
+COMPLETA si coincide todo. Si falta o cambia algo, la copia se marca como parcial
+(`<nombre>_COPIA_PARCIAL.txt`) y se saca el hash de lo que sí se copió.
+
+En todos los módulos el SHA-256 se calcula siempre; solo eliges si añades MD5 o SHA-1. La ruta de
+destino no puede llevar `!`, `%` ni `^`.
 
 **Triaje (2).** KapeTriage, SANS_Triage u otro target, el origen, el destino (te avisa si es el
 mismo) y el formato: `.vhdx` o `.zip`. Ojo, es un triaje, no una copia completa del disco.

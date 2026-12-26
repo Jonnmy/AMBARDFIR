@@ -127,7 +127,7 @@ funcionales** en el repositorio, 0 fallidas, y **81 de 81** en la copia con las 
 F-76 no se ejecutan en el repositorio porque no trae `qemu-img`. P-02 cuenta 734 etiquetas. F-63…F-81
 son nuevas.
 
-Ese mismo día, después de repetir los módulos de VMs, Docker y ADB en real (apartado 5.6): **7/7
+Ese mismo día, después de repetir los módulos de VMs, Docker y ADB en real (v3.1.3, apartado 5.6): **7/7
 estáticas y 80 de 82 funcionales** en el repositorio, 0 fallidas, y **82 de 82** en la copia con las
 herramientas. P-02 cuenta 736 etiquetas. P-06, P-07 y F-82 son nuevas.
 
@@ -160,10 +160,8 @@ Un tercer revisor miró, sin darlos por buenos, los arreglos que había autoriza
 
 ## 4. Lo que no se probó
 
-- Los arreglos de la v3.1.2 en VMware, VirtualBox, Hyper-V, Docker y ADB, contra VMs, contenedores y
-  un dispositivo de verdad. Los módulos sí se probaron en real antes (apartados 5.3 y 5.4). El
-  26/12/2026 no se pudieron repetir: la virtualización estaba apagada en la BIOS y las VMs de prueba
-  ya no estaban en el equipo.
+- Un teléfono Android físico (los módulos de Android se probaron con el emulador) y un disco físico
+  conectado a una VM de Hyper-V.
 - PowerShell 2.0 / Windows 7 (no se puede instalar en Windows 11; solo el análisis estático P-05).
 - Cerrar la ventana a mitad de una adquisición real (en el apartado 5 está lo que se hizo con discos
   virtuales).
@@ -360,7 +358,7 @@ Android 11. Los SHA-256 se calcularon aparte con otra herramienta.
 | RW-08p | Docker sin `7zr.exe` | No hace el `.7z`, lo dice, y los archivos sueltos llevan hash | APROBADO |
 | RW-08q | Sellos de las 17 sesiones | CORRECTO en todas; detecta un byte cambiado a propósito y avisa de una sesión cortada a la fuerza | APROBADO |
 
-Cada fallo se repitió con el código ya arreglado. El resto de VMware e Hyper-V se probó antes de los
+Cada fallo se repitió con el código ya arreglado, que es el de la v3.1.3. El resto de VMware e Hyper-V se probó antes de los
 últimos cambios, que no tocan esas partes.
 
 Detalles que se quedan como están: Hyper-V pregunta por consolidar aunque no haya discos diferenciales,

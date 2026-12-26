@@ -1,4 +1,4 @@
-# AMBARDFIR Windows - Test-Funcional.ps1 (26/12/2026, codigo posterior a la v3.1.2, Windows 11 Pro 10.0.26300, consola elevada)
+# AMBARDFIR Windows - Test-Funcional.ps1 (26/12/2026, codigo de la v3.1.3, Windows 11 Pro 10.0.26300, consola elevada)
 # AMBARDFIR.bat SHA-256 6EBF0F877966A8BEE53C943326655EE9DA609A16F5E75CBB9CF41A1D5BB58345
 # Rutas temporales como <temporal>; equipo y usuario como <equipo> y <usuario>.
 # Lanzada por partes a la vez (F-01 a F-62 juntas y cada bloque nuevo aparte); aqui van en orden.

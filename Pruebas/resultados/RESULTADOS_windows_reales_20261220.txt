@@ -109,7 +109,7 @@ RW-07h (despues) | Lo mismo con el arreglo | Tras 8 s sin contestar, robocopy se
 # ======================================================================================================================
 # VMs, Docker y ADB otra vez, 26/12/2026 (sobre la v3.1.2)
 # ======================================================================================================================
-# Codigo final: AMBARDFIR.bat SHA-256 6EBF0F877966A8BEE53C943326655EE9DA609A16F5E75CBB9CF41A1D5BB58345. Cada fallo se repitio con el codigo ya arreglado;
+# Codigo final (v3.1.3): AMBARDFIR.bat SHA-256 6EBF0F877966A8BEE53C943326655EE9DA609A16F5E75CBB9CF41A1D5BB58345. Cada fallo se repitio con el codigo ya arreglado;
 #   el resto de VMware e Hyper-V se probo antes de los ultimos cambios, que no tocan esas partes.
 # Mismo arnes ConPTY, consola elevada. VMware Workstation 26.0.1, VirtualBox 7.2.22r175245, Hyper-V, Docker 29.10.1 y emulador de
 #   Android 11 en WSL. VMs y contenedores creados para la prueba; no se toco ningun disco fisico, USB ni la RAM del equipo.

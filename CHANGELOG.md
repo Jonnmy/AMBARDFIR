@@ -1,6 +1,8 @@
 # Cambios
 
-## 26/12/2026: repetición en real sobre la v3.1.2 (sin cambiar de versión)
+## v3.1.3, 26/12/2026: VMs, Docker y Android repetidos en real
+
+La etiqueta `v3.1.3` marca este estado del repositorio; los menús siguen diciendo v3.1.
 
 Con la virtualización activada en la BIOS pude repetir contra VMs, contenedores y un emulador de Android
 de verdad lo que en la v3.1.2 solo estaba probado con herramientas simuladas. Casi todo aguantó, pero
@@ -29,7 +31,7 @@ Pruebas:
 
 ## v3.1.2, 26/12/2026: revisión completa de las dos versiones
 
-La etiqueta `v3.1.2` marca este estado del repositorio; los menús siguen diciendo v3.1.
+La etiqueta `v3.1.2` marca ese estado del repositorio.
 
 Revisé el código entero buscando casos en los que AMBARDFIR decía que algo estaba bien sin haberlo
 comprobado, o en los que una evidencia podía pisar a otra. Salieron bastantes, casi todos en los

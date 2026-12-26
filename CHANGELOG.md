@@ -1,12 +1,26 @@
 # Cambios
 
-## v3.1.3, 26/12/2026: VMs, Docker y Android repetidos en real
+Desde la v3.1, cada versión tiene su etiqueta en Git. El programa muestra «v3.1» en toda la serie 3.1.x.
 
-La etiqueta `v3.1.3` marca este estado del repositorio; los menús siguen diciendo v3.1.
+Los códigos (W-01, S-20, RR-05…) identifican hallazgos y los usan también los comentarios del código. Los
+RR se explican en los arreglos del 28/11/2026; los principales de los demás, en
+[docs/INFORME_AUDITORIA.md](docs/INFORME_AUDITORIA.md).
 
-Con la virtualización activada en la BIOS pude repetir contra VMs, contenedores y un emulador de Android
-de verdad lo que en la v3.1.2 solo estaba probado con herramientas simuladas. Casi todo aguantó, pero
-salieron seis fallos de Windows que las pruebas simuladas no veían:
+## Sin versión nueva
+
+Solo documentación; el programa es el de la v3.1.3.
+
+- README y guías reescritos y contrastados con el código. Se corrigen, entre otros, el nombre por defecto del
+  volcado de RAM, las herramientas disponibles para una partición, el alcance de la revisión de cifrado en
+  Windows y los casos en los que no se comprueba el destino.
+- LIMITACIONES describe el estado actual y separa lo que está sin probar.
+- Se retiran las notas de preparación de la defensa.
+
+## v3.1.3 (26/12/2026)
+
+En la v3.1.2, los arreglos de VMware, VirtualBox, Hyper-V, Docker y Android solo se habían probado con
+herramientas simuladas. Al repetirlos contra VMs, contenedores y un emulador salieron seis fallos en la
+versión de Windows:
 
 - VirtualBox: ni la memoria de una VM guardada (`.sav`) ni los archivos de sus snapshots se copiaban
   nunca. AMBARDFIR le preguntaba a VBoxManage por `SnapshotFolder` y la propiedad se llama `SnapFldr`.
@@ -25,17 +39,15 @@ Pruebas:
   nuevas, y F-68, F-69 y F-75 tienen más casos. P-06 y P-07 buscan en todo el código los dos errores de
   batch que causaban el cierre y los avisos perdidos.
 - Linux: 68/68 funcionales y 5/5 de CTRL+C en Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y
-  Arch, esta vez en WSL 2, y las adquisiciones con dispositivos loop. No hubo que tocar el código.
+  Arch, en WSL 2, y las adquisiciones con dispositivos loop. El código de Linux no cambia.
 - En real: VMware, VirtualBox, Hyper-V, Docker y el emulador de Android en Windows; Docker, Podman, KVM,
   LUKS y el emulador en Linux. La lista está en [INFORME_PRUEBAS.md](docs/INFORME_PRUEBAS.md), apartado 5.6.
 
-## v3.1.2, 26/12/2026: revisión completa de las dos versiones
+## v3.1.2 (26/12/2026)
 
-La etiqueta `v3.1.2` marca ese estado del repositorio.
-
-Revisé el código entero buscando casos en los que AMBARDFIR decía que algo estaba bien sin haberlo
-comprobado, o en los que una evidencia podía pisar a otra. Salieron bastantes, casi todos en los
-módulos que menos había probado en real.
+Revisión completa del código en busca de casos en los que AMBARDFIR daba algo por bueno sin haberlo
+comprobado, o en los que una evidencia podía sobrescribir a otra. La mayoría estaba en los módulos con
+menos pruebas reales.
 
 Windows:
 
@@ -99,19 +111,17 @@ Pruebas:
   FTK Imager), el bloqueo del destino y el CTRL+C repetido.
 - Los arreglos de VMware, VirtualBox, Hyper-V, Docker y ADB solo están probados con herramientas
   simuladas o con archivos de prueba. Falta repetirlos con VMs de verdad.
-- Los informes decían que VMware, Hyper-V y Docker nunca se habían probado en Windows. Sí los probé el
-  13/12/2026, y con VMware y Hyper-V salieron fallos. Está corregido.
 
-## 22/12/2026: arreglos sobre la v3.1.1 (sin cambiar de versión)
+### Arreglos del 22/12/2026
 
-Repasé el código del 20–21/12 y salieron fallos que las pruebas no cubrían. Todos son de Windows.
+Fallos de la v3.1.1 que sus pruebas no cubrían, todos en Windows:
 
 - Copia lógica de un solo archivo:
   - con `!` en el nombre se buscaba otro nombre, no se copiaba nada y la copia salía COMPLETA (0 de 0
     archivos); con `!` en la carpeta tampoco copiaba, aunque quedaba NO VERIFICADA. Ahora se copia
     bien, y si el archivo no se encuentra nunca sale COMPLETA;
   - si el archivo estaba en la raíz de una unidad, la copia era correcta pero quedaba NO VERIFICADA.
-    Lo metí yo el 21/12 con el arreglo de `C:\.`;
+    Era una regresión del arreglo de `C:\.` del 21/12;
   - "subir un nivel" y el diario perdían los `!` de la ruta de origen.
 - Un destino con `!`, `%` o `^` se rechaza: `cmd.exe` altera esos signos y la evidencia acababa en
   otra carpeta.
@@ -123,17 +133,13 @@ Repasé el código del 20–21/12 y salieron fallos que las pruebas no cubrían.
   el clon está INCOMPLETO.
 - Un `.vbox` que no se puede leer cuenta como NO MEDIDO, no como "sin cambios".
 - El informe de conversión de `qemu-img` ya no dice que el hash es opcional.
-- Documentación: el README, la lista para la defensa y la fe de erratas todavía decían que el hash se
-  podía quitar.
 - Pruebas: Windows 5/5 estáticas y 61 de 62 funcionales (62 de 62 con `qemu-img`). El código de
   Linux no cambia; se repitieron sus pruebas en las mismas cinco distribuciones. Las funcionales de
   Windows usan ahora su propio `%TEMP%` y el `PATH` de AMBARDFIR: lanzadas desde Git Bash, o dos a la
-  vez, daban fallos falsos. En real repetí la copia de un solo archivo, el rechazo del destino y el
+  vez, daban fallos falsos. En real se repitió la copia de un solo archivo, el rechazo del destino y el
   clon completo de VirtualBox, con la cadena entera y con un disco de menos.
 
-## v3.1.1, 21/12/2026: fuera las limitaciones de diseño que se podían quitar
-
-La etiqueta `v3.1.1` marca este estado del repositorio; los menús siguen diciendo v3.1.
+## v3.1.1 (21/12/2026)
 
 - SHA-256 siempre, en Windows y en Linux. MD5 y SHA-1 solo como hashes extra; ya no hay opción de
   no hashear.
@@ -171,9 +177,9 @@ La etiqueta `v3.1.1` marca este estado del repositorio; los menús siguen dicien
   4/4 en Debian, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch; sellos cruzados 9/9. Dos pruebas
   de Linux usaban `cmp`, que Arch no trae sin diffutils: ahora comparan con bash.
 
-## 13/12/2026: arreglos de la auditoría integral (sin cambiar de versión)
+### Arreglos del 13/12/2026
 
-Revisé otra vez las dos versiones y arreglé lo que salió. Detalle en
+Resultado de la revisión del 12 y 13/12/2026 (N1…N11 en Windows, L1…L15 en Linux). Detalle en
 [docs/INFORME_AUDITORIA.md](docs/INFORME_AUDITORIA.md), apartado «Auditoría integral».
 
 - Windows:
@@ -203,14 +209,15 @@ Revisé otra vez las dos versiones y arreglé lo que salió. Detalle en
   4/4 en cinco distribuciones; sellos cruzados 7/7. El resumen de `Test-Funcional.ps1` ya no cuenta
   como aprobadas las pruebas que no se ejecutan.
 
-## v3.1, 29/11/2026: versión para Linux
+## v3.1 (29/11/2026)
 
-Nueva carpeta `Linux/`. Es AMBARDFIR para Linux: bash 4+, coreutils (o busybox) y util-linux, sin
-depender de ninguna distribución. Tiene los mismos menús y protecciones que la de Windows, pero con
-herramientas de Linux. Todo explicado en [docs/LINUX.md](docs/LINUX.md).
+### Versión para Linux
 
-- Diario en UTC con el examinador y registro de comandos con el código de salida real, en el mismo
-  formato que Windows. Inventario SHA-256 de las herramientas y del propio código. Cada herramienta
+Nueva carpeta `Linux/`: los mismos menús y protecciones que en Windows, en bash 4+ y con herramientas de
+Linux, sin depender de una distribución concreta. Ver [docs/LINUX.md](docs/LINUX.md).
+
+- Diario en UTC con el examinador, en el mismo formato que Windows, y registro de comandos con el código
+  de salida real. Inventario SHA-256 de las herramientas y del propio código. Cada herramienta
   indica si viene de tu medio o del sistema analizado.
 - Sellos encadenados compatibles byte a byte con `journal_seal.ps1`. Una cadena puede mezclar sellos
   de los dos sistemas y cada uno verifica los del otro (`Test-SellosCruzados.ps1`).
@@ -247,7 +254,7 @@ herramientas de Linux. Todo explicado en [docs/LINUX.md](docs/LINUX.md).
     la de fuera.
   - Repetir la adquisición del mismo objetivo sobrescribía metadatos ya sellados de VMs, contenedores
     y Android. Para eso está ahora `prefijo_unico`.
-  - `adb shell` se comía lo que escribía el examinador.
+  - `adb shell` consumía lo que escribía el examinador.
   - Un `adb pull` sin permiso (código 0, "0 files pulled") se daba por bueno.
 - `acquire` le pasa `</dev/null` a la herramienta en los dos modos (`setsid -w` y `set -m`).
 - Nueva prueba `Linux/Pruebas/test_interrupcion.sh`, que hace un CTRL+C real desde un terminal:
@@ -261,14 +268,10 @@ herramientas de Linux. Todo explicado en [docs/LINUX.md](docs/LINUX.md).
 - `.gitattributes`: `*.sh` y `*.py` con LF. `.gitignore`: ignora `Linux/herramientas/*` menos su
   README.
 
-## v3.1, 29/11/2026: fusión con mi repositorio
+### Fusión de las dos líneas de desarrollo (29/11/2026)
 
-En este repositorio (https://github.com/Jonnmy/AMBARDFIR) tenía 3 commits del 16/10/2026 con
-arreglos posteriores a la versión que se auditó (la del 20/08/2026), y la v3.1 no los tenía. Los
-fusioné a tres bandas (base = versión auditada, v3.1 y repo). La copia de antes de la fusión está en
-`_respaldo_v31_prefusion_20261129`.
-
-Lo que entra del repositorio:
+La auditoría partió de la versión del 20/08/2026 y este repositorio ya tenía arreglos posteriores, del
+16/10/2026. Se fusionaron las dos líneas. Lo que entra del repositorio:
 - `cmd /d` (sin el AutoRun del registro) al sacar la secuencia ESC, al relanzar en OpenConsole, en
   `launch_noctrlc.ps1`, en `forensic_wrapper.ps1` y en el camino sin PowerShell de `:ACQUIRE`.
 - KAPE: el origen se normaliza (`C` o `C:\` pasan a `C:`) y un destino en el mismo volumen que el
@@ -288,19 +291,17 @@ Lo que entra del repositorio:
   buscar discos virtuales (los .vhdx salían dos veces) y `findstr` con "bytes libres" para Windows en
   español.
 
-Donde los dos arreglaban lo mismo me quedé con la v3.1: auto-elevación (ruta por entorno), menú de
+Donde las dos arreglaban lo mismo se conserva la v3.1: auto-elevación (ruta por entorno), menú de
 KAPE (ruta del resultado por argumento), adquisición en caliente de VMware (nunca se borra una imagen
 anterior, R-F09), Hyper-V, ADB, subir de carpeta en Docker/ADB y `:TIMEDIFF`. El aviso
 `:RAM_DEST_SYSDRIVE` del repositorio no entra: el de la v3.1 en ese mismo punto ya cubre el caso,
 además del UNC al propio equipo, y con los dos preguntaba lo mismo dos veces.
 
-## v3.1, 28/11/2026: arreglos de las pruebas reales en mi equipo
+### Arreglos de las primeras pruebas reales (28/11/2026)
 
-Lo que salió al adquirir de verdad la RAM (32 GB), un USB de 62 GB y dos discos virtuales de prueba.
-Los detalles están en [docs/INFORME_PRUEBAS.md](docs/INFORME_PRUEBAS.md), apartado 5. Los códigos
-RR-xx son de estas pruebas reales y no tienen que ver con los R-xx de la segunda auditoría. Los que
-cambian comprobaciones o resultados de la adquisición (RR-01, RR-02 y de RR-05 a RR-08) los revisé y
-autoricé antes de aplicarlos. Ninguno cambia lo que lee o escribe una herramienta de imagen.
+Salieron al adquirir la RAM de un equipo de 32 GB, un USB de 62 GB y dos discos virtuales de prueba
+([docs/INFORME_PRUEBAS.md](docs/INFORME_PRUEBAS.md), apartado 5). Los códigos RR-xx no tienen que ver con
+los R-xx de la segunda auditoría. Ninguno cambia lo que lee o escribe una herramienta de imagen.
 
 - **RR-01** Espacio libre y tamaño de partición sin wmic (Windows 11 reciente). La consulta
   `-Filter \"DeviceID='X:'\"` dentro de `for /f` volvía vacía y el aviso decía "NO se pudo
@@ -313,10 +314,10 @@ autoricé antes de aplicarlos. Ninguno cambia lo que lee o escribe una herramien
 - **RR-03** El diario decía que ponía el examinador "en cada asiento", pero solo ponía la cuenta del
   sistema. Ahora la cabecera lleva `[Examinador: …]`. Prueba F-31 ampliada.
 - **RR-04** (solo textos) El menú y el diario decían que el `.E01` guardaba un "SHA-256 interno" y
-  que ewfverify comprobaba "los digests guardados", SHA-256 incluido. Lo medí con `ewfinfo` y
+  que ewfverify comprobaba "los digests guardados", SHA-256 incluido. Medido con `ewfinfo` y
   `ewfverify` 20230405 sobre el E01 real: en EWF1 el contenedor solo guarda MD5, y el SHA-256 queda en
-  los logs. También cambié "contenedor comprimido" (falso con `-c none`) por "contenedor EWF".
-- **RR-05** KAPE daba éxito cuando no había copiado nada. En mi equipo, KAPE 1.3.0.2 salió con
+  los logs. También se cambia "contenedor comprimido" (falso con `-c none`) por "contenedor EWF".
+- **RR-05** KAPE daba éxito cuando no había copiado nada. En el equipo de pruebas, KAPE 1.3.0.2 salió con
   código 0 después de copiar 0 de 1 319 archivos (su librería RawDiskLib respondía "Solicitud no
   compatible" en Windows 11 build 26300). Dejó un zip de 1 151 bytes y AMBARDFIR decía "Extracción
   completada exitosamente". Ahora el resultado sale del recuento del ConsoleLog ("Copied X out of Y
@@ -326,7 +327,7 @@ autoricé antes de aplicarlos. Ninguno cambia lo que lee o escribe una herramien
   leer el origen) con el que ewfverify apuntó en el suyo (al releer el contenedor): COINCIDENTE,
   DISTINTO o NO comparado. Solo lee los logs. Prueba F-35.
 - **RR-06** (grave) Si el destino terminaba en barra, como la raíz de una unidad (`E:\`), la ruta
-  quedaba `E:\\Host\…`, y con doble barra cmd falla en `dir`, `del` y `ren`. Lo medí en un disco
+  quedaba `E:\\Host\…`, y con doble barra cmd falla en `dir`, `del` y `ren`. Medido en un disco
   virtual: la protección contra sobrescritura (W-01) no veía la imagen anterior y quedaba un
   `_test_write.tmp` en la carpeta de la evidencia. Ahora la barra final se quita después de validar
   el destino, en los 21 sitios donde se pide uno. Prueba F-36.
@@ -338,14 +339,14 @@ autoricé antes de aplicarlos. Ninguno cambia lo que lee o escribe una herramien
   `<nombre>_PARCIAL_<fechaUTC>.txt` con los archivos y sus tamaños. La imagen no se renombra ni se
   toca. Prueba F-37.
 
-## v3.1, 15/11/2026: auditoría
+### Auditoría de la v3.0 (15–23/11/2026)
 
-Punto de partida: `ProyectoFinal.rar` (SHA-256 `580E6C88977316CF95007EF77569DB4BC6180EF1F198745F60CB5A188CA6C7B1`)
-y `AMBARDFIR.bat` v3.0 (SHA-256 `F07ED4E45FE4BFB423BC469B99A8633C483960FE5D867134BC7714ECA1CB5ADA`).
+Punto de partida: `AMBARDFIR.bat` v3.0 (SHA-256
+`F07ED4E45FE4BFB423BC469B99A8633C483960FE5D867134BC7714ECA1CB5ADA`).
 Cada cambio en el código lleva la marca `[v3.1 - AUD <ID>]` con el código del hallazgo en
 [docs/INFORME_AUDITORIA.md](docs/INFORME_AUDITORIA.md).
 
-### Adquisición (cambios que autoricé yo)
+#### Adquisición
 - **W-01** Ya no se sobrescribe nada. En la RAM (incluidos los `.bin/.json` de DumpIt), en la imagen
   de disco (si la carpeta de la imagen no está vacía) y en la copia lógica (si el nombre ya existe).
   En RAM, si `memdump.raw` existe, el nombre por defecto pasa a `memdump_<fechaUTC>.raw`. Antes un
@@ -353,9 +354,9 @@ Cada cambio en el código lleva la marca `[v3.1 - AUD <ID>]` con el código del 
   como el nuevo.
 - **F-04** robocopy con `/R:1 /W:1` (antes, ante un archivo bloqueado, reintentaba 1 000 000 de
   veces cada 30 s). Si la copia falla a medias se marca como PARCIAL (`<nombre>_COPIA_PARCIAL.txt`)
-  y te ofrece hashear lo copiado.
+  y ofrece calcular el hash de lo copiado.
 - **F-03/W-06** Nueva subrutina `:WARN_DEST_SAME_VOLUME`: en RAM, copia lógica y KAPE, si el destino
-  está en el mismo volumen que el origen te avisa y te pide confirmar, y queda apuntado.
+  está en el mismo volumen que el origen avisa y pide confirmar, y queda registrado.
 - **R-F05** Copia lógica: si el destino está dentro de la carpeta de origen, se bloquea (robocopy se
   metía en un bucle sin fin).
 - **R-F06/R-F07** Cortar la copia lógica con CTRL+C también la marca como PARCIAL. El aviso dice si
@@ -371,7 +372,7 @@ Cada cambio en el código lleva la marca `[v3.1 - AUD <ID>]` con el código del 
   escapar), el sellado (de R-04 a R-08 y de R-F01 a R-F04) y quitados los números de cláusula que no
   se podían comprobar (R-F16).
 
-### Tercer lote (autorizado por mí) y tercera revisión
+#### Tercer lote
 - **S-05** Si QEMU o VMware en caliente se quedan a medias, la salida se renombra a `_PARCIAL`; si
   no se puede renombrar, se deja un `.PARCIAL.txt` (R3-04).
 - **S-06** Se comprueba el espacio libre antes de QEMU, de VMware en caliente (antes del snapshot,
@@ -386,7 +387,7 @@ Cada cambio en el código lleva la marca `[v3.1 - AUD <ID>]` con el código del 
 - R-10, R-13, R-14, R-16, W-19, R3-08, R3-10, R3-11 y R3-12: robustez y compatibilidad (detalle en
   INFORME_AUDITORIA).
 
-### Cuarto lote (23/11/2026, sin cambiar cómo se adquiere)
+#### Cuarto lote (23/11/2026, sin cambiar cómo se adquiere)
 - **R3-07** Nombres de salida: se leen por variable, se limpian `^ % !` y se conserva la extensión
   al recortar. El diario guarda el nombre original tal cual (`LOG_EVENT "*"`).
 - **R3-05** El log de errores de qemu-img y T_inicio/T_fin siguen al archivo renombrado `_PARCIAL`.
@@ -398,9 +399,8 @@ Cada cambio en el código lleva la marca `[v3.1 - AUD <ID>]` con el código del 
 - Pruebas: P-05 (compatibilidad con PS 2.0, solo estática) y F-31; F-15, F-22, F-25 y F-26
   ampliadas.
 - Referencias: comprobada en la web del NIST la autoría de NIST SP 800-101 Rev. 1.
-- Diapositivas: copias corregidas fuera del repositorio (los originales no se tocaron).
 
-### Seguridad
+#### Seguridad
 - **S-01** Sonda de VMDK de VMware: la ruta (que la controla quien preparó la evidencia) ya no se
   mete dentro de un texto de PowerShell; se pasa por una variable de entorno. Con el original se
   pudo ejecutar código (prueba F-11).
@@ -420,7 +420,7 @@ Cada cambio en el código lleva la marca `[v3.1 - AUD <ID>]` con el código del 
 - **W-15** Menú de KAPE: script temporal con GUID y `-NoProfile` (antes cargaba el perfil de
   PowerShell del equipo como administrador).
 
-### Registros
+#### Registros
 - **F-01** Nuevos `Sistema\lib\journal_seal.ps1` y `Verificar-Sellos.bat`: sellos encadenados
   (SHA-256) del diario global, el diario raíz, el registro de comandos, el inventario y el diario de
   la evidencia, después de cada adquisición y al salir. Van en `Forensic_Seals.jsonl`.
@@ -434,15 +434,14 @@ Cada cambio en el código lleva la marca `[v3.1 - AUD <ID>]` con el código del 
 - **S-07/W-12** `SANITIZE_SEG` neutraliza `..` y nombres reservados (CON, NUL, COM1…).
 - **S-09** `hv_savedstate_to_raw.ps1` escribe `.raw.sha256` y `.raw.info.txt` en UTF-8.
 
-### Compatibilidad
+#### Compatibilidad
 - **W-17** Sin `var` en el C# que compila Add-Type (para PowerShell 2.0 / Windows 7). No está
   probado en PS 2.0.
 
-### Otros
+#### Otros
 - Versión 3.1 en el título y la cabecera. `AMBARDFIR.bat` pasado a CRLF.
 - Pruebas que se pueden repetir en `Pruebas\` y documentación en `docs\`.
-- Quitados de la entrega: logs de mis ejecuciones reales, `ConsoleLog` de KAPE, `Validacion_*.txt`,
-  `HashMyFiles.cfg` y `resultado.txt` (tenían nombres de equipo, usuarios y rutas personales).
 
-## v3.0, agosto de 2026
-La versión que presenté al principio (`ProyectoFinal.rar`).
+## v3.0 (agosto de 2026)
+
+Primera versión completa, solo para Windows.

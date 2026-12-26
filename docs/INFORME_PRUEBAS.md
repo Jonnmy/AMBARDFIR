@@ -1,10 +1,11 @@
-# Pruebas de la v3.1
+# Pruebas de la serie v3.1
 
 Fechas: 15/11/2026; cuarto lote, 23/11/2026. Entorno: Windows 11 Pro build 26300, PowerShell 5.1,
-sin permisos de administrador y sin VMware/VirtualBox/Hyper-V/Docker/adb instalados. Las pruebas de
+sin permisos de administrador y sin VMware/VirtualBox/Hyper-V/Docker/adb instalados al principio
+(desde el 13/12/2026 sí lo estaban, apartados 5.3 a 5.6). Las pruebas de
 los apartados 1 a 4 no ejecutan ninguna herramienta de adquisición, no piden administrador ni tocan
 ningún disco: todo pasa en una carpeta temporal aparte. Las adquisiciones reales (RAM, USB, discos
-virtuales), hechas como administrador y con mi autorización, están en el apartado 5.
+virtuales), hechas como administrador, están en el apartado 5.
 
 Para repetirlas:
 ```
@@ -110,7 +111,7 @@ detecta el fallo. "—" quiere decir que eso no existía en la v3.0.
 | F-17 | Las pruebas no modifican el proyecto | Hash del .bat al inicio y al final | Iguales | APROBADO | APROBADO |
 | H-01 | Manifiesto de herramientas | `Verificar-Herramientas.ps1` | 2 584 coinciden, 0 incidencias | APROBADO | — |
 
-Resultado final de la v3.1: **5/5 estáticas y 39/39 funcionales** (29/11/2026, después de la fusión con mi repositorio; antes, el 28/11/2026, después de los arreglos de las pruebas reales, RR-05…RR-08 incluidos). P-02 cuenta 585 etiquetas: la fusión añade `SANITIZE_NAME_IN` y `VBOX_PARSE_VM_LINE_IN` y quita `TIH_HMF`, `TIH_PS` y `TIH_CHECK` (el inventario ya no tiene plan B con PowerShell).
+Resultado final de la v3.1: **5/5 estáticas y 39/39 funcionales** (29/11/2026, después de la fusión; antes, el 28/11/2026, después de los arreglos de las pruebas reales, RR-05…RR-08 incluidos). P-02 cuenta 585 etiquetas: la fusión añade `SANITIZE_NAME_IN` y `VBOX_PARSE_VM_LINE_IN` y quita `TIH_HMF`, `TIH_PS` y `TIH_CHECK` (el inventario ya no tiene plan B con PowerShell).
 
 Después de la auditoría del 12–13/12/2026 (N1…N11, «Auditoría integral» en [INFORME_AUDITORIA.md](INFORME_AUDITORIA.md)): **5/5 estáticas y 45 de 46 funcionales**, 0 fallidas. La que falta es F-27, que no se ejecuta porque en el equipo no está `qemu-img.exe`. P-02 cuenta ahora 594 etiquetas. F-40…F-46 son nuevas. N3 (sellar los logs de ewfacquire y robocopy), W-07 y W-14 no tienen prueba propia: solo se comprobó que el resto sigue pasando.
 
@@ -131,7 +132,7 @@ Ese mismo día, después de repetir los módulos de VMs, Docker y ADB en real (v
 estáticas y 80 de 82 funcionales** en el repositorio, 0 fallidas, y **82 de 82** en la copia con las
 herramientas. P-02 cuenta 736 etiquetas. P-06, P-07 y F-82 son nuevas.
 
-## 2. Pruebas de los especialistas (primera auditoría, código v3.0)
+## 2. Pruebas de la primera auditoría (código v3.0)
 
 | ID | Objetivo | Estado | Observación |
 |---|---|---|---|
@@ -154,11 +155,11 @@ impiden escribir en `Logs` (W-07), `UTCNOW` con una base de un día antes (W-10)
 atacar los sellos. Encontraron la regresión R-01 y los defectos R-02…R-09 y R-F01…R-F04, ya
 arreglados y cubiertos por F-18…F-20.
 
-## 3b. Tercera revisión independiente (arreglos de adquisición)
+## 3b. Tercera revisión (arreglos de adquisición)
 
-Un tercer revisor miró, sin darlos por buenos, los arreglos que había autorizado (S-05, S-06, F-10, W-16, F-16, R-F10, R-03, R-10, R-13, R-14, R-16, W-19). No encontró errores de sintaxis, pero sí 15 defectos (R3-01…R3-15). En ese momento se arreglaron R3-01…R3-04, R3-06, R3-08…R3-12, R3-14 y parte de R3-13 (pruebas F-29 y F-30). R3-05, R3-07, R3-15 y el resto de R3-13 se arreglaron después, en el cuarto lote del 23/11/2026. Su informe está en `anexos/A6_revision3_lote_adquisicion.md`.
+Se repasaron los arreglos de adquisición (S-05, S-06, F-10, W-16, F-16, R-F10, R-03, R-10, R-13, R-14, R-16, W-19). No había errores de sintaxis, pero sí 15 defectos (R3-01…R3-15). En ese momento se arreglaron R3-01…R3-04, R3-06, R3-08…R3-12, R3-14 y parte de R3-13 (pruebas F-29 y F-30). R3-05, R3-07, R3-15 y el resto de R3-13 se arreglaron después, en el cuarto lote del 23/11/2026. El informe está en [A6](anexos/A6_revision3_lote_adquisicion.md).
 
-## 4. Lo que no se probó
+## 4. Lo que no se probó en Windows
 
 - Un teléfono Android físico (los módulos de Android se probaron con el emulador) y un disco físico
   conectado a una VM de Hyper-V.
@@ -182,7 +183,7 @@ que dice AMBARDFIR.
 | L-01 | Volcado de RAM (DumpIt) | 35 420 372 992 bytes; SHA-256 de AMBARDFIR = `Get-FileHash` = tercera herramienta | APROBADO |
 | L-02 | No sobrescribir un volcado previo | Rechazado; nombre único propuesto | APROBADO |
 | L-07 | Aviso de destino en el mismo volumen | Aparece y la respuesta queda en el diario | APROBADO |
-| WB-1 | Bloqueo de escritura (menú 7) | Escritura permitida antes; rechazada después ("protegido contra escritura"); el hash del USB fue idéntico 4 días después. Que el atributo sobreviviera a un reinicio lo anoté yo, sin registro que lo pruebe | APROBADO (ver LIMITACIONES 13) |
+| WB-1 | Bloqueo de escritura (menú 7) | Escritura permitida antes; rechazada después ("protegido contra escritura"); el hash del USB fue idéntico 4 días después. Que el atributo sobreviviera a un reinicio lo anoté yo, sin registro que lo pruebe | APROBADO |
 | L-03 | Imagen dc3dd del USB | SHA-256 de la imagen = lectura cruda independiente `65629636…43B6`; repetida 4 días después, igual | APROBADO |
 | L-04 | Imagen E01 + ewfverify | ewfverify OK; SHA-256 recalculado = el del origen | APROBADO; halló **RR-04** |
 | R-F05 | Destino dentro del origen (copia lógica) | Bloqueado | APROBADO |
@@ -192,8 +193,8 @@ que dice AMBARDFIR.
 | RR-03 | Examinador en la cabecera del diario | Visible en los diarios reales | APROBADO tras corregir RR-03 |
 | L-13 | Triaje KAPE (KapeTriage, zip) | KAPE 1.3.0.2 copió **0 de 1 319** archivos ("Solicitud no compatible", RawDiskLib) y salió 0; AMBARDFIR decía "completada exitosamente" | **FALLIDO → corregido (RR-05)** |
 
-Fallos que solo salieron con hardware real (todos arreglados con mi autorización; CHANGELOG, "arreglos
-de las pruebas reales"): **RR-01** espacio libre = 0 sin wmic; **RR-02** falso "TRUNCADA" por el
+Fallos que solo salieron con hardware real (todos arreglados; CHANGELOG, «Arreglos
+de las primeras pruebas reales»): **RR-01** espacio libre = 0 sin wmic; **RR-02** falso "TRUNCADA" por el
 redondeo CHS de `Win32_DiskDrive.Size` (61 985 710 080 frente a 61 991 813 120 bytes); **RR-03** el
 examinador no salía en la cabecera; **RR-04** textos que prometían un SHA-256 dentro del E01;
 **RR-05** falso éxito de KAPE y comparación a mano del SHA-256 de los logs EWF; **RR-06** la
@@ -222,9 +223,9 @@ Sin probar en real: cortar una imagen cerrando la ventana o con CTRL+C (el contr
 respuestas no puede mandar CTRL+C). La ruta de error de la herramienta sí se probó, con el disco
 lleno (V-03/V-05).
 
-### 5.2 Después de la fusión con mi repositorio (29/11/2026)
+### 5.2 Después de la fusión (29/11/2026)
 
-Código ya fusionado (CHANGELOG, "fusión con mi repositorio"), como administrador. El destino de
+Código ya fusionado (CHANGELOG, «Fusión de las dos líneas de desarrollo»), como administrador. El destino de
 KAPE fue un disco virtual nuevo de 200 MB (`destino_kape_200MB.vhdx`, letra K:). No se escribió
 ningún disco real.
 

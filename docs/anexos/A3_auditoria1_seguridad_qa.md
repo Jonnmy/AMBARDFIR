@@ -1,6 +1,6 @@
 > **Qué es esto:** el informe de la revisión de seguridad y control de calidad de la primera auditoría, hecha sobre la v3.0.
 >
-> Lo dejo tal cual se escribió, sin retocar, porque es el registro original de la revisión. Los números de línea son los del código de aquel momento, así que no coinciden con la versión actual. Las rutas, el nombre del equipo y los usuarios están anonimizados. Lo que se arregló de aquí está resumido en [INFORME_AUDITORIA.md](../INFORME_AUDITORIA.md).
+> Se conserva como se escribió, porque es el registro original de la revisión y los códigos de hallazgo del repositorio remiten a él. Los números de línea son los del código de aquel momento, así que no coinciden con la versión actual. Las rutas, el nombre del equipo y los usuarios están anonimizados. Lo que se arregló de aquí está resumido en [INFORME_AUDITORIA.md](../INFORME_AUDITORIA.md).
 
 # Informe del agente 3 - Seguridad y control de calidad (AMBARDFIR v3.0)
 

@@ -1,17 +1,16 @@
-# Auditoría de la v3.0 a la v3.1 (15/11/2026)
+# Auditoría del código (v3.0 a v3.1.3)
 
-Aquí está el resumen de lo que encontró la auditoría y cómo se arregló. Cada hallazgo, con su
-evidencia, causa, impacto y verificación, está en `docs/anexos/A1…A5`: la primera auditoría la
-hicieron tres especialistas y la segunda, independiente, otros dos. Las pruebas están en
-[INFORME_PRUEBAS.md](INFORME_PRUEBAS.md) y lo que queda pendiente en
+Resumen de lo que encontraron las revisiones del código y cómo se arregló. La primera, sobre la v3.0, se
+dividió en tres áreas: Windows, forense y seguridad. La segunda y la tercera repasaron los arreglos. Sus
+informes originales, con la evidencia y el impacto de cada hallazgo, están en [anexos](anexos/) (A1 a A6).
+Las pruebas están en [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md) y lo que queda pendiente, en
 [LIMITACIONES.md](LIMITACIONES.md).
 
 ## Resumen
 - El código estaba bien pensado y las limitaciones ya se avisaban en pantalla y en el diario. No
   salió ningún defecto crítico.
-- El problema principal para la defensa eran cosas que decían las diapositivas y el código no hacía
-  (JSONL encadenado, forensic.sh/Linux, "cada artefacto se verifica con SHA-256"). Están en la
-  [fe de erratas](academico/FE_DE_ERRATAS_DIAPOSITIVAS.md).
+- La presentación del proyecto anunciaba funciones que el código no tenía: registros encadenados,
+  versión para Linux y SHA-256 en todos los artefactos. Las tres existen desde la v3.1 o la v3.1.1.
 
 ## Arreglado en la v3.1 (comprobado con pruebas o revisando el código)
 
@@ -34,7 +33,7 @@ hicieron tres especialistas y la segunda, independiente, otros dos. Las pruebas 
 | R-F01/R-F02 | MEDIO | Sello antes del hash; informe de hash sin sellar | Inspección |
 | S-07/W-12, S-09, R-04…R-09, R-12, R-F04, R-F16, W-11, W-14, W-17 | BAJO | Saneado, codificación, robustez del sellado, citas de cláusulas no verificables | F-14, F-19, F-20, inspección |
 
-## Arreglos que cambian cómo se adquiere (los autoricé yo antes)
+## Arreglos que cambian cómo se adquiere
 
 | ID | Sev. | Hallazgo | Verificación |
 |---|---|---|---|
@@ -44,11 +43,11 @@ hicieron tres especialistas y la segunda, independiente, otros dos. Las pruebas 
 | R-F09 | MEDIO | VMware/VirtualBox: carpeta ocupada → sufijo UTC; VMware en caliente y QEMU ya no borran la imagen previa | F-22, inspección |
 | W-18 | BAJO | Informe de hash en modo carpeta: archivos vs hashes, marca INCOMPLETO | F-23 |
 
-## Tercera revisión independiente (después de los arreglos autorizados)
+## Tercera revisión
 
 Revisó S-05, S-06, F-10, W-16, F-16, R-F10, R-03, R-10, R-13, R-14, R-16 y W-19. No encontró
-errores de sintaxis, pero sí 15 defectos (R3-01…R3-15). Su informe está en
-`anexos/A6_revision3_lote_adquisicion.md`.
+errores de sintaxis, pero sí 15 defectos (R3-01…R3-15). El informe está en
+[A6](anexos/A6_revision3_lote_adquisicion.md).
 
 | ID | Sev. | Hallazgo | Estado |
 |---|---|---|---|
@@ -63,8 +62,8 @@ errores de sintaxis, pero sí 15 defectos (R3-01…R3-15). Su informe está en
 
 ## Cuarto lote (23/11/2026): arreglos que no tocan la adquisición
 
-No cambia cómo se adquiere, ni las herramientas, ni sus parámetros. Este lote no lo revisó ningún
-auditor independiente; se comprobó con las pruebas que pone en la tabla.
+No cambia cómo se adquiere, ni las herramientas, ni sus parámetros. Se comprobó con las pruebas de la
+tabla, sin una segunda revisión.
 
 | ID | Sev. | Corrección | Verificación |
 |---|---|---|---|
@@ -78,9 +77,8 @@ auditor independiente; se comprobó con las pruebas que pone en la tabla.
 
 ## Auditoría integral (12–13/12/2026)
 
-Revisé otra vez todo el código, las dos versiones, buscando lo que las revisiones anteriores no
-habían visto. Salieron defectos nuevos que sí cambian cómo se adquiere, y los autoricé el 12/12/2026.
-Todos se probaron con datos sintéticos: ninguna adquisición real, ningún disco, USB ni RAM del
+Nueva revisión de las dos versiones completas. Salieron defectos que sí cambian cómo se adquiere. Todos
+se probaron con datos sintéticos: ninguna adquisición real, ningún disco, USB ni RAM del
 equipo. Los números de línea cambian con los arreglos; cito la rutina.
 
 **Windows** (`AMBARDFIR.bat`, `journal_seal.ps1`, `hv_savedstate_to_raw.ps1`):
@@ -128,7 +126,7 @@ copiaba nada y la copia salía COMPLETA. Arreglados y con prueba propia (F-57, F
 
 El 26/12/2026 revisé las dos versiones enteras (v3.1.2). En Windows salieron más de cincuenta defectos y
 en Linux unos veinte. Los más serios eran evidencias que se pisaban entre sí, copias incompletas dadas por
-buenas y un destino en el disco de origen que no se detectaba. Después, otra revisión independiente
+buenas y un destino en el disco de origen que no se detectaba. Después, otra revisión
 de esos arreglos encontró otros diez fallos, y al repetir las pruebas salieron dos más: el CTRL+C repetido
 y una copia de ADB que constaba como buena sin haberse comparado. Todos están arreglados. La lista resumida está en el
 [CHANGELOG.md](../CHANGELOG.md) y las pruebas, F-63…F-81 en Windows y F-56…F-69 en Linux, en
@@ -138,16 +136,14 @@ Al repetir ese mismo día los módulos de VMs, Docker y ADB contra VMs y contene
 seis fallos más en Windows. El más serio: la memoria de una VM guardada de VirtualBox y los archivos de
 sus snapshots nunca se copiaban. Están arreglados y repetidos en real (INFORME_PRUEBAS, apartado 5.6).
 
-## Pendiente (está en LIMITACIONES.md)
-Todo esto cambia la forma de adquirir, así que no se toca sin que yo lo autorice:
-- ~~S-04 (hash antes y después del origen en los flujos de un solo disco)~~: corregido el 20/12/2026 para discos (relectura del origen);
-- espacio libre en clones completos;
-- ~~F-05/F-06 (copia lógica sin `/B /DCOPY /XJ`)~~: corregido el 20/12/2026 (flags y comparación con el origen archivo por archivo);
-- F-08 (bloqueo por software);
-- ~~F-11 (dd)~~: corregido el 20/12/2026 (relectura del origen);
-- F-14 (KAPE);
-- F-17 (ADB sin aislamiento);
-- ~~F-09 (SHA-256 obligatorio)~~: lo autoricé y está corregido el 20/12/2026.
+## Pendiente
 
-Y dos que son así por diseño y no voy a cambiar: F-13 (no es una cadena de custodia completa) y
-F-15 (deja rastro en `%TEMP%`).
+Sin corregir, y descrito en [LIMITACIONES.md](LIMITACIONES.md):
+
+- S-06: el espacio libre no se comprueba en los clones completos.
+- S-04: en las VMs, solo el clon completo calcula el hash del origen antes y después.
+- F-08: el bloqueo de escritura es por software.
+- F-14: límites del triaje con KAPE.
+- F-17: el teléfono no se aísla de la red durante la extracción.
+- D-04: el log de robocopy usa la página de códigos de la consola.
+- F-13 y F-15 son decisiones de diseño: AMBARDFIR no sustituye al formulario de custodia y usa `%TEMP%`.

@@ -483,6 +483,12 @@ exit /b 0
 :SALIR_LIMPIO
 :: [v3.1 - AUD F-01] Sello de cierre de sesion sobre los registros.
 call :JOURNAL_SEAL "Cierre de sesion (opcion Salir)"
+:: [v3.1.4] Sin esta pausa la ventana abierta por la elevacion se cerraba con el hash recien
+:: escrito en pantalla. Con la entrada agotada, "pause" vuelve sola.
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Write the hash of the last seal in the chain of custody form.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Anote el hash del último sello en el formulario de cadena de custodia.!C_RESET!
+pause
 if defined CP_PREV chcp !CP_PREV! >nul 2>&1
 exit /b 0
 
@@ -1327,6 +1333,21 @@ set "real_idx="
 echo !C_BORDER!!LINE!!C_RESET!
 call :HDR TITLE "LOGICAL PARTITION ACQUISITION" "ADQUISICIÓN DE PARTICIÓN LÓGICA"
 echo !C_BORDER!!LINE!!C_RESET!
+:: [v3.1.4] La particion tambien se lee en crudo (\\.\X:). No se bloquea, porque los permisos
+:: dependen del volumen, pero se avisa antes de pedir destino y herramienta.
+if defined IS_ADMIN goto ADQ_LOGICO_LISTA
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] This session is NOT elevated. A partition is read as a raw volume and Windows!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Esta sesión NO tiene privilegios de Administrador. La partición se lee como!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    normally requires Administrator privileges: the tool will probably fail.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    volumen crudo y Windows suele exigirlos: lo normal es que la herramienta falle.!C_RESET!
+set "_al_ok="
+if /i "!FORENSIC_LANG!"=="EN" set /p _al_ok="!C_PROMPT!Try anyway? [Y/N]: !C_RESET!"
+if /i not "!FORENSIC_LANG!"=="EN" set /p _al_ok="!C_PROMPT!¿Intentarlo de todas formas? [S/N]: !C_RESET!"
+if /i "!_al_ok!"=="Y" set "_al_ok=S"
+if /i not "!_al_ok!"=="S" call :LOG_EVENT "Adquisicion de particion no iniciada: la sesion no tiene privilegios de Administrador y el operador no quiso intentarlo."
+if /i not "!_al_ok!"=="S" goto MENU_ADQUISICION
+call :LOG_EVENT "Adquisicion de particion SIN privilegios de Administrador: avisado, el operador decide intentarlo."
+:ADQ_LOGICO_LISTA
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Listing active logical partitions...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Listando particiones lógicas activas...!C_RESET!
 if !PS_VER! GEQ 3 powershell -NoProfile -Command "Get-CimInstance Win32_LogicalDisk | Select-Object DeviceID,@{N='Etiqueta';E={if($_.VolumeName){$_.VolumeName}else{'(Sin etiqueta)'}}},@{N='TamanoGB';E={[math]::Round($_.Size/1GB,1)}},DriveType | Format-Table -AutoSize" 2>nul
@@ -1963,8 +1984,8 @@ if not defined IS_ADMIN (
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Leer un dispositivo crudo ^(\\.\PhysicalDriveN^) solo se concede a un token!C_RESET!
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] token: without it no tool can read a single sector. Not attempted.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] elevado: sin él ninguna herramienta puede leer un solo sector. No se intenta.!C_RESET!
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Logical partition acquisition ^(option 2^) does work without elevation, with!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] La adquisición de partición lógica ^(opción 2^) sí funciona sin elevación, con!C_RESET!
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Logical copy of files ^(option 3^) does work without elevation, with!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] La copia lógica de archivos ^(opción 3^) sí funciona sin elevación, con!C_RESET!
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] the declared limitation of not preserving ACLs or ownership.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] la limitación declarada de no preservar ACL ni propietario.!C_RESET!
     call :LOG_EVENT "Adquisicion de disco FISICO no iniciada: la sesion no tiene privilegios de Administrador. Abrir \\.\PhysicalDriveN requiere un token elevado, asi que ninguna de las herramientas de imagen podria leer el dispositivo. No se enumeraron los discos ni se creo ningun archivo. Limitacion del entorno, no de las herramientas."
@@ -7139,6 +7160,9 @@ echo !C_TEXT!3. Hyper-V!_tgHV!
 echo !C_BORDER!!SUBLINE!!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!4. Convert Disk to RAW/IMG (QEMU)
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!4. Convertir Disco a RAW/IMG (QEMU)
+:: [v3.1.4] :PREACQ_DISCO no estaba en ningun menu.
+if /i "!FORENSIC_LANG!"=="EN" echo 5. Check encryption of a virtual disk or RAW image (LUKS, BitLocker, APFS...)
+if /i not "!FORENSIC_LANG!"=="EN" echo 5. Verificar cifrado de un disco virtual o imagen RAW (LUKS, BitLocker, APFS...)
 if /i "!FORENSIC_LANG!"=="EN" echo 0. Back to Main Menu!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo 0. Volver al Menú Principal!C_RESET!
 echo !C_BORDER!!LINE!!C_RESET!
@@ -7189,6 +7213,7 @@ if "!vm_opt!"=="3" (
     goto MENU_HYPERV
 )
 if "!vm_opt!"=="4" goto MENU_QEMU
+if "!vm_opt!"=="5" goto PREACQ_DISCO
 
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Invalid option.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Opción inválida.!C_RESET!
@@ -16578,13 +16603,13 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] El .7z existe pero '7zr t' fal
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] NOT trustworthy. The extracted tree is KEPT: !dk_acq_dest!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] es fiable. El árbol extraído se CONSERVA: !dk_acq_dest!!C_RESET!
 call :LOG_EVENT "ESTADO=ERROR. El contenedor !dk_zip_dest! existe pero no paso la prueba '7zr t' (codigo !_dkzip_tel!). NO se borra el arbol extraido !dk_acq_dest!."
-goto DK_ZIP_DONE
+goto DK_ZIP_HASH_ARBOL
 :DK_ZIP_FAIL
 set "_dkzip_estado=ERROR"
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Could not create the container ^(code !_dkzip_el!^). The evidence stays uncompressed in: !dk_acq_dest!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se pudo crear el contenedor ^(código !_dkzip_el!^). La evidencia queda sin comprimir en: !dk_acq_dest!!C_RESET!
 call :LOG_EVENT "ESTADO=ERROR. Fallo compresion .7z (codigo !_dkzip_el!) para: !dk_acq_dest!. El arbol extraido se CONSERVA intacto."
-goto DK_ZIP_DONE
+goto DK_ZIP_HASH_ARBOL
 :DK_ZIP_NO7Z
 set "_dkzip_estado=NO_VERIFICADO"
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] 7zr.exe was not found: !SEVENZIP!!C_RESET!
@@ -16594,7 +16619,8 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No se produce contenedor. La 
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] uncompressed tree in: !dk_acq_dest!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] sin comprimir en: !dk_acq_dest!!C_RESET!
 call :LOG_EVENT "ESTADO=NO_VERIFICADO. LIMITACION DE ESTE HOST: 7zr.exe no esta disponible en !SEVENZIP!, asi que la evidencia NO se empaqueta en un contenedor .7z. El arbol extraido se CONSERVA intacto en !dk_acq_dest! y es la copia autoritativa. No se ha borrado nada."
-:: [v3.1.2] El hash se calculaba sobre el .7z: sin 7zr.exe la copia quedaba sin ninguna huella.
+:DK_ZIP_HASH_ARBOL
+:: [v3.1.4] Sin un .7z valido (falta 7zr.exe, no se pudo crear o no pasa la prueba) se hashea el arbol.
 if exist "!dk_acq_dest!\" call :HASH_EVIDENCE FOLDER "!dk_acq_dest!" "*" "!dk_acq_dest!_hashes.txt" "Docker_Artefacto_Arbol"
 if not exist "!dk_acq_dest!\" if exist "!dk_acq_dest!" call :HASH_EVIDENCE FILE "!dk_acq_dest!" "" "!dk_acq_dest!_hashes.txt" "Docker_Artefacto_Arbol"
 :DK_ZIP_DONE
@@ -17264,12 +17290,12 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] El .7z existe pero '7zr t' fal
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] NOT trustworthy. The extracted tree is KEPT: !adb_acq_dest!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] es fiable. El árbol extraído se CONSERVA: !adb_acq_dest!!C_RESET!
 call :LOG_EVENT "ADVERTENCIA: el contenedor !adb_zip_dest! existe pero no paso la prueba '7zr t' (codigo !_adbz_tel!). NO se borra el arbol extraido !adb_acq_dest!: es la unica copia de una extraccion no repetible."
-goto ADB_ZIP_DONE
+goto ADB_ZIP_HASH_ARBOL
 :ADB_ZIP_FAIL
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Could not create the container ^(code !_adbz_el!^). The evidence stays uncompressed in: !adb_acq_dest!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se pudo crear el contenedor ^(código !_adbz_el!^). La evidencia queda sin comprimir en: !adb_acq_dest!!C_RESET!
 call :LOG_EVENT "Fallo compresion .7z (codigo !_adbz_el!) para: !adb_acq_dest!. El arbol extraido se CONSERVA intacto: es la unica copia de una extraccion no repetible."
-goto ADB_ZIP_DONE
+goto ADB_ZIP_HASH_ARBOL
 :ADB_ZIP_NO7Z
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] 7zr.exe was not found: !SEVENZIP!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No se encontró 7zr.exe: !SEVENZIP!!C_RESET!
@@ -17278,7 +17304,8 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No se produce contenedor. El 
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] copy of a non-repeatable extraction: !adb_acq_dest!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] copia de una extracción no repetible: !adb_acq_dest!!C_RESET!
 call :LOG_EVENT "ESTADO=NO_VERIFICADO. LIMITACION DE ESTE HOST: 7zr.exe no esta disponible en !SEVENZIP!, asi que la evidencia NO se empaqueta en un contenedor .7z. El arbol extraido se CONSERVA intacto en !adb_acq_dest!: es la unica copia de una extraccion no repetible. No se ha borrado nada."
-:: [v3.1.2] El hash se calculaba sobre el .7z: sin 7zr.exe la copia quedaba sin ninguna huella.
+:ADB_ZIP_HASH_ARBOL
+:: [v3.1.4] Sin un .7z valido (falta 7zr.exe, no se pudo crear o no pasa la prueba) se hashea el arbol.
 if exist "!adb_acq_dest!\" call :HASH_EVIDENCE FOLDER "!adb_acq_dest!" "*" "!adb_acq_dest!_hashes.txt" "ADB_Artefacto_Arbol" !_adb_hm!
 if not exist "!adb_acq_dest!\" if exist "!adb_acq_dest!" call :HASH_EVIDENCE FILE "!adb_acq_dest!" "" "!adb_acq_dest!_hashes.txt" "ADB_Artefacto_Arbol" !_adb_hm!
 :ADB_ZIP_DONE

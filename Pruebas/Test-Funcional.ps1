@@ -1602,7 +1602,7 @@ public class P { static string d = Environment.GetEnvironmentVariable("FAKE_DK")
   static void Copia(string a, string b) { Directory.CreateDirectory(b); foreach (string f in Directory.GetFiles(a)) File.Copy(f, Path.Combine(b, Path.GetFileName(f)), true); foreach (string s in Directory.GetDirectories(a)) Copia(s, Path.Combine(b, Path.GetFileName(s))); }
   static int Trae(string p, string b) { string a = d + "cont\\" + p.TrimStart('/').Replace('/', '\\'); if (Directory.Exists(a)) { Copia(a, b); return 0; } if (!File.Exists(a)) return 1; if (Directory.Exists(b)) b = Path.Combine(b, Path.GetFileName(a)); File.Copy(a, b, true); return 0; }
   public static int Main(string[] a) { string yo = Path.GetFileNameWithoutExtension(Environment.GetCommandLineArgs()[0]).ToLower(); File.AppendAllText(d + "llamadas.txt", yo + " " + string.Join(" ", a) + "\r\n");
-    if (yo == "7zr") { if (a[0] == "a") File.AppendAllText(a[2], "+ " + Path.GetFileName(a[3]) + ";"); return 0; }
+    if (yo == "7zr") { if (a[0] == "a") File.AppendAllText(a[2], "+ " + Path.GetFileName(a[3]) + ";"); string z = d + "7z_" + a[0] + ".rc"; return File.Exists(z) ? int.Parse(File.ReadAllText(z)) : 0; }
     if (yo == "adb") { List<string> l = new List<string>(a); if (l[0] == "-s") l.RemoveRange(0, 2); string o = l[0];
       if (o == "get-state") { Console.WriteLine("device"); return 0; }
       if (o == "pull") return Trae(l[2], l[3]);
@@ -1672,12 +1672,19 @@ $c = Caso75 'sin7z' 'ADB_LOGICAL' "${nl}xDCIM${nl}S${nl}N${nl}" $ta @('cont\sdca
 if ($c.o -notmatch '\[HASH\] FOLDER sdcard_DCIM ADB_Artefacto_Arbol' -or $c.log -notmatch 'ESTADO=NO_VERIFICADO') { $m75 += 'sin_7zr_sin_hash' }
 $c = Caso75 'sin7zd' 'DOCKER_ARTIFACTS' "${nl}bin${nl}S${nl}N${nl}" @{ 'ls_raiz.txt' = "bin/`n"; 'ls_bin.txt' = "sh`n"; 'dirs.txt' = "/bin`n" } @('cont\bin\sh') -zip 'no_esta.exe'
 if ($c.o -notmatch '\[HASH\] FOLDER bin Docker_Artefacto_Arbol') { $m75 += 'sin_7zr_docker' }
+# [v3.1.4] El .7z no se puede crear, o se crea y no pasa "7zr t": se hashea el arbol, que es lo que queda.
+foreach ($z in 'a', 't') {
+    $tc = $ta.Clone(); $tc["7z_$z.rc"] = '2'; $c = Caso75 "adb7z_$z" 'ADB_LOGICAL' "${nl}xDCIM${nl}S${nl}N${nl}" $tc @('cont\sdcard\DCIM\a.jpg')
+    if ($c.o -notmatch '\[HASH\] FOLDER sdcard_DCIM ADB_Artefacto_Arbol' -or $c.o -match 'ADB_Logico modo' -or -not $c.f.ContainsKey($p1 + 'Artifacts\sdcard_DCIM\a.jpg')) { $m75 += "adb_7z_falla_$z" }
+    $c = Caso75 "dk7z_$z" 'DOCKER_ARTIFACTS' "${nl}bin${nl}S${nl}N${nl}" @{ 'ls_raiz.txt' = "bin/`n"; 'ls_bin.txt' = "sh`n"; 'dirs.txt' = "/bin`n"; "7z_$z.rc" = '2' } @('cont\bin\sh')
+    if ($c.o -notmatch '\[HASH\] FOLDER bin Docker_Artefacto_Arbol' -or $c.log -notmatch 'ESTADO=ERROR') { $m75 += "docker_7z_falla_$z" }
+}
 # Docker Desktop da la ruta de Windows de un bind como /run/desktop/mnt/host/c/...
 $dd = (Join-Path $OutDir 'dk_desktop\host\web'); $dd = '/run/desktop/mnt/host/' + $dd.Substring(0, 1).ToLower() + $dd.Substring(2).Replace('\', '/')
 $c = Caso75 'desktop' 'DOCKER_VOLUMES' '' @{ 'inspect.txt' = ('[{"Id":"abc","Mounts":[{"Type":"bind","Source":"' + $dd + '","Destination":"/web"}]}]') } @('host\web\i.html', 'cont\web\otro.html')
 if (@($c.f.Values) -notcontains 'contenido de host\web\i.html' -or $c.log -notmatch 'robocopy \(ruta del host\)') { $m75 += 'bind_desktop' }
 $ma = [array]::IndexOf($BatLines, ':MENU_ADB'); if (@($BatLines[$ma..($ma + 5)] -eq 'set "DEST="').Count -ne 1) { $m75 += 'menu_adb_diario_ajeno' }
-Report 'F-75' 'Docker y ADB simulados: una segunda exportacion, montaje, .7z o telefono no pisa lo anterior; archivos montados y enlaces se copian de verdad; un listado o un inspect fallido no se muestra vacio; adb con codigo 0 y archivos sin copiar queda PARCIAL; sin 7zr.exe se calcula el hash del arbol' ($m75.Count -eq 0) ("19 casos; fallos: [{0}]" -f ($m75 -join ','))
+Report 'F-75' 'Docker y ADB simulados: una segunda exportacion, montaje, .7z o telefono no pisa lo anterior; archivos montados y enlaces se copian de verdad; un listado o un inspect fallido no se muestra vacio; adb con codigo 0 y archivos sin copiar queda PARCIAL; sin un .7z valido se calcula el hash del arbol' ($m75.Count -eq 0) ("23 casos; fallos: [{0}]" -f ($m75 -join ','))
 
 # ---- F-76 Conversion QEMU con el qemu-img real y discos sinteticos ------------------------------
 $qi76 = Join-Path $Root 'Sistema\herramientas\Virtualizacion\QEMU\qemu-img.exe'
@@ -1893,6 +1900,66 @@ foreach ($c in @(@('2', '.vdi', '2', '[--format VDI][.vdi]'), @('3', '.vdi', '3'
     }
 }
 Report 'F-82' 'Formato de salida del disco de VirtualBox: VDI, VMDK, VHD, RAW, original, opcion invalida y cancelar, en los dos idiomas, sin cerrar AMBARDFIR' (($m82.Count -eq 0) -and ($n82 -eq 16)) ("{0} casos; fallos: [{1}]" -f $n82, ($m82 -join ','))
+
+# ---- F-83 v3.1.4: pausa al salir, cifrado de discos virtuales en el menu y particion sin administrador ----
+$m83 = @(); $n83 = 0
+function L83([string]$a, [string]$b) { return @($BatLines[([array]::IndexOf($BatLines, $a))..([array]::IndexOf($BatLines, $b) - 1)]) }
+foreach ($id in 'ES', 'EN') {
+    $lg = 'set "FORENSIC_LANG=' + $id + '"'; $en = $id -eq 'EN'
+    # Salida: el hash del sello queda en pantalla y hay una pausa DESPUES (pause escribe su propio texto).
+    $n83++; $o = Invoke-Harness "h_83salir_$id" @($lg, 'call :SALIR_LIMPIO', 'echo RC=!errorlevel!') ((L83 ':SALIR_LIMPIO' ':MSG_INVALID') + @(':JOURNAL_SEAL', 'echo [SELLO]', 'exit /b 0')) ''
+    $txt = 'Anote el hash'; if ($en) { $txt = 'Write the hash' }
+    if ($o -notmatch ('(?s)\[SELLO\].*' + $txt + '[^\r\n]*\r?\n[^\r\n]*\S[^\r\n]*\r?\nRC=0')) { $m83 += "salir_$id" }
+    # Menu 4 -> 5: se ofrece y lleva a la revision de cifrado; 4 sigue llevando a QEMU y 6 no existe.
+    $vm = (L83 ':MENU_VM' ':MENU_VM_VMWARE') + @(':PREACQ_DISCO', 'echo [CIFRADO]', 'exit 0', ':MENU_QEMU', 'echo [QEMU]', 'exit 0', ':MENU_PRINCIPAL', 'echo [PRINCIPAL]', 'exit 0', ':WAIT', ':HDR', ':TOOL_INVENTORY_ONCE', 'exit /b 0')
+    foreach ($c in @('5', '[CIFRADO]'), @('4', '[QEMU]'), @("6`r`n0", '[PRINCIPAL]')) {
+        $n83++; $o = Invoke-Harness ("h_83vm_$id" + $c[0].Substring(0, 1)) @($lg, 'goto MENU_VM') $vm ($c[0] + "`r`n")
+        if (-not $o.Contains($c[1]) -or $o -notmatch '(?m)^5\. .*LUKS') { $m83 += ("menu_vm_$id" + $c[0].Substring(0, 1)) }
+    }
+    # Particion: sin administrador avisa y pregunta (Enter = no); con administrador no pregunta.
+    $pa = (L83 ':ADQ_LOGICO' ':ADQ_LOGICO_LISTA') + @(':ADQ_LOGICO_LISTA', 'echo [LISTA]', 'exit 0', ':MENU_ADQUISICION', 'echo [MENU]', 'exit 0', ':HDR', 'exit /b 0')
+    $si = 'S'; if ($en) { $si = 'Y' }
+    foreach ($c in @('', '', '[MENU]', 'no quiso'), @('', $si, '[LISTA]', 'decide intentarlo'), @('1', '', '[LISTA]', '')) {
+        $n83++; $log = Join-Path $OutDir 'harness_log.txt'; Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+        $o = Invoke-Harness ("h_83par_$id" + $n83) @($lg, ('set "IS_ADMIN=' + $c[0] + '"'), 'goto ADQ_LOGICO') $pa ($c[1] + "`r`n")
+        $g = ''; if (Test-Path -LiteralPath $log) { $g = [IO.File]::ReadAllText($log) }
+        if (-not $o.Contains($c[2]) -or ($c[3] -and $g -notmatch $c[3]) -or ($c[0] -and ($g -or $o -match 'NOT elevated|NO tiene privilegios'))) { $m83 += "particion_$id$n83" }
+    }
+}
+# El aviso del disco fisico remite a la copia logica (3), que es la que funciona sin elevacion.
+if (@($BatLines | Where-Object { $_ -match 'opción 2\^\) sí funciona sin elevación|option 2\^\) does work without elevation' }).Count -ne 0 -or @($BatLines | Where-Object { $_ -match 'opción 3\^\) sí funciona sin elevación' }).Count -ne 1) { $m83 += 'mensaje_disco' }
+Report 'F-83' 'Al salir hay una pausa tras el sello; el menu de VMs llega a la revision de cifrado de un disco virtual; la particion sin administrador avisa y pregunta' (($m83.Count -eq 0) -and ($n83 -eq 14)) ("{0} casos; fallos: [{1}]" -f $n83, ($m83 -join ','))
+
+# ---- F-84 Cifrado de un disco virtual con el motor y el qemu-img reales, sobre discos sinteticos ----
+$qi84 = Join-Path $Root 'Sistema\herramientas\Virtualizacion\QEMU\qemu-img.exe'
+if (-not (Test-Path -LiteralPath $qi84)) { Report 'F-84' 'Cifrado de un disco virtual: LUKS, BitLocker y sin cifrar' $null 'NO EJECUTADA: qemu-img no viene en el repositorio' } else {
+$d84 = Join-Path $OutDir 'cif 84'; New-Item -ItemType Directory -Force -Path "$d84\sal" | Out-Null
+function Disco84([string]$n, [byte[]]$firma, [int]$off, [byte]$tipo) {
+    # MBR con una particion en el sector 2048 y la firma pedida dentro de ella. Sin datos reales.
+    $b = New-Object byte[] 8388608; $b[510] = 0x55; $b[511] = 0xAA; $b[450] = $tipo; [BitConverter]::GetBytes([uint32]2048).CopyTo($b, 454); [BitConverter]::GetBytes([uint32]14336).CopyTo($b, 458)
+    $firma.CopyTo($b, 1048576 + $off); $b[1048576 + 510] = 0x55; $b[1048576 + 511] = 0xAA; [IO.File]::WriteAllBytes("$d84\$n.raw", $b) }
+Disco84 'luks' ([byte[]](0x4C, 0x55, 0x4B, 0x53, 0xBA, 0xBE, 0, 2)) 0 0x83
+# VBR de BitLocker (Windows 7 o posterior): bytes de arranque, firma y GUID identificador en 0xA0.
+$vbr = New-Object byte[] 176; ([byte[]](0xEB, 0x58, 0x90)).CopyTo($vbr, 0); [Text.Encoding]::ASCII.GetBytes('-FVE-FS-').CopyTo($vbr, 3); ([guid]'4967d63b-2e29-4ad8-8399-f6a339e3d001').ToByteArray().CopyTo($vbr, 160)
+Disco84 'bitl' $vbr 0 7
+Disco84 'ntfs' ([Text.Encoding]::ASCII.GetBytes('NTFS    ')) 3 7
+$ErrorActionPreference = 'Continue'
+foreach ($c in @('luks', 'vmdk', 'vmdk'), @('bitl', 'vhdx', 'vhdx'), @('ntfs', 'vdi', 'vdi'), @('luks', 'qcow2', 'qcow2')) { $null = & $qi84 convert -f raw -O $c[1] "$d84\$($c[0]).raw" "$d84\$($c[0]).$($c[2])" 2>&1 }
+$ErrorActionPreference = 'Stop'
+$rut84 = (L83 ':PREACQ_REQS' ':MENU_VM') + @(':MENU_VM', 'echo [MENU_VM]', 'exit 0', ':HDR', 'exit /b 0', ':VALIDATE_DEST_DIR', 'set "_VD_OK=1"', 'exit /b 0', ':TRIM_DEST_SLASH', 'exit /b 0', ':ENSURE_DIR', 'if not exist "%~1" mkdir "%~1"', 'set "_ED_OK=1"', 'exit /b 0',
+          ':UTCNOW', 'set "%~1=20261226_120000Z"', 'exit /b 0', ':SANITIZE_NAME', 'set "_SN_OUT=%~1"', 'exit /b 0', ':HASH_EVIDENCE', 'echo [HASH] %~nx2 %~6', 'exit /b 0')
+$m84 = @(); $n84 = 0
+foreach ($c in @('luks.raw', 'LUKS'), @('luks.vmdk', 'LUKS'), @('luks.qcow2', 'LUKS'), @('bitl.raw', 'BitLocker'), @('bitl.vhdx', 'BitLocker'), @('ntfs.raw', ''), @('ntfs.vdi', '')) {
+    $n84++; $f = "$d84\$($c[0])"; $h0 = (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash; $sal = "$d84\sal\$($c[0])"; New-Item -ItemType Directory -Force -Path $sal | Out-Null
+    # PS_VER=4: el listado automatico, que mira las VMs del equipo, no se usa y se escribe la ruta.
+    $o = Invoke-Harness ('h_84_' + $c[0].Replace('.', '_')) @(('set "PREACQ_PS1=' + $Root + '\Sistema\herramientas\Utilidades\PreAdquisicion-Cifrado.ps1"'), ('set "QEMU_IMG=' + $qi84 + '"'), 'set "PS_VER=4"', ('set "DEFAULT_DEST=' + $sal + '"'), ('set "BASE_PATH=' + $Root + '\Sistema\herramientas"'), 'goto PREACQ_DISCO') $rut84 ($f + "`r`n`r`n`r`n")
+    $r = @(Get-ChildItem -LiteralPath $sal -Recurse -Filter 'EvaluacionPrevia_Disco_*.txt'); $t = ''; if ($r.Count -eq 1) { $t = [IO.File]::ReadAllText($r[0].FullName) }
+    $bien = ($r.Count -eq 1) -and $o.Contains('[MENU_VM]') -and ($o -match '\[HASH\] EvaluacionPrevia_Disco_\S+ INFORME') -and ((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -eq $h0)
+    if ($c[1]) { $bien = $bien -and ($o -match 'CIFRADO DETECTADO en') -and $t.Contains($c[1]) } else { $bien = $bien -and ($o -match 'SIN CIFRADO DETECTADO') }
+    if (-not $bien) { $m84 += $c[0] }
+}
+Report 'F-84' 'Cifrado de un disco virtual con el motor y qemu-img reales: LUKS y BitLocker se detectan en RAW, VMDK, QCOW2 y VHDX, un NTFS sin cifrar no, y el disco no cambia' ($m84.Count -eq 0) ("{0} casos; fallos: [{1}]" -f $n84, ($m84 -join ','))
+Remove-Item -LiteralPath $d84 -Recurse -Force -ErrorAction SilentlyContinue }
 
 # ---- F-17 el proyecto no fue modificado por las pruebas ----------------------
 $after = (Get-FileHash $Bat -Algorithm SHA256).Hash

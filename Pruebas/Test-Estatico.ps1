@@ -6,6 +6,8 @@
 #         con lista blanca de valores validados (regresion de S-01/S-02/R-02).
 #   P-05  Los scripts que declaran PowerShell 2.0 no usan construcciones de PS 3.0+ (analisis
 #         estatico: PS 2.0 no esta disponible en el equipo de pruebas).
+#   P-06  Parentesis sin escapar que cierran un bloque de cmd en mitad de un texto.
+#   P-07  "if A if B ( ) else ( )": cmd no ejecuta el else si falla A y el aviso se pierde.
 # Uso: powershell -NoProfile -ExecutionPolicy Bypass -File Test-Estatico.ps1 [-Root <carpeta Windows>]
 param([string]$Root = (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) '..\Windows'))
 $Root = (Resolve-Path $Root).Path
@@ -88,5 +90,59 @@ foreach ($rel in $ps2) {
     }
 }
 Report 'P-05' ($hits5.Count -eq 0) ("construcciones de PS 3.0+ en scripts declarados PS 2.0: {0} {1}" -f $hits5.Count, ($hits5 -join '; '))
+# P-06 Parentesis sin escapar: dentro de un bloque ( ... ) de cmd, un ")" en el texto de un echo cierra el
+# bloque. Si detras queda texto, cmd se detiene con "No se esperaba ..." y AMBARDFIR se cierra, aunque la
+# condicion de esa linea no se cumpla. Se recorre el .bat siguiendo comillas, escapes ^ y profundidad.
+Add-Type -TypeDefinition @'
+using System.Collections.Generic; using System.Text.RegularExpressions;
+public static class AmbBloques {
+    static Regex X(string p) { return new Regex("\\G" + p, RegexOptions.IgnoreCase | RegexOptions.Compiled); }
+    static Regex Si = X(@"@?if(\s+/i)?(\s+not)?(\s+/i)?\s+(errorlevel\s+\S+|exist\s+(""[^""]*""|\S+)|defined\s+\S+|(""[^""]*""|[^\s""=]+)\s*(==|\s(equ|neq|lss|leq|gtr|geq)\s)\s*(""[^""]*""|[^\s""(]+))\s*");
+    static Regex Para = X(@"@?for\s.*?\sin\s*\("), Haz = new Regex(@"\)\s*do(?=[\s(])", RegexOptions.IgnoreCase), Sino = X(@"else(?=[\s(])");
+    static Regex Legal = X(@"\s*($|else\b|\)|&|\||[012]?>|<)"), SinoTras = X(@"\s*else\b"), Nota = new Regex(@"^\s*(:|@?rem\b)", RegexOptions.IgnoreCase);
+    public static string[] Revisar(string[] lineas) {
+        List<string> mal = new List<string>(); int prof = 0; bool sigue = false;
+        for (int n = 0; n < lineas.Length; n++) {
+            string s = lineas[n]; if (Nota.IsMatch(s)) continue;
+            bool q = false, orden = !sigue; sigue = false; int i = 0;
+            while (i < s.Length) {
+                char c = s[i];
+                if (c == '"') { q = !q; orden = false; i++; continue; }
+                if (q) { i++; continue; }
+                if (c == '^') { if (i == s.Length - 1) sigue = true; i += 2; orden = false; continue; }
+                if (c == ' ' || c == '\t') { i++; continue; }
+                if (orden) {
+                    Match m = Si.Match(s, i); if (m.Success) { i += m.Length; continue; }
+                    m = Para.Match(s, i);
+                    if (m.Success) { i += m.Length; Match h = Haz.Match(s, i); if (h.Success) { i = h.Index + h.Length; } else { prof++; orden = false; } continue; }
+                    m = Sino.Match(s, i); if (m.Success) { i += m.Length; continue; }
+                    if (c == '(') { prof++; i++; continue; }
+                }
+                if (c == ')' && prof > 0) {
+                    prof--; i++; if (!Legal.IsMatch(s, i)) mal.Add("linea " + (n + 1) + ": " + s.Substring(i));
+                    orden = SinoTras.IsMatch(s, i); continue;
+                }
+                orden = (c == '&' || c == '|'); i++;
+            }
+        }
+        if (prof != 0) mal.Add("bloques sin cerrar al final: " + prof);
+        return mal.ToArray();
+    }
+}
+'@
+$mal6 = @([AmbBloques]::Revisar($lines))
+$ctl6 = @([AmbBloques]::Revisar(@('if "1"=="1" (', '    if "2"=="1" echo elija (2-5).!X!', ')'))).Count -gt 0
+Report 'P-06' (($mal6.Count -eq 0) -and $ctl6) ("cierres de bloque en mitad de un texto: {0} {1}; control con un fallo a proposito detectado: {2}" -f $mal6.Count, ($mal6 -join '; '), $ctl6)
+# P-07 El else de "if A if B (...) else (...)" pertenece solo a B. Se empareja por sangria, que es como esta escrito el .bat.
+function Buscar-ElseMudo([string[]]$l) {
+    for ($i = 0; $i -lt $l.Count; $i++) {
+        if ($l[$i] -notmatch '^(\s*)if\s.*\sif\s.*[^\^]\($' -or $l[$i] -match '(?i)\bfor\b.*\bdo\b') { continue }
+        $m = [regex]::Match($l[$i], '^\s*').Value + ')'
+        for ($j = $i + 1; $j -lt $l.Count; $j++) { if ($l[$j].StartsWith($m)) { if ($l[$j] -match '^\s*\)\s*else\b') { "linea {0}: {1}" -f ($i + 1), $l[$i].Trim() }; break } }
+    }
+}
+$mal7 = @(Buscar-ElseMudo $lines)
+$ctl7 = @(Buscar-ElseMudo @('if defined A if exist "x" (', '    echo si', ') else (', '    echo no', ')')).Count -eq 1
+Report 'P-07' (($mal7.Count -eq 0) -and $ctl7) ("else que no se ejecuta si falla la primera condicion: {0} {1}; control con un fallo a proposito detectado: {2}" -f $mal7.Count, ($mal7 -join '; '), $ctl7)
 if ($fail -eq 0) { Write-Output 'RESUMEN: todas las pruebas estaticas APROBADAS'; exit 0 }
 Write-Output "RESUMEN: $fail prueba(s) FALLIDA(S)"; exit 1

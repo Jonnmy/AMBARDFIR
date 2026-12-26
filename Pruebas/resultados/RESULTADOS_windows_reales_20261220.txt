@@ -105,3 +105,34 @@ RW-07f | Destino en un VHD montado cuyo archivo esta dentro del disco de origen 
 RW-07g | Sellos de las sesiones | journal_seal.ps1 -Mode Verify y verificar_sellos.sh: CORRECTO | APROBADO
 RW-07h (antes) | Copia logica de 6 archivos (7,2 GB decimales) y tres CTRL+C seguidos | El envoltorio murio con codigo 0 a los 2 s, el registro decia "Exito" y robocopy siguio solo 53 s. La comparacion SHA-256 dio 5 discrepancias y la copia quedo PARCIAL | FALLIDO
 RW-07h (despues) | Lo mismo con el arreglo | Tras 8 s sin contestar, robocopy seguia parado en el primer archivo. "Continuar": 6 de 6 COINCIDEN, copia COMPLETA | APROBADO
+
+# ======================================================================================================================
+# VMs, Docker y ADB otra vez, 26/12/2026 (sobre la v3.1.2)
+# ======================================================================================================================
+# Codigo final: AMBARDFIR.bat SHA-256 6EBF0F877966A8BEE53C943326655EE9DA609A16F5E75CBB9CF41A1D5BB58345. Cada fallo se repitio con el codigo ya arreglado;
+#   el resto de VMware e Hyper-V se probo antes de los ultimos cambios, que no tocan esas partes.
+# Mismo arnes ConPTY, consola elevada. VMware Workstation 26.0.1, VirtualBox 7.2.22r175245, Hyper-V, Docker 29.10.1 y emulador de
+#   Android 11 en WSL. VMs y contenedores creados para la prueba; no se toco ningun disco fisico, USB ni la RAM del equipo.
+# SHA-256 (principio): imagen RAW de VMware edc6fc01 = conversion aparte con qemu-img. Disco base de VirtualBox df35a70a = RAW, VMDK y VDI adquiridos y
+#   el snapshot suelto. Memoria guardada de VirtualBox 8b36798f = .sav original. Base de Hyper-V 8d12b379 = original.
+# Con la v3.1.2 fallan F-68, F-69, F-75, P-06 y P-07 en los casos nuevos; con el codigo arreglado pasan.
+#
+# ID | Objetivo | Resultado medido | Veredicto
+RW-08a | VMware: suspension rechazada y aceptada, reanudacion, memoria | Rechazada, no suspende ni da por buena una memoria; aceptada, la copia | APROBADO
+RW-08b | VMware: imagen RAW en caliente y congelando con snapshot | Las dos con el mismo SHA-256 que una conversion hecha aparte | APROBADO
+RW-08c | VMware: clon completo | Los archivos eran iguales, pero VMware no abria el clon por los .lck. Arreglado: el clon vuelve a su snapshot, arranca y se suspende; todos los archivos con hash | APROBADO tras arreglarlo
+RW-08c2 | VMware: VM suspendida y VM apagada, y dos clones seguidos al mismo destino | Las lista como "Suspendida" y "Apagada"; memoria suspendida identica al original; apagada, no ofrece reanudar; cada clon en su carpeta | APROBADO
+RW-08d | Hyper-V: memoria, discos en los tres modos, conversion a RAW y clon con Export | Los discos coinciden con el origen; el clon se importa con un identificador nuevo y arranca | APROBADO
+RW-08e | VirtualBox: volcado de memoria con la VM encendida | ELF con su hash | APROBADO
+RW-08f | VirtualBox: memoria de una VM guardada | No la encontraba. Arreglado: .sav de 97 286 724 bytes identico al original | APROBADO tras arreglarlo
+RW-08g | VirtualBox: disco completo, solo el base, solo un snapshot y los dos; VDI, VMDK y RAW | El menu de formatos cerraba AMBARDFIR. Arreglado: el contenido coincide con el del disco original en ese punto | APROBADO tras arreglarlo
+RW-08h | VirtualBox: archivos de los snapshots con el disco completo | No se copiaba ninguno y no avisaba. Arreglado: los tres (.vdi, .sav y .nvram) identicos al original | APROBADO tras arreglarlo
+RW-08i | VirtualBox: clon completo, con un disco fuera de la carpeta | Copia igual al origen y origen sin cambios | APROBADO
+RW-08j | Docker: exportar, volumenes, dos artefactos seguidos, enlace roto | Contenido igual al del contenedor; el segundo no pisa al primero; avisa de que el listado puede estar incompleto. docker_inspect.json no tenia hash: arreglado | APROBADO tras arreglarlo
+RW-08k | Docker: CTRL+BREAK a mitad de una exportacion | Consta como interrumpida; el tar queda como _PARCIAL.tar, sin hash | APROBADO
+RW-08l | ADB: carpeta con ñ, &, % y parentesis, varios artefactos, /data sin permiso, carpeta legible a medias | Lo legible, copiado y verificado; /data avisa de que no copio nada; la carpeta a medias, INCOMPLETA. La ficha del telefono no tenia hash: arreglado | APROBADO tras arreglarlo
+RW-08m | ADB: desconectar antes y durante una copia de 700 MB | PARCIAL, con el aviso de conexion perdida | APROBADO
+RW-08n | Copia logica abortada con un archivo de 2,5 GB a medias | El archivo ya ocupa su tamaño entero; la comparacion lo da como DISTINTO, los otros dos como AUSENTES, y el testigo lo explica | APROBADO
+RW-08o | Copia de AMBARDFIR sin launch_noctrlc.ps1 | El arranque dice que el control de CTRL+C esta incompleto | APROBADO
+RW-08p | Docker sin 7zr.exe | No hace el .7z, lo dice, y los archivos sueltos llevan hash | APROBADO
+RW-08q | Sellos de las 17 sesiones | CORRECTO en todas; detecta un byte cambiado a proposito y avisa de una sesion cortada a la fuerza | APROBADO

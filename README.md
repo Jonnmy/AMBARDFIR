@@ -66,15 +66,15 @@ Nunca con evidencia real.
 | RAM | Sí (DumpIt: 35,4 GB en un equipo de 32 GiB; vuelca el mapa de direcciones físicas, algo mayor que la RAM instalada) | Sí (AVML y LiME) |
 | Triaje | Sí, aunque KAPE 1.3.0.2 no copió nada en mi build de Windows (AMBARDFIR lo marcó como fallido) | Sí (UAC) |
 | Discos, E01 y copia lógica | Sí (USB, discos virtuales, disco lleno, archivo bloqueado) | Sí |
-| Máquinas virtuales | VirtualBox, VMware e Hyper-V con VMs de prueba. Los fallos que salieron en VMware e Hyper-V están arreglados, pero falta repetirlos en real | Sí con KVM. VBoxManage no |
-| Contenedores | Sí (Docker Desktop, el 13/12/2026). Los arreglos posteriores solo con un Docker simulado | Sí (docker y podman) |
+| Máquinas virtuales | Sí (VMware, VirtualBox e Hyper-V con VMs de prueba, repetido el 26/12/2026). Hyper-V con un disco físico conectado a la VM, no | Sí con KVM. VBoxManage no |
+| Contenedores | Sí (Docker Desktop) | Sí (docker y podman) |
 | Android | Sí con el emulador. Con un teléfono físico no | Sí con el emulador. Con un teléfono físico no |
 | Bloqueo de escritura | Sí | Sí |
 | CTRL+C en mitad de una adquisición | Sí. CTRL+BREAK sí corta la herramienta, y queda anotado como interrumpida | Sí, en 24 distribuciones |
 
 La versión de Linux la probé en 24 distribuciones (Debian, Ubuntu, Fedora, Kali, Arch, openSUSE,
 AlmaLinux, Oracle Linux y otras), pero todas en WSL. Me falta probarla en un equipo con Linux
-instalado, y repetir en todas los últimos cambios (v3.1.2), que solo pasé en dos. Los resultados
+instalado. Los cambios de la v3.1.2 los pasé en cinco de ellas, no en las 24. Los resultados
 completos y los fallos que salieron están en [docs/INFORME_PRUEBAS.md](docs/INFORME_PRUEBAS.md).
 
 ## Cómo usarlo

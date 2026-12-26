@@ -2,9 +2,9 @@
 # equipo; tampoco las VM, las evidencias ni las transcripciones que cita. Los numeros de linea son de la copia que
 # se probo ese dia. Estado de cada fallo en la v3.1.2:
 #   Arreglado y repetido en real el 20-21/12/2026: D-12, D-16.
-#   Arreglado con prueba propia, sin repetir contra una VM, contenedor o dispositivo: D-03 (F-79), D-06 (F-79),
-#   D-08, D-09, D-10 (F-67), D-11, D-19 (F-68), D-13 (F-56), D-14 (F-65), D-15, D-17 (F-75).
-#   Arreglado, comprobado solo leyendo el codigo: D-01, D-02, D-05, D-07, D-18.
+#   Arreglado y repetido en real el 26/12/2026: D-01, D-02, D-03, D-05, D-06, D-07, D-08, D-09, D-10, D-11, D-14,
+#   D-15, D-17, D-18, D-19.
+#   Arreglado con prueba propia, sin repetir en real: D-13 (F-56).
 #   Sin arreglar: D-04 (el log de robocopy usa la pagina de codigos de la consola).
 
 # AMBARDFIR v3.1 — Resultados del plan de pruebas en Windows (VMs, Docker, ADB, interrupciones)

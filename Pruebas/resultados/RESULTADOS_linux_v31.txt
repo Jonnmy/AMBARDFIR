@@ -435,3 +435,31 @@ test_interrupcion.sh rc=0 |  Resultado: 5 pasan, 0 fallan
 test_interrupcion.sh con el bash 4.2.46 de la 7.9, en la 9.5 |  Resultado: 5 pasan, 0 fallan
 ### Test-SellosCruzados.ps1 contra Oracle Linux 9.5
 Resultado: 9 pasan, 0 fallan
+
+## Segunda repeticion del 26/12/2026 (v3.1.2), en WSL 2 con la virtualizacion ya activada
+# AMBARDFIR para Linux no cambio; solo se corrigio la prueba F-65, que buscaba el testigo con un nombre fijo.
+### Debian GNU/Linux 13 (trixie) | bash 5.2.37(1)-release | 6.18.58.1-microsoft-standard-WSL2
+estatico rc=0 | Resultado: 8 pasan, 0 fallan
+funcional rc=0 | Resultado: 68 pasan, 0 fallan  (sistema: Debian GNU/Linux 13 (trixie); bash 5.2.37(1)-release)
+interrupcion rc=0 | Resultado: 5 pasan, 0 fallan
+### Ubuntu 24.04.5 LTS | bash 5.2.21(1)-release | 6.18.58.1-microsoft-standard-WSL2
+estatico rc=0 | Resultado: 7 pasan, 0 fallan
+funcional rc=0 | Resultado: 68 pasan, 0 fallan  (sistema: Ubuntu 24.04.5 LTS; bash 5.2.21(1)-release)
+interrupcion rc=0 | Resultado: 5 pasan, 0 fallan
+### Oracle Linux Server 7.9 | bash 4.2.46(2)-release | 6.18.58.1-microsoft-standard-WSL2
+estatico rc=0 | Resultado: 7 pasan, 0 fallan
+funcional rc=0 | Resultado: 68 pasan, 0 fallan  (sistema: Oracle Linux Server 7.9; bash 4.2.46(2)-release)
+interrupcion rc=0 | Resultado: 5 pasan, 0 fallan
+### Fedora Linux 45 (WSL) | bash 5.3.15(1)-release | 6.18.58.1-microsoft-standard-WSL2
+estatico rc=0 | Resultado: 7 pasan, 0 fallan
+funcional rc=0 | Resultado: 68 pasan, 0 fallan  (sistema: Fedora Linux 45 (WSL); bash 5.3.15(1)-release)
+interrupcion rc=0 | Resultado: 5 pasan, 0 fallan
+### Arch Linux | bash 5.3.20(1)-release | 6.18.58.1-microsoft-standard-WSL2
+estatico rc=0 | Resultado: 7 pasan, 0 fallan
+funcional rc=0 | Resultado: 68 pasan, 0 fallan  (sistema: Arch Linux; bash 5.3.20(1)-release)
+interrupcion rc=0 | Resultado: 5 pasan, 0 fallan
+### Test-SellosCruzados.ps1 -Distro Debian
+Resultado: 9 pasan, 0 fallan (distro Debian)
+### Adquisiciones con dispositivos loop y modulos (tanda R3 de INFORME_PRUEBAS 6.3)
+Debian 13: 13 de 13. Ubuntu 24.04: 10 de 10. Arch: 10 de 10. Fedora 45: 8 de 8. Oracle Linux 7.9: 8 de 8.
+Docker, Podman, KVM, conversion, LUKS y ADB en Debian 13: 13 comprobaciones, todas bien. Sellos de las sesiones: CORRECTO.

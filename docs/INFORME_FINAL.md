@@ -176,7 +176,7 @@ Pendiente y documentado:
   como administrador (adquisiciones reales del 25–28/11/2026).
 - **Usado por mí:** Windows 10, con los módulos de VMware y Docker, pero con la v3.0 (agosto de 2026,
   capturas de la presentación). La v3.1 se probó con VMware, Hyper-V, VirtualBox y Docker en Windows 11
-  el 13/12/2026; los arreglos de la v3.1.2 para esos módulos no se han repetido en real.
+  el 13/12/2026, y otra vez el 26/12/2026 con los arreglos de la v3.1.2.
 - **En teoría, sin probar:** Windows 7 con PowerShell 2.0, que ya no se puede instalar en Windows 11.
   Un análisis estático (prueba P-05) confirma que los scripts pensados para PS 2.0 (sellos, wrapper,
   lanzador) no usan nada de PS 3.0 o posterior. El programa principal solo usa `Get-CimInstance`,
@@ -251,6 +251,9 @@ El detalle está en [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md).
   repositorio (81 de 81 con las herramientas); Linux 68/68 en Oracle Linux 7.9 y 9.5 bajo WSL 1, y sellos cruzados 9/9. Las
   otras distribuciones y los dispositivos loop no se repitieron. En real, dc3dd, dd, ewfacquire y FTK
   Imager sobre un disco virtual.
+- **Tras repetir las VMs, Docker y ADB en real (26/12/2026):** salieron seis fallos más, ya arreglados.
+  Windows 7/7 estáticas y 80 de 82 funcionales (82 de 82 con las herramientas); Linux 68/68 y 5/5 de
+  CTRL+C en Debian, Ubuntu, Oracle Linux 7.9, Fedora y Arch, en WSL 2; sellos cruzados 9/9.
 - **Con el original:** fallan P-04, P-05 (cuatro `var` de C#), F-01…F-06, F-08, F-09 (se reprodujo
   el secuestro), F-11 (se reprodujo la inyección) y F-12…F-14.
 
@@ -286,9 +289,8 @@ La lista completa está en [LIMITACIONES.md](LIMITACIONES.md). Las principales:
 
 - el bloqueo de escritura es por software, no sustituye a uno físico;
 - los sellos necesitan que apuntes el último hash fuera del equipo;
-- en Windows, VMware, Hyper-V, VirtualBox, Docker y ADB se probaron en real en diciembre con VMs,
-  contenedores y un emulador, pero los arreglos de la v3.1.2 en esos módulos solo tienen pruebas
-  simuladas;
+- en Windows, VMware, Hyper-V, VirtualBox, Docker y ADB se han probado en real con VMs, contenedores y
+  un emulador, pero no con un teléfono físico ni en otro equipo;
 - KAPE 1.3.0.2 no recoge nada en Windows 11 build 26300 (AMBARDFIR ya lo marca como FALLIDO);
 - la versión de Linux solo se ha probado en WSL.
 
@@ -299,9 +301,8 @@ El proyecto está listo para la defensa, con estas condiciones:
 1. Usar las copias corregidas de las diapositivas (o corregir las originales con la fe de erratas) y
    revisar cómo están escritos los objetivos frente al anteproyecto aprobado.
 2. Enseñar al jurado solo lo que está probado. En Windows, RAM, USB (dc3dd/E01), bloqueo de
-   escritura, copia lógica y sellos tienen ejecución real registrada. VirtualBox y ADB también, con una
-   VM y un emulador. VMware, Hyper-V y Docker fallaron en parte el 13/12 y, una vez arreglados, no se
-   han repetido: antes de enseñarlos hay que volver a probarlos. En Linux,
+   escritura, copia lógica y sellos tienen ejecución real registrada. VMware, VirtualBox, Hyper-V,
+   Docker y ADB también, con VMs, contenedores y un emulador de prueba. En Linux,
    lo probado en WSL (INFORME_PRUEBAS, apartado 6), incluidos LiME, KVM, podman y el emulador de
    Android, pero no en un equipo físico.
 3. Explicar las limitaciones antes de que pregunten por ellas.

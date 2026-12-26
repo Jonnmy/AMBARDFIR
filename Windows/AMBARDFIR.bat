@@ -7734,10 +7734,10 @@ if "!VB_SNAP_MODE!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Se adq
 if "!VB_SNAP_MODE!"=="2" if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Snapshots will be excluded. Only the base disk will be acquired.!C_RESET!
 if "!VB_SNAP_MODE!"=="2" if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Los snapshots serán excluidos. Solo se adquirira el disco base.!C_RESET!
 if "!VB_SNAP_MODE!"=="4" (
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] The original disk will be acquired first; when it ends you will be asked to!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Se adquirira el disco original primero; al terminar se le pedira!C_RESET!
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] to choose the specific snapshot as a separate second deliverable.!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] elegir el snapshot específico como segundo entregable separado.!C_RESET!
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] The original disk will be acquired first and then, as a separate second!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Se adquirira el disco original primero y después, como segundo entregable!C_RESET!
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] deliverable, the snapshot you choose now.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] separado, el snapshot que elija ahora.!C_RESET!
 )
 :: El modo 3 (SOLO snapshot) y el modo 4 (disco original + snapshot como
 :: segundo entregable) necesitan elegir el snapshot específico aquí; los
@@ -7781,8 +7781,10 @@ call :NORM_SEL vbs_sel
 set "VB_CHOSEN_SNAP_UUID=!VBS_UUID_%vbs_sel%!"
 set "VB_CHOSEN_SNAP_NAME=!VBS_NAME_%vbs_sel%!"
 if not defined VB_CHOSEN_SNAP_UUID goto PROMPT_VB_SNAP_SEL
-if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] ONLY the snapshot will be acquired: !VB_CHOSEN_SNAP_NAME!!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Se adquirira SOLO el snapshot: !VB_CHOSEN_SNAP_NAME!!C_RESET!
+if "!VB_SNAP_MODE!"=="3" if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] ONLY the snapshot will be acquired: !VB_CHOSEN_SNAP_NAME!!C_RESET!
+if "!VB_SNAP_MODE!"=="3" if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Se adquirira SOLO el snapshot: !VB_CHOSEN_SNAP_NAME!!C_RESET!
+if "!VB_SNAP_MODE!"=="4" if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Snapshot for the second deliverable: !VB_CHOSEN_SNAP_NAME!!C_RESET!
+if "!VB_SNAP_MODE!"=="4" if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Snapshot para el segundo entregable: !VB_CHOSEN_SNAP_NAME!!C_RESET!
 goto VB_SNAP_MODE_DONE
 
 :VB_SNAP_ENUM_FAILED
@@ -8014,8 +8016,8 @@ set "vb_fmt_ext="
 :: elegir un formato explicito en vez de recibir evidencia mal etiquetada.
 if "!vb_fmt_opt!"=="1" if defined vb_src_ext goto VB_FMT_OK
 if "!vb_fmt_opt!"=="1" (
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The source format could not be determined: choose an explicit format (2-5).!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se pudo determinar el formato del origen: elija un formato explícito (2-5).!C_RESET!
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The source format could not be determined: choose an explicit format ^(2-5^).!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se pudo determinar el formato del origen: elija un formato explícito ^(2-5^).!C_RESET!
     goto VB_FMT_ASK
 )
 if "!vb_fmt_opt!"=="2" set "VB_FMT_FLAG=--format VDI"  & set "vb_fmt_ext=.vdi"
@@ -8201,7 +8203,10 @@ call :HASH_EVIDENCE FILE "!vb_dest!" "" "!DEST!\hashes.sha256" "VirtualBox_Disco
 set "vb_cfgfile="
 for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VB_SEL_UUID!" --machinereadable 2^>nul"') do if /i "%%A"=="CfgFile" set "vb_cfgfile=%%B"
 if defined vb_cfgfile set "vb_cfgfile=!vb_cfgfile:~1,-1!"
-if defined vb_cfgfile if exist "!vb_cfgfile!" (
+rem Con "if A if B (...) else (...)" el else no se ejecuta si falla A: el aviso no salia.
+set "_vb_hay="
+if defined vb_cfgfile if exist "!vb_cfgfile!" set "_vb_hay=1"
+if defined _vb_hay (
     if not exist "!VB_EVIDENCE!\Config" mkdir "!VB_EVIDENCE!\Config"
     set "_vb_cfgok="
     for %%F in ("!vb_cfgfile!") do set "_vb_cfgleaf=%%~nxF"
@@ -8216,12 +8221,13 @@ if defined vb_cfgfile if exist "!vb_cfgfile!" (
 ) else (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Could not locate the .vbox configuration file.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No se pudo localizar el archivo .vbox de configuración.!C_RESET!
+    call :LOG_EVENT "ADVERTENCIA: VBoxManage no indico el .vbox de !VB_SEL_NAME! o no existe. La evidencia queda SIN la configuracion de la VM."
 )
 
 :: Si el operador eligio el disco completo (modo 1), preservar (solo copia,
 :: sin alterar) los archivos de disco diferencial de cada snapshot desde la
 :: carpeta de snapshots de la VM (VBoxManage showvminfo --machinereadable,
-:: propiedad oficial SnapshotFolder).
+:: propiedad SnapFldr; la lee :VBOX_SNAPFLDR).
 :: Sin robocopy no hay copia valida de la carpeta de snapshots. La adquisicion
 :: del disco ya hecha SI es valida -VBoxManage no depende de robocopy-, asi que
 :: se declara la limitacion y se sigue en vez de abortar el modulo. Cada linea
@@ -8233,10 +8239,10 @@ if "!VB_SNAP_MODE!"=="1" if !vb_snap_count! gtr 0 if defined HAS_ROBOCOPY (
     echo.
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Preserving associated snapshot files...!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Preservando archivos de snapshots asociados...!C_RESET!
-    set "vb_snap_folder="
-    for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VB_SEL_UUID!" --machinereadable 2^>nul"') do if /i "%%A"=="SnapshotFolder" set "vb_snap_folder=%%B"
-    if defined vb_snap_folder set "vb_snap_folder=!vb_snap_folder:~1,-1!"
-    if defined vb_snap_folder if exist "!vb_snap_folder!" (
+    call :VBOX_SNAPFLDR "!VB_SEL_UUID!" vb_snap_folder
+    set "_vb_hay="
+    if defined vb_snap_folder if exist "!vb_snap_folder!" set "_vb_hay=1"
+    if defined _vb_hay (
         rem El filtro era "*.vdi *.vmdk *.vhd": en la VM real de este equipo eso
         rem copiaba el disco diferencial de 13 MB y DESCARTABA un .sav de
         rem 537.006.356 bytes con la RAM y el estado de dispositivos del
@@ -8245,7 +8251,7 @@ if "!VB_SNAP_MODE!"=="1" if !vb_snap_count! gtr 0 if defined HAS_ROBOCOPY (
         rem era interna. Se anaden el estado guardado, las dos copias del XML de
         rem configuracion y el log de la VM.
         call :ENSURE_DIR "!VB_EVIDENCE!\Snapshots"
-        robocopy "!vb_snap_folder!" "!VB_EVIDENCE!\Snapshots" *.vdi *.vmdk *.vhd *.sav *.vbox *.vbox-prev VBox.log /NFL /NDL /NJH /NJS >nul
+        robocopy "!vb_snap_folder!" "!VB_EVIDENCE!\Snapshots" *.vdi *.vmdk *.vhd *.hdd *.sav *.nvram *.vbox *.vbox-prev VBox.log /R:1 /W:1 /NFL /NDL /NJH /NJS >nul
         rem Mismo criterio que :VMWS_COPY_ONE: el exito NO se deduce del codigo de
         rem robocopy -0 significa tambien "no habia nada que coincidiera con el
         rem filtro"-, se cuenta lo que esta de verdad en el destino. Sin esto un
@@ -8265,7 +8271,7 @@ if "!VB_SNAP_MODE!"=="1" if !vb_snap_count! gtr 0 if defined HAS_ROBOCOPY (
             if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] !_vbs_n! snapshot file^(s^) preserved in: !VB_EVIDENCE!\Snapshots!C_RESET!
             if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] !_vbs_n! archivo^(s^) de snapshots preservados en: !VB_EVIDENCE!\Snapshots!C_RESET!
             call :LOG_EVENT "Snapshots VirtualBox preservados: !_vbs_n! archivos en !VB_EVIDENCE!\Snapshots (origen: !vb_snap_folder!). !_vbs_t!"
-            call :HASH_EVIDENCE FOLDER "!VB_EVIDENCE!\Snapshots" "*.vdi,*.vmdk,*.vhd,*.sav,*.vbox,*.vbox-prev" "!VB_EVIDENCE!\Snapshots\hashes.sha256" "VirtualBox_Snapshots"
+            call :HASH_EVIDENCE FOLDER "!VB_EVIDENCE!\Snapshots" "*.vdi,*.vmdk,*.vhd,*.hdd,*.sav,*.nvram,*.vbox,*.vbox-prev" "!VB_EVIDENCE!\Snapshots\hashes.sha256" "VirtualBox_Snapshots"
         ) else (
             if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] NO snapshot file could be preserved in: !VB_EVIDENCE!\Snapshots!C_RESET!
             if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] NO se pudo preservar ningún archivo de snapshots en: !VB_EVIDENCE!\Snapshots!C_RESET!
@@ -8276,7 +8282,7 @@ if "!VB_SNAP_MODE!"=="1" if !vb_snap_count! gtr 0 if defined HAS_ROBOCOPY (
     ) else (
         if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] Could not determine the snapshot folder of the VM.!C_RESET!
         if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] No se pudo determinar la carpeta de snapshots de la VM.!C_RESET!
-        call :LOG_EVENT "Advertencia: No se pudo determinar SnapshotFolder para !VB_SEL_NAME!"
+        call :LOG_EVENT "Advertencia: No se pudo determinar la carpeta de snapshots (SnapFldr) de !VB_SEL_NAME!"
     )
 )
 
@@ -8293,6 +8299,23 @@ if /I "!vb_qemu_ask!"=="S" (
 :VB_SKIP_QEMU
 pause
 goto MENU_VM_VBOX
+
+:: -----------------------------------------------------------------------
+:: VBOX_SNAPFLDR <uuid> <variable>: carpeta de snapshots de la VM (vacia si no se sabe).
+:: La propiedad se llama SnapFldr. Se buscaba "SnapshotFolder", que VBoxManage no devuelve:
+:: ni los snapshots del modo 1 ni el .sav de una VM suspendida se copiaban (prueba real del
+:: 26/12/2026, VirtualBox 7.2.22). El valor viene con las barras duplicadas ("C:\\dir").
+:: -----------------------------------------------------------------------
+:VBOX_SNAPFLDR
+set "%~2="
+set "_vsf="
+for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "%~1" --machinereadable 2^>nul"') do if /i "%%A"=="SnapFldr" set "_vsf=%%B"
+if defined _vsf set "_vsf=!_vsf:"=!"
+if not defined _vsf exit /b 0
+if "!_vsf:~1,3!"==":\\" set "_vsf=!_vsf:\\=\!"
+if "!_vsf:~0,4!"=="\\\\" set "_vsf=!_vsf:\\=\!"
+set "%~2=!_vsf!"
+exit /b 0
 
 :: --- VIRTUALBOX: VOLCADO DE MEMORIA ---
 :VBOX_MEM
@@ -8542,9 +8565,7 @@ if not defined HAS_ROBOCOPY goto MENU_VM_VBOX
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Acquiring the SAVED STATE (.sav) of !VBR_SEL_NAME!...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Adquiriendo el ESTADO GUARDADO (.sav) de !VBR_SEL_NAME!...!C_RESET!
-set "vb_sav_folder="
-for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VBR_SEL_UUID!" --machinereadable 2^>nul"') do if /i "%%A"=="SnapshotFolder" set "vb_sav_folder=%%B"
-if defined vb_sav_folder set "vb_sav_folder=!vb_sav_folder:"=!"
+call :VBOX_SNAPFLDR "!VBR_SEL_UUID!" vb_sav_folder
 if not defined vb_sav_folder goto VB_MEM_SAV_NOFOLDER
 if not exist "!vb_sav_folder!" goto VB_MEM_SAV_NOFOLDER
 call :NEWGUID ACQ_GUID
@@ -8605,7 +8626,7 @@ goto MENU_VM_VBOX
 :VB_MEM_SAV_NOFOLDER
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Could not determine the VM snapshot folder: the .sav cannot be located.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se pudo determinar la carpeta de snapshots de la VM: no se puede localizar el .sav.!C_RESET!
-call :LOG_EVENT "Error: no se pudo determinar SnapshotFolder de !VBR_SEL_NAME!; el estado guardado (.sav) no se pudo localizar ni adquirir."
+call :LOG_EVENT "Error: no se pudo determinar la carpeta de snapshots (SnapFldr) de !VBR_SEL_NAME!; el estado guardado (.sav) no se pudo localizar ni adquirir."
 pause
 goto MENU_VM_VBOX
 
@@ -8857,7 +8878,7 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Hashing original files before co
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Hasheando archivos originales antes de copiar ^(verificación de integridad^)...!C_RESET!
 call :LOG_EVENT "Clon completo VirtualBox iniciado: VM=!VBC_NAME! carpeta=!VBC_VMFOLDER!"
 call :VBOX_CFG_WATCH PRE "!vbc_cfgfile!" "el clon completo"
-call :HASH_EVIDENCE FOLDER "!VBC_VMFOLDER!" "*.vdi,*.vmdk,*.vhd,*.hdd,*.vbox,*.vbox-prev,*.sav,*.nvram" "!VBC_EVIDENCE!\hashes_originales_PREcopia.sha256" "VirtualBox_Original_PreCopia_ClonCompleto" PREVIO
+call :HASH_EVIDENCE FOLDER "!VBC_VMFOLDER!" "*" "!VBC_EVIDENCE!\hashes_originales_PREcopia.sha256" "VirtualBox_Original_PreCopia_ClonCompleto" PREVIO
 
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Copying the complete VM ^(config + disks + snapshots^)...!C_RESET!
@@ -8903,7 +8924,7 @@ if not "!_vbcx_inc!"=="0" call :CLON_TESTIGO "un disco de la VM falta, no se cop
 set "_vbc_hmode="
 if not "!_vbcx_inc!"=="0" set "_vbc_hmode=PARCIAL"
 if "!_vbcx_inc!"=="0" call :LOG_EVENT "Clon completo VirtualBox finalizado: !VBC_EVIDENCE!"
-call :HASH_EVIDENCE FOLDER "!VBC_EVIDENCE!\VM" "*.vdi,*.vmdk,*.vhd,*.hdd,*.vbox,*.vbox-prev,*.sav,*.nvram" "!VBC_EVIDENCE!\hashes_copia_POSTcopia.sha256" "VirtualBox_Copia_ClonCompleto" "!_vbc_hmode!"
+call :HASH_EVIDENCE FOLDER "!VBC_EVIDENCE!\VM" "*" "!VBC_EVIDENCE!\hashes_copia_POSTcopia.sha256" "VirtualBox_Copia_ClonCompleto" "!_vbc_hmode!"
 
 :: El "despues" se tomaba sobre la COPIA y el ORIGEN no se volvia a hashear nunca,
 :: mientras la pantalla afirmaba "hash verificado antes y despues de la copia". Lo
@@ -8913,7 +8934,7 @@ call :HASH_EVIDENCE FOLDER "!VBC_EVIDENCE!\VM" "*.vdi,*.vmdk,*.vhd,*.hdd,*.vbox,
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hashing the ORIGIN after the copy (PRE/POST of the source)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hasheando el ORIGEN después de la copia (PRE/POST del origen)...!C_RESET!
-call :HASH_EVIDENCE FOLDER "!VBC_VMFOLDER!" "*.vdi,*.vmdk,*.vhd,*.hdd,*.vbox,*.vbox-prev,*.sav,*.nvram" "!VBC_EVIDENCE!\hashes_originales_POSTcopia.sha256" "VirtualBox_Original_PostCopia_ClonCompleto"
+call :HASH_EVIDENCE FOLDER "!VBC_VMFOLDER!" "*" "!VBC_EVIDENCE!\hashes_originales_POSTcopia.sha256" "VirtualBox_Original_PostCopia_ClonCompleto"
 call :VBOX_CFG_WATCH POST "!vbc_cfgfile!" "el clon completo"
 :: Las tres listas solo se anuncian si estan y estan completas.
 call :HASH3_CHECK "!VBC_EVIDENCE!"
@@ -9415,7 +9436,7 @@ if not defined HAS_ROBOCOPY goto VMW_ACQ_CFG_NORBC
 if not exist "!DEST!\Config" mkdir "!DEST!\Config"
 :: Sin /R /W robocopy reintenta un millon de veces cada 30 segundos: un .nvram retenido
 :: por VMware dejaba la consola parada sin decir nada.
-robocopy "!SELECTED_VM_PATH!" "!DEST!\Config" *.vmx *.vmxf *.vmsd *.nvram /R:1 /W:1 /NFL /NDL /NJH /NJS >nul
+robocopy "!SELECTED_VM_PATH!" "!DEST!\Config" *.vmx *.vmxf *.vmsd *.nvram nvram /R:1 /W:1 /NFL /NDL /NJH /NJS >nul
 set "_vmw_cfgrc=!errorlevel!"
 if !_vmw_cfgrc! geq 8 call :LOG_EVENT "ADVERTENCIA: robocopy devolvio !_vmw_cfgrc! al copiar la configuracion de !SELECTED_VM_PATH!: algun archivo .vmx/.vmxf/.vmsd/.nvram no se copio."
 if !_vmw_cfgrc! geq 8 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] robocopy returned !_vmw_cfgrc!: some configuration file could not be copied.!C_RESET!
@@ -9424,7 +9445,7 @@ if exist "!DEST!\Config\*.vmx" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Configuration ^(.vmx/.vmxf/.vmsd/.nvram^) preserved in: !DEST!\Config!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Configuración ^(.vmx/.vmxf/.vmsd/.nvram^) preservada en: !DEST!\Config!C_RESET!
     call :LOG_EVENT "Configuracion VMware preservada: !DEST!\Config (origen: !SELECTED_VM_PATH!)"
-    call :HASH_EVIDENCE FOLDER "!DEST!\Config" "*.vmx,*.vmxf,*.vmsd,*.nvram" "!DEST!\Config\hashes.sha256" "VMware_Configuracion"
+    call :HASH_EVIDENCE FOLDER "!DEST!\Config" "*.vmx,*.vmxf,*.vmsd,*.nvram,nvram" "!DEST!\Config\hashes.sha256" "VMware_Configuracion"
 ) else (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No .vmx found in the VM folder ^(could not preserve!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No se encontró .vmx en la carpeta de la VM ^(no se pudo preservar!C_RESET!
@@ -10385,11 +10406,11 @@ call :HASH_EVIDENCE FOLDER "!VMWR_OUT_DIR!\Memory" "*.vmsn,*.vmem" "!VMWR_OUT_DI
 :: pequeña, pero sin ella VMware no puede abrir este disco reconstruido
 :: después; queda disponible por si el operador decide montarlo.
 if not exist "!VMWR_OUT_DIR!\Config" mkdir "!VMWR_OUT_DIR!\Config"
-robocopy "!SELECTED_VM_PATH!" "!VMWR_OUT_DIR!\Config" *.vmx *.vmxf *.vmsd *.nvram /R:1 /W:1 /NFL /NDL /NJH /NJS >nul
+robocopy "!SELECTED_VM_PATH!" "!VMWR_OUT_DIR!\Config" *.vmx *.vmxf *.vmsd *.nvram nvram /R:1 /W:1 /NFL /NDL /NJH /NJS >nul
 if exist "!VMWR_OUT_DIR!\Config\*.vmx" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Configuration ^(.vmx/.vmxf/.vmsd/.nvram^) preserved.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Configuración ^(.vmx/.vmxf/.vmsd/.nvram^) preservada.!C_RESET!
-    call :HASH_EVIDENCE FOLDER "!VMWR_OUT_DIR!\Config" "*.vmx,*.vmxf,*.vmsd,*.nvram" "!VMWR_OUT_DIR!\Config\hashes.sha256" "VMware_Configuracion"
+    call :HASH_EVIDENCE FOLDER "!VMWR_OUT_DIR!\Config" "*.vmx,*.vmxf,*.vmsd,*.nvram,nvram" "!VMWR_OUT_DIR!\Config\hashes.sha256" "VMware_Configuracion"
 )
 
 echo.
@@ -10547,7 +10568,7 @@ if not exist "!VMWC_EVIDENCE!" mkdir "!VMWC_EVIDENCE!"
 call :LOG_EVENT "Clon completo VMware iniciado: VM=!SELECTED_VM_VMX!"
 :: Igual que en la reconstruccion: la compuerta es si los extents se pueden abrir
 :: negando escritura a terceros, que es lo que acredita que la fuente esta quieta.
-call :VMWARE_ORIGINALS_INTEGRITY "!SELECTED_VM_PATH!" "" "*.vmdk,*.vmsn,*.vmss,*.vmem,*.vmx,*.vmxf,*.vmsd,*.nvram" "!VMWC_EVIDENCE!\hashes_originales_PREcopia.sha256" "VMware_Original_PreCopia_ClonCompleto"
+call :VMWARE_ORIGINALS_INTEGRITY "!SELECTED_VM_PATH!" "" "*" "!VMWC_EVIDENCE!\hashes_originales_PREcopia.sha256" "VMware_Original_PreCopia_ClonCompleto"
 
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Copying VM ^(config + disks + snapshots + memory^)...!C_RESET!
@@ -10559,12 +10580,14 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Esto puede tardar según el t
 :: comando cerraba el bloque antes de tiempo: ningun modo del clon llegaba a copiar.
 set "_vmwc_inc="
 if "!VMWC_FILTER_ACTIVE!"=="1" goto VMWC_SELECTIVA
-call :VMWC_ROBOCOPY "VMware_ClonCompleto" "/E /COPY:DAT"
+rem Los candados "<archivo>.lck" son carpetas que crea VMware mientras tiene la VM abierta. Copiados,
+rem el clon no se puede abrir ("El archivo ya esta en uso"): prueba real del 26/12/2026.
+call :VMWC_ROBOCOPY "VMware_ClonCompleto" "/E /COPY:DAT /XD *.lck"
 if not "!_vmwc_el!"=="0" goto VMWC_CORTADO
 goto VMWC_COPIADA
 :VMWC_SELECTIVA
 :: Config siempre completa (pequena) y solo los discos y la memoria necesarios.
-call :VMWC_ROBOCOPY "VMware_ClonCompleto_Config" "*.vmx *.vmxf *.vmsd *.nvram"
+call :VMWC_ROBOCOPY "VMware_ClonCompleto_Config" "*.vmx *.vmxf *.vmsd *.nvram nvram"
 if not "!_vmwc_el!"=="0" goto VMWC_CORTADO
 :: Por lotes: una orden de mas de 1000 caracteres no cabe en el archivo de comando.
 set "_vmwc_lote="
@@ -10694,6 +10717,7 @@ exit /b 0
 :VMWC_COPIADA
 call :VMWC_EXTERNOS
 if defined VMWC_LISTA if exist "!VMWC_LISTA!" del /f /q "!VMWC_LISTA!" >nul 2>&1
+if exist "!SELECTED_VM_PATH!\*.lck" call :LOG_EVENT "Clon VMware: no se copian los candados .lck del origen (VMware los crea mientras tiene la VM abierta). No son datos de la VM y dentro del clon impedirian abrirlo."
 set "_vmwc_hmode="
 if not "!VMW_ORIG_HASHED!"=="1" set "_vmwc_hmode=NOVERIF"
 if defined _vmwc_inc set "_vmwc_hmode=PARCIAL"
@@ -10714,7 +10738,7 @@ if not "!VMW_ORIG_HASHED!"=="1" call :LOG_EVENT "ADVERTENCIA: la fuente estaba E
 
 :: Hash de la COPIA (evidencia derivada: DEBERIA coincidir archivo por archivo con
 :: el hash del origen tomado antes de copiar, pero nadie lo comprueba aqui).
-call :HASH_EVIDENCE FOLDER "!VMWC_EVIDENCE!\VM" "*.vmdk,*.vmsn,*.vmss,*.vmem,*.vmx,*.vmxf,*.vmsd,*.nvram" "!VMWC_EVIDENCE!\hashes_copia_POSTcopia.sha256" "VMware_Copia_ClonCompleto" "!_vmwc_hmode!"
+call :HASH_EVIDENCE FOLDER "!VMWC_EVIDENCE!\VM" "*" "!VMWC_EVIDENCE!\hashes_copia_POSTcopia.sha256" "VMware_Copia_ClonCompleto" "!_vmwc_hmode!"
 if exist "!VMWC_EVIDENCE!\Discos_Externos\" call :HASH_EVIDENCE FOLDER "!VMWC_EVIDENCE!\Discos_Externos" "*" "!VMWC_EVIDENCE!\hashes_discos_externos.sha256" "VMware_Externos_ClonCompleto" "!_vmwc_hmode!"
 
 :: El "despues" se tomaba sobre la COPIA. El ORIGEN no se volvia a hashear nunca,
@@ -10724,7 +10748,7 @@ if exist "!VMWC_EVIDENCE!\Discos_Externos\" call :HASH_EVIDENCE FOLDER "!VMWC_EV
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hashing the ORIGIN after the copy (PRE/POST of the source)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hasheando el ORIGEN después de la copia (PRE/POST del origen)...!C_RESET!
-call :VMWARE_ORIGINALS_INTEGRITY "!SELECTED_VM_PATH!" "" "*.vmdk,*.vmsn,*.vmss,*.vmem,*.vmx,*.vmxf,*.vmsd,*.nvram" "!VMWC_EVIDENCE!\hashes_originales_POSTcopia.sha256" "VMware_Original_PostCopia_ClonCompleto"
+call :VMWARE_ORIGINALS_INTEGRITY "!SELECTED_VM_PATH!" "" "*" "!VMWC_EVIDENCE!\hashes_originales_POSTcopia.sha256" "VMware_Original_PostCopia_ClonCompleto"
 call :HASH3_CHECK "!VMWC_EVIDENCE!"
 if "!_H3_OK!"=="1" call :LOG_EVENT "Clon completo VMware: se registraron TRES listas de hash - origen PRE-copia, copia POST-copia y origen POST-copia. El framework NO las compara automaticamente: la comparacion archivo por archivo la debe hacer el analista."
 
@@ -15887,6 +15911,7 @@ if "!_dk_el!"=="2" (
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Exportación abortada por el usuario.!C_RESET!
     call :LOG_EVENT "Docker export abortado por el usuario (CTRL+C)."
     if exist "!dk_tar_path!" call :MARK_PARTIAL "!dk_tar_path!" "Docker_ExportFS"
+    call :DK_INSPECT_HASH PARCIAL
     pause
     goto DK_MENU_SHOW
 )
@@ -15895,6 +15920,7 @@ if !_dk_el! neq 0 (
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error al exportar el filesystem del contenedor.!C_RESET!
     call :LOG_EVENT "Error: docker export fallo para !DK_SEL_NAME!"
     if exist "!dk_tar_path!" call :MARK_PARTIAL "!dk_tar_path!" "Docker_ExportFS"
+    call :DK_INSPECT_HASH PARCIAL
     pause
     goto DK_MENU_SHOW
 )
@@ -15909,10 +15935,20 @@ call :LOG_EVENT "Docker export completado: !dk_tar_path! (!dk_tar_size! bytes)"
 :: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 set "dk_hash_file=!DK_EVIDENCE!\hashes.txt"
 call :HASH_EVIDENCE FILE "!dk_tar_path!" "" "!dk_hash_file!" "Docker_Filesystem"
+call :DK_INSPECT_HASH
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Filesystem acquisition completed.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Adquisición de filesystem completada.!C_RESET!
 pause
 goto DK_MENU_SHOW
+
+:: DK_INSPECT_HASH [PARCIAL]: hash del docker_inspect.json, que se quedaba sin el (el informe
+:: del final solo cubria el .tar: prueba real del 26/12/2026). Va despues de exportar, tambien
+:: si fallo o se aborto: antes, el menu del hash daria la adquisicion por terminada.
+:DK_INSPECT_HASH
+if not exist "!dk_insp_path!" exit /b 0
+for %%F in ("!dk_insp_path!") do set "_dk_insp_h=!DK_EVIDENCE!\hashes_%%~nF.txt"
+call :HASH_EVIDENCE FILE "!dk_insp_path!" "" "!_dk_insp_h!" "Docker_Inspect" "%~1"
+exit /b 0
 
 :: =====================================================
 :: DOCKER - OPCIÓN 3: ADQUIRIR VOLÚMENES
@@ -17270,6 +17306,10 @@ if "!_adb_art_ok!!_adb_art_dud!!_adb_art_mal!"=="000" (
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Artefactos de !ADB_SERIAL!: !_adb_art_ok! adquiridos, !_adb_art_dud! sin verificar, !_adb_art_mal! incompletos o con error.!C_RESET!
     call :LOG_EVENT "ADB adquisicion logica: sesion cerrada para !ADB_SERIAL!: !_adb_art_ok! adquiridos, !_adb_art_dud! sin verificar, !_adb_art_mal! incompletos o con error."
 )
+rem La ficha que identifica el telefono tampoco llevaba hash.
+set "_adb_idh="
+if "!_adb_art_ok!!_adb_art_dud!!_adb_art_mal!"=="000" set "_adb_idh=INFORME"
+for %%F in ("!_adb_idfile!") do if exist "%%~fF" call :HASH_EVIDENCE FILE "%%~fF" "" "!ADB_EVIDENCE!\hashes_%%~nF.txt" "ADB_Identificacion" "!_adb_idh!"
 pause
 goto MENU_ADB
 

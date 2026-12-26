@@ -134,6 +134,10 @@ y una copia de ADB que constaba como buena sin haberse comparado. Todos están a
 [CHANGELOG.md](../CHANGELOG.md) y las pruebas, F-63…F-81 en Windows y F-56…F-69 en Linux, en
 [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md).
 
+Al repetir ese mismo día los módulos de VMs, Docker y ADB contra VMs y contenedores de verdad salieron
+seis fallos más en Windows. El más serio: la memoria de una VM guardada de VirtualBox y los archivos de
+sus snapshots nunca se copiaban. Están arreglados y repetidos en real (INFORME_PRUEBAS, apartado 5.6).
+
 ## Pendiente (está en LIMITACIONES.md)
 Todo esto cambia la forma de adquirir, así que no se toca sin que yo lo autorice:
 - ~~S-04 (hash antes y después del origen en los flujos de un solo disco)~~: corregido el 20/12/2026 para discos (relectura del origen);

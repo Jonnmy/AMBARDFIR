@@ -43,11 +43,11 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
    - 13/12/2026: VMware Workstation, Hyper-V, VirtualBox, Docker Desktop y CTRL+C. Salieron fallos en
      casi todos los módulos;
    - 20–22/12/2026: VirtualBox, ADB contra el emulador de Android y copia lógica verificada;
-   - 26/12/2026: dc3dd, dd, ewfacquire y FTK Imager sobre un disco virtual, y el bloqueo del destino.
+   - 26/12/2026: dc3dd, dd, ewfacquire y FTK Imager sobre un disco virtual, y el bloqueo del destino;
+     después, otra vez VMware, VirtualBox, Hyper-V, Docker y ADB con el emulador.
 
-   Los arreglos de VMware, Hyper-V, Docker, ADB y VirtualBox que entraron en la v3.1.2 **no se han
-   repetido en real**: solo tienen pruebas con herramientas simuladas o con archivos sintéticos. La
-   conversión de QEMU se prueba con el `qemu-img` real, pero sobre discos sintéticos.
+   **Sin probar en real:** un teléfono físico y un disco físico conectado a una VM de Hyper-V. La
+   conversión de QEMU se prueba con el `qemu-img` real sobre discos sintéticos.
 
 ## Adquisición en vivo
 
@@ -227,5 +227,6 @@ Las limitaciones propias de `Linux/ambardfir.sh` están en [LINUX.md](LINUX.md#5
 principales: todas las pruebas se hicieron en WSL y no sobre un Linux instalado en hardware físico;
 el bloqueo de escritura es del kernel y se pierde al desconectar el disco; si el medio del examinador
 no trae un `sha256sum` estático, se usa el del sistema analizado; y VBoxManage y un teléfono Android
-físico siguen sin probarse. Los cambios de la v3.1.2 solo se han probado en Oracle Linux 7.9 y 9.5
-bajo WSL 1, sin dispositivos loop.
+físico siguen sin probarse. Los cambios de la v3.1.2 se han probado en Debian 13, Ubuntu 24.04,
+Oracle Linux 7.9, Fedora 45 y Arch, no en las 24 distribuciones. AVML, LiME y UAC no se han repetido
+con ellos.

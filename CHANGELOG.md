@@ -1,5 +1,32 @@
 # Cambios
 
+## 26/12/2026: repetición en real sobre la v3.1.2 (sin cambiar de versión)
+
+Con la virtualización activada en la BIOS pude repetir contra VMs, contenedores y un emulador de Android
+de verdad lo que en la v3.1.2 solo estaba probado con herramientas simuladas. Casi todo aguantó, pero
+salieron seis fallos de Windows que las pruebas simuladas no veían:
+
+- VirtualBox: ni la memoria de una VM guardada (`.sav`) ni los archivos de sus snapshots se copiaban
+  nunca. AMBARDFIR le preguntaba a VBoxManage por `SnapshotFolder` y la propiedad se llama `SnapFldr`.
+  El VBoxManage falso de las pruebas usaba el mismo nombre equivocado, así que pasaban.
+- VirtualBox: dos avisos no llegaban a salir, el de que no se encontró el `.vbox` y el de que no se
+  encontró la carpeta de snapshots. Ahora salen y quedan en el diario.
+- VirtualBox: AMBARDFIR se cerraba al elegir el formato de salida del disco.
+- VMware: el clon completo copiaba también los candados `.lck` y luego VMware no podía abrirlo.
+- Clones de VMware y VirtualBox: algunos archivos se copiaban sin hash (los logs y el `nvram`). Ahora se
+  calcula el de todos.
+- Docker y ADB: `docker_inspect.json` y la ficha que identifica el teléfono se quedaban sin hash.
+
+Pruebas:
+
+- Windows: 7/7 estáticas y 80 de 82 funcionales (82 de 82 con `qemu-img`). P-06, P-07 y F-82 son
+  nuevas, y F-68, F-69 y F-75 tienen más casos. P-06 y P-07 buscan en todo el código los dos errores de
+  batch que causaban el cierre y los avisos perdidos.
+- Linux: 68/68 funcionales y 5/5 de CTRL+C en Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y
+  Arch, esta vez en WSL 2, y las adquisiciones con dispositivos loop. No hubo que tocar el código.
+- En real: VMware, VirtualBox, Hyper-V, Docker y el emulador de Android en Windows; Docker, Podman, KVM,
+  LUKS y el emulador en Linux. La lista está en [INFORME_PRUEBAS.md](docs/INFORME_PRUEBAS.md), apartado 5.6.
+
 ## v3.1.2, 26/12/2026: revisión completa de las dos versiones
 
 La etiqueta `v3.1.2` marca este estado del repositorio; los menús siguen diciendo v3.1.

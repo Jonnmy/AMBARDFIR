@@ -12,7 +12,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Estatico.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Funcional.ps1 [-OutDir <carpeta>]
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1
 ```
-Los resultados de la última campaña están en `Pruebas\resultados\`: `RESULTADOS_funcional_v31.txt` (Windows, 80 funcionales, 26/12/2026) y `RESULTADOS_linux_v31.txt` (Linux en WSL: las 24 distribuciones del 29/11/2026, la repetición del 22/12/2026 en cinco y la del 26/12/2026 en dos). Las rutas temporales y el nombre del equipo están anonimizados. Las estáticas y el manifiesto no guardan archivo: se repiten en segundos con los comandos de arriba (5/5 el 26/12/2026 y 2584/0 el 21/12/2026).
+Los resultados de la última campaña están en `Pruebas\resultados\`: `RESULTADOS_funcional_v31.txt` (Windows, 82 funcionales, 26/12/2026) y `RESULTADOS_linux_v31.txt` (Linux en WSL: las 24 distribuciones del 29/11/2026, la repetición del 22/12/2026 en cinco y las del 26/12/2026, en dos y luego en cinco). Las rutas temporales y el nombre del equipo están anonimizados. Las estáticas y el manifiesto no guardan archivo: se repiten en segundos con los comandos de arriba (7/7 el 26/12/2026 y 2584/0 el 21/12/2026).
 
 ## 1. Pruebas automáticas
 
@@ -26,6 +26,8 @@ detecta el fallo. "—" quiere decir que eso no existía en la v3.0.
 | P-03 | Finales de línea coherentes | Búsqueda de LF sin CR | 0 | APROBADO | — |
 | P-04 | Sin variables sin escapar en literales `'…'` de PowerShell | Barrido genérico con lista blanca de valores validados | 0 | APROBADO | FALLIDO (S-01/S-02) |
 | P-05 | Scripts declarados para PowerShell 2.0 sin construcciones de PS 3.0+ (análisis estático; PS 2.0 no se puede instalar en Windows 11) | Sellado, wrapper y lanzador: `-Raw`, CIM, `[pscustomobject]`, `-in`, JSON, `Get-FileHash`, `::new`, `var` de C#… | 0 | APROBADO | FALLIDO (4 `var` de C#, W-17) |
+| P-06 | Paréntesis sin escapar que cierran un bloque de cmd en mitad de un texto | Recorre el .bat siguiendo comillas, escapes y bloques; lleva un fallo puesto a propósito como control | 0 | APROBADO (en la v3.1.2 encuentra el del menú de formatos de VirtualBox) | — |
+| P-07 | `if A if B ( ) else ( )`: cmd no ejecuta el `else` si falla A | Barrido de todo el .bat, con su control | 0 | APROBADO (en la v3.1.2 encuentra dos) | — |
 | F-01 | Arranque sin admin y cierre ordenado con sello | Sandbox; 30 líneas vacías por stdin | rc=0, "Sin respuesta tras 25", sello creado | APROBADO | FALLIDO (sin sello) |
 | F-02 | Verificación de 3 sesiones selladas | 3 ejecuciones + `Verify` | 3 sellos, rc=0 | APROBADO | FALLIDO |
 | F-03 | Anexar tras el sello no da falso positivo | Añadir línea al diario | rc=0 | APROBADO | FALLIDO |
@@ -90,20 +92,21 @@ detecta el fallo. "—" quiere decir que eso no existía en la v3.0.
 | F-63 | Veredicto de la imagen de disco | Rutinas literales con salidas de dc3dd, ewfacquire, FTK y dd: 18 casos (tamaño distinto, sectores ilegibles, hash o verificación que no coincide) | PARCIAL con motivo; NO VERIFICADA si no se pudo comprobar | APROBADO | — |
 | F-64 | Un informe de hash no pisa a otro | Dos adquisiciones en la misma carpeta | El primero se conserva; la cabecera dice si es PARCIAL | APROBADO | — |
 | F-65 y F-66 | Discos y memoria de Hyper-V | Módulo de Hyper-V falso: cadena de discos, nombres repetidos y con tildes, consulta que falla, `.vmrs` que no se copia | Nada se da por completo si no lo está; no se arranca la VM si falta la RAM | APROBADO | — |
-| F-67 y F-68 | Memoria, clon y reconstrucción de VMware | `vmrun` falso y discos sintéticos: suspensión denegada, `.vmem` corto, candado huérfano, memoria y discos fuera de la carpeta | Estado medido; el clon dice lo que falta; un snapshot no se confunde con el estado actual | APROBADO | — |
-| F-69 | Clon y snapshots de VirtualBox | `VBoxManage` falso: discos con el mismo nombre, en piezas o solo en un snapshot | Se copian todos o queda INCOMPLETO | APROBADO | — |
+| F-67 y F-68 | Memoria, clon y reconstrucción de VMware | `vmrun` falso y discos sintéticos: suspensión denegada, `.vmem` corto, candado huérfano, memoria y discos fuera de la carpeta, carpetas `.lck` | Estado medido; el clon dice lo que falta; un snapshot no se confunde con el estado actual | APROBADO | — |
+| F-69 | Clon y snapshots de VirtualBox | `VBoxManage` falso que responde como el real (`SnapFldr`, barras duplicadas): discos con el mismo nombre, en piezas o solo en un snapshot, archivos de snapshots y memoria de una VM guardada; 10 casos | Se copian todos o queda INCOMPLETO; si falta la carpeta, se avisa | APROBADO | — |
 | F-70 | Volcado de RAM incompleto | Volcado simulado (no lee la memoria): menor que la RAM, con error y abortado | PARCIAL | APROBADO | — |
 | F-71 | Hora UTC tras un cambio del reloj | Saltos de una hora en los dos sentidos | La marca sigue siendo la UTC real | APROBADO | — |
 | F-72 | Registro de comandos | Comando de más de 1023 caracteres y registro retenido por otro programa | Se guarda entero; si no se puede escribir, pasa al diario | APROBADO | — |
 | F-73 | Dos casos con el mismo principio de nombre | Nombres que coinciden en los primeros 24 caracteres | Carpetas distintas; al reabrir, la suya | APROBADO | — |
 | F-74 | Desbloqueo y disco de Windows | Rutinas literales con respuestas simuladas | Solo COMPROBADO si se vuelve a leer; el disco del sistema no se bloquea | APROBADO | — |
-| F-75 | Docker y ADB | `docker.exe` y `adb.exe` falsos: 18 casos | Nada se pisa; lo que no se copió queda PARCIAL, y lo que no se pudo comparar, SIN VERIFICAR | APROBADO | — |
+| F-75 | Docker y ADB | `docker.exe` y `adb.exe` falsos: 19 casos | Nada se pisa ni se queda sin hash; lo que no se copió queda PARCIAL, y lo que no se pudo comparar, SIN VERIFICAR | APROBADO | — |
 | F-76 | Conversión con QEMU | `qemu-img` real: VHD de VirtualBox, VHD diferencial y snapshot VMDK | Tamaño y contenido exactos; el diferencial se rechaza | APROBADO | — |
 | F-77 | Hyper-V: nombres repetidos y pausa | Módulo falso: 8 casos | Dos VMs con el mismo nombre se rechazan; una VM en pausa vuelve a pausa | APROBADO | — |
 | F-78 | Destino en el disco de origen | IP propia, `127.0.0.3`, `localhost.`, `::1`, `subst` y unión NTFS, de verdad | Bloqueado; en otro disco se acepta | APROBADO | — |
 | F-79 | CTRL+BREAK | Envoltorio y robocopy reales | Interrumpida, no completada; `Verificar-Sellos` avisa de la sesión sin cerrar | APROBADO | — |
 | F-80 | Destino en un disco virtual montado | Lector real con la consulta a Windows simulada | Bloqueado si su archivo está en el disco de origen; si no se sabe, lo confirma el operador | APROBADO | — |
 | F-81 | CTRL+C repetido | Envoltorio real en su propia consola: otro CTRL+C con la pregunta abierta, y un envoltorio que muere sin resultado | La herramienta espera parada; al continuar o abortar consta su código real; sin resultado no hay éxito | APROBADO | — |
+| F-82 | Formato de salida en VirtualBox | Menú literal, 16 casos: las cinco opciones, con y sin formato de origen conocido, en los dos idiomas | Ninguna opción cierra AMBARDFIR | APROBADO | — |
 | F-17 | Las pruebas no modifican el proyecto | Hash del .bat al inicio y al final | Iguales | APROBADO | APROBADO |
 | H-01 | Manifiesto de herramientas | `Verificar-Herramientas.ps1` | 2 584 coinciden, 0 incidencias | APROBADO | — |
 
@@ -123,6 +126,10 @@ El 26/12/2026, después de revisar las dos versiones enteras (v3.1.2): **5/5 est
 funcionales** en el repositorio, 0 fallidas, y **81 de 81** en la copia con las herramientas. F-27 y
 F-76 no se ejecutan en el repositorio porque no trae `qemu-img`. P-02 cuenta 734 etiquetas. F-63…F-81
 son nuevas.
+
+Ese mismo día, después de repetir los módulos de VMs, Docker y ADB en real (apartado 5.6): **7/7
+estáticas y 80 de 82 funcionales** en el repositorio, 0 fallidas, y **82 de 82** en la copia con las
+herramientas. P-02 cuenta 736 etiquetas. P-06, P-07 y F-82 son nuevas.
 
 ## 2. Pruebas de los especialistas (primera auditoría, código v3.0)
 
@@ -302,7 +309,7 @@ Los fallos más serios: el clon completo de VMware cerraba AMBARDFIR (D-11), con
 denegada se copiaba la memoria igualmente (D-10), VirtualBox no reconocía el estado de ninguna VM
 (D-12), Hyper-V no copiaba discos en dos de sus tres modos (D-14) y CTRL+BREAK constaba como éxito
 (D-03). Lo de VirtualBox se arregló el 21/12 y se repitió en real (apartado 5.3). Los demás están
-arreglados en la v3.1.2 con prueba propia, sin repetir contra una VM de verdad.
+arreglados en la v3.1.2 y repetidos en real el 26/12 (apartado 5.6).
 
 ### 5.5 Discos virtuales (26/12/2026)
 
@@ -323,6 +330,44 @@ y no uno físico. El SHA-256 de su contenido se calculó aparte.
 
 Todo con el código de la v3.1.2, menos RW-07f, que es anterior a los dos últimos arreglos (la
 comparación de ADB y el CTRL+C repetido). Ninguno toca la comprobación del destino. Detalle en
+`Pruebas\resultados\RESULTADOS_windows_reales_20261220.txt`.
+
+### 5.6 VMs, Docker y ADB otra vez (26/12/2026)
+
+El mismo día activé la virtualización en la BIOS y repetí los módulos que en la v3.1.2 solo tenían
+pruebas simuladas. VMware Workstation 26.0.1, VirtualBox 7.2.22, Hyper-V y Docker Desktop, con VMs y
+contenedores creados para esto (nombres con ñ, `&` y apóstrofo, y contenido conocido), y el emulador de
+Android 11. Los SHA-256 se calcularon aparte con otra herramienta.
+
+| ID | Qué se probó | Resultado medido | Veredicto |
+|---|---|---|---|
+| RW-08a | VMware: suspensión rechazada y aceptada, reanudación, memoria | Rechazada, no suspende ni da por buena una memoria; aceptada, la copia | APROBADO |
+| RW-08b | VMware: imagen RAW en caliente y congelando con snapshot | Las dos con el mismo SHA-256 que una conversión hecha aparte | APROBADO |
+| RW-08c | VMware: clon completo | Los archivos eran iguales, pero VMware no abría el clon por los `.lck`. Arreglado: el clon vuelve a su snapshot, arranca y se suspende; todos los archivos con hash | APROBADO tras arreglarlo |
+| RW-08c2 | VMware: VM suspendida y VM apagada, y dos clones seguidos al mismo destino | Las lista como "Suspendida" y "Apagada"; memoria suspendida idéntica al original; apagada, no ofrece reanudar; cada clon en su carpeta | APROBADO |
+| RW-08d | Hyper-V: memoria, discos en los tres modos, conversión a RAW y clon con Export | Los discos coinciden con el origen; el clon se importa con un identificador nuevo y arranca | APROBADO |
+| RW-08e | VirtualBox: volcado de memoria con la VM encendida | ELF con su hash | APROBADO |
+| RW-08f | VirtualBox: memoria de una VM guardada | No la encontraba. Arreglado: `.sav` de 97 286 724 bytes idéntico al original | APROBADO tras arreglarlo |
+| RW-08g | VirtualBox: disco completo, solo el base, solo un snapshot y los dos; VDI, VMDK y RAW | El menú de formatos cerraba AMBARDFIR. Arreglado: el contenido coincide con el del disco original en ese punto | APROBADO tras arreglarlo |
+| RW-08h | VirtualBox: archivos de los snapshots con el disco completo | No se copiaba ninguno y no avisaba. Arreglado: los tres (`.vdi`, `.sav` y `.nvram`) idénticos al original | APROBADO tras arreglarlo |
+| RW-08i | VirtualBox: clon completo, con un disco fuera de la carpeta | Copia igual al origen y origen sin cambios | APROBADO |
+| RW-08j | Docker: exportar, volúmenes, dos artefactos seguidos, enlace roto | Contenido igual al del contenedor; el segundo no pisa al primero; avisa de que el listado puede estar incompleto. `docker_inspect.json` no tenía hash: arreglado | APROBADO tras arreglarlo |
+| RW-08k | Docker: CTRL+BREAK a mitad de una exportación | Consta como interrumpida; el tar queda como `_PARCIAL.tar`, sin hash | APROBADO |
+| RW-08l | ADB: carpeta con ñ, `&`, `%` y paréntesis, varios artefactos, `/data` sin permiso, carpeta legible a medias | Lo legible, copiado y verificado; `/data` avisa de que no copió nada; la carpeta a medias, INCOMPLETA. La ficha del teléfono no tenía hash: arreglado | APROBADO tras arreglarlo |
+| RW-08m | ADB: desconectar antes y durante una copia de 700 MB | PARCIAL, con el aviso de conexión perdida | APROBADO |
+| RW-08n | Copia lógica abortada con un archivo de 2,5 GB a medias | El archivo ya ocupa su tamaño entero; la comparación lo da como DISTINTO, los otros dos como AUSENTES, y el testigo lo explica | APROBADO |
+| RW-08o | Copia de AMBARDFIR sin `launch_noctrlc.ps1` | El arranque dice que el control de CTRL+C está incompleto | APROBADO |
+| RW-08p | Docker sin `7zr.exe` | No hace el `.7z`, lo dice, y los archivos sueltos llevan hash | APROBADO |
+| RW-08q | Sellos de las 17 sesiones | CORRECTO en todas; detecta un byte cambiado a propósito y avisa de una sesión cortada a la fuerza | APROBADO |
+
+Cada fallo se repitió con el código ya arreglado. El resto de VMware e Hyper-V se probó antes de los
+últimos cambios, que no tocan esas partes.
+
+Detalles que se quedan como están: Hyper-V pregunta por consolidar aunque no haya discos diferenciales,
+VirtualBox ofrece convertir a RAW un disco que ya es RAW, y rechazar la suspensión de VMware deja una
+carpeta que solo tiene el diario.
+
+Sin probar en real: un teléfono físico y un disco físico conectado a una VM de Hyper-V. Detalle en
 `Pruebas\resultados\RESULTADOS_windows_reales_20261220.txt`.
 
 ## 6. Versión para Linux (29/11/2026)
@@ -382,7 +427,9 @@ La primera versión de esta prueba era en Python (`test_interrupcion.py`) y la q
 
 **Repetición del 20–21/12/2026**, con SHA-256 siempre, la copia lógica verificada, la relectura del origen y el cerrojo de sellado. `test_funcional.sh` tiene 54 pruebas (F-48…F-55 nuevas). Resultado: Debian 13 8/8 · 54/54 · 4/4; Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch 7/7 · 54/54 · 4/4. En la primera pasada Arch dio 52/54: F-49 y F-50 usaban `cmp`, que no está sin diffutils; la prueba compara ahora con bash y AMBARDFIR no lo usa. Sellos con Windows: 9/9.
 
-**Repetición del 26/12/2026 (v3.1.2).** `test_funcional.sh` tiene 68 pruebas (F-56…F-69 nuevas). Se pasaron en Oracle Linux 7.9 (bash 4.2) y 9.5 (bash 5.1), instaladas en WSL 1 porque WSL 2 no arrancaba con la virtualización apagada: 7/7 · 68/68 en las dos. CTRL+C: 5/5 en la 9.5 (I-05, el CTRL+C repetido, es nueva), y también 5/5 allí con el bash 4.2 de la 7.9; en la 7.9 no se puede medir porque en WSL 1 su `script` no entrega el CTRL+C (con el código anterior pasa lo mismo). **Sin repetir:** Debian, Ubuntu, Fedora y Arch, y todo lo que necesita dispositivos loop, que WSL 1 no tiene. Sellos con Windows, desde la 9.5: 9/9.
+**Primera repetición del 26/12/2026 (v3.1.2).** `test_funcional.sh` tiene 68 pruebas (F-56…F-69 nuevas). Se pasaron en Oracle Linux 7.9 (bash 4.2) y 9.5 (bash 5.1), instaladas en WSL 1 porque WSL 2 no arrancaba con la virtualización apagada: 7/7 · 68/68 en las dos. CTRL+C: 5/5 en la 9.5 (I-05, el CTRL+C repetido, es nueva), y también 5/5 allí con el bash 4.2 de la 7.9; en la 7.9 no se puede medir porque en WSL 1 su `script` no entrega el CTRL+C (con el código anterior pasa lo mismo). Sellos con Windows, desde la 9.5: 9/9.
+
+**Segunda repetición del 26/12/2026, ya en WSL 2.** Estáticas · funcionales · CTRL+C: Debian 13 8/8 · 68/68 · 5/5; Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch 7/7 · 68/68 · 5/5. Sellos con Windows, desde Debian: 9/9. Antes hubo que corregir F-65, que fallaba en Debian y Fedora por buscar el testigo con un nombre que no siempre lleva; AMBARDFIR no cambió. No se repitió en las otras 19 distribuciones.
 
 ### 6.2 Compatibilidad de sellos con Windows
 
@@ -496,6 +543,22 @@ lineal que `lsblk` muestra como LVM). Detalle en
   bloqueado y no se crea nada.
 - **Sin ejecutar (R2-12):** lvm2 real o LUKS. lvm2 no estaba instalado y LUKS exige cargar el módulo
   `dm_crypt`.
+
+#### Tanda R3: repetición con la v3.1.2 (26/12/2026)
+
+En WSL 2, con dispositivos loop, contenedores alpine, una VM KVM de prueba y el emulador de Android.
+
+| ID | Qué se probó | Resultado medido | Veredicto |
+|---|---|---|---|
+| R3-01 | Imagen de disco, bloqueo, destino dentro del origen y copia lógica en las cinco distribuciones, con las herramientas que trae cada una (dd en todas; dc3dd, dcfldd y ewfacquire donde están) | Comprobaciones: Debian 13/13, Ubuntu 10/10, Arch 10/10, Fedora 8/8, Oracle Linux 7.9 8/8. Las imágenes tienen el SHA-256 del origen y el origen no cambia | APROBADO |
+| R3-02 | Docker y Podman: exportar con pausa, copiar `/datos`, ruta que no existe y listado | El tar y la copia son iguales al contenedor, con espacios y ñ; la ruta que no existe da ERROR; el contenedor sigue en marcha | APROBADO |
+| R3-03 | KVM: memoria de la VM en marcha y sus dos discos | ELF de 134 480 867 bytes con su hash; los dos discos copiados | APROBADO |
+| R3-04 | Convertir un qcow2 a RAW y copiar la carpeta de una VM | RAW idéntico al de referencia; carpeta idéntica, subcarpeta incluida | APROBADO |
+| R3-05 | Detección de cifrado sobre un LUKS de prueba | Lo detecta y no lo modifica | APROBADO |
+| R3-06 | ADB: `/sdcard/amb27` y `/data/system` | Los 3 archivos coinciden con los del emulador; la segunda ruta queda en AVISO con 0 archivos | APROBADO |
+| R3-07 | Sellos de todas las sesiones | CORRECTO | APROBADO |
+
+Sin repetir: AVML, LiME y UAC. Un destino dentro de un LUKS abierto sigue sin probarse.
 
 ### 6.4 Lo que no se probó en Linux
 

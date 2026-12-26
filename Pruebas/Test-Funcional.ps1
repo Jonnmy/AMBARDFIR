@@ -1399,6 +1399,9 @@ Report 'F-67' 'Memoria de VMware con vmrun simulado: estado medido, suspension d
 $m68 = @()
 $c = Caso67 'clon_todo' 'VM_VMWARE_CLONE_FULL' 'apagada' "1${nl}${nl}${nl}"
 if (@($c.f | Where-Object { $_ -like 'Clon_Completo_VMware\VM\*' }).Count -ne 9 -or $c.o -notmatch 'VM copiada a' -or $c.o -notmatch 'Copia_ClonCompleto modo=\[\]') { $m68 += 'clon_todo' }
+# Con la VM abierta VMware tiene carpetas .lck: copiadas al clon, VMware se niega a abrirlo.
+$c = Caso67 'clon_lck' 'VM_VMWARE_CLONE_FULL' 'huerfano' "1${nl}${nl}${nl}" @(('md "' + $OutDir + '\vmw_clon_lck\' + $n67 + '\Lab.vmx.lck"'), ('echo x>"' + $OutDir + '\vmw_clon_lck\' + $n67 + '\Lab.vmx.lck\M1.lck"'))
+if (($c.f -match '\.lck') -or @(Get-ChildItem -LiteralPath "$OutDir\vmw_clon_lck\ev" -Recurse | Where-Object { $_.Name -like '*.lck' }).Count -or @($c.f | Where-Object { $_ -like 'Clon_Completo_VMware\VM\*' }).Count -ne 10 -or $c.log -notmatch 'no se copian los candados') { $m68 += 'clon_sin_candados' }
 $c = Caso67 'clon_sel' 'VM_VMWARE_CLONE_FULL' 'apagada' "1${nl}2${nl}${nl}"
 $q = @($c.f | Where-Object { $_ -like 'Clon_Completo_VMware\VM\*' })
 if ($q.Count -ne 8 -or ($q -match 'vmware.log') -or -not ($q -match 'Snapshot1.vmem') -or $c.o -match 'INCOMPLETO') { $m68 += 'clon_selectivo' }
@@ -1414,7 +1417,7 @@ $c = Caso67 'rec_snap' 'VM_VMWARE_RECONSTRUCT' 'apagada' "1${nl}2${nl}${nl}"
 if ($c.vm -notmatch "-r .*\\$n67\.vmdk -t 0 .*$n67`_reconstruido\.vmdk" -or $c.o -notmatch 'el estado del snapshot' -or -not ($c.f -match 'Memory\\Lab-Snapshot1\.vmem')) { $m68 += 'reconstruir_snapshot' }
 $c = Caso67 'rec_act' 'VM_VMWARE_RECONSTRUCT' 'apagada' "1${nl}1${nl}${nl}"
 if ($c.vm -notmatch '-000001_estado_actual\.vmdk' -or $c.o -notmatch 'el estado ACTUAL de la VM, no un snapshot' -or ($c.f -match 'Memory\\')) { $m68 += 'reconstruir_actual' }
-Report 'F-68' 'VMware con discos sinteticos: el clon copia en sus dos modos, dice si falta algo y separa los discos externos; reconstruir distingue el estado de un snapshot del estado actual' ($m68.Count -eq 0) ("6 casos; fallos: [{0}]" -f ($m68 -join ','))
+Report 'F-68' 'VMware con discos sinteticos: el clon copia en sus dos modos, dice si falta algo y separa los discos externos; reconstruir distingue el estado de un snapshot del estado actual' ($m68.Count -eq 0) ("9 casos; fallos: [{0}]" -f ($m68 -join ','))
 
 # ---- F-69 VirtualBox: disco elegido en un snapshot, discos externos y configuracion -------
 # Modulos de disco y de clon completo LITERALES, recorridos por sus menus, con un VBoxManage
@@ -1432,17 +1435,18 @@ public class V { public static int Main(string[] a) {
   return 0; } }
 '@ -OutputAssembly (Join-Path $bin69 'VBoxManage.exe') -OutputType ConsoleApplication
 function Tramo69([string]$de, [string]$a) { $x = [array]::IndexOf($BatLines, ":$de"); $y = [array]::IndexOf($BatLines, ":$a"); return $BatLines[$x..($y - 1)] }
-$rut69 = @(Tramo69 'VBOX_LIST_SNAPSHOTS' 'VBOX_ASK_WORKAREA') + @(Tramo69 'VBOX_LOAD_HDDS' 'VBOX_CLOSEMEDIUM') + @(Tramo69 'VBOX_HDD_PUSH' 'ASK_VMWARE_SNAPSHOT_MODE') + @(Tramo69 'VBOX_PROBE' 'RESOLVE_VMWARE') + @(Tramo69 'VBOX_GET_VMSTATE' 'VBOX_MEM') + @(Tramo69 'VBOX_HANDLE_VM_RUNNING' 'VM_VMWARE') +
+$rut69 = @(Tramo69 'VBOX_LIST_SNAPSHOTS' 'VBOX_ASK_WORKAREA') + @(Tramo69 'VBOX_LOAD_HDDS' 'VBOX_CLOSEMEDIUM') + @(Tramo69 'VBOX_HDD_PUSH' 'ASK_VMWARE_SNAPSHOT_MODE') + @(Tramo69 'VBOX_PROBE' 'RESOLVE_VMWARE') + @(Tramo69 'VBOX_GET_VMSTATE' 'VBOX_MEM') + @(Tramo69 'VBOX_HANDLE_VM_RUNNING' 'VM_VMWARE') + @(Tramo69 'VBOX_MEM' 'VBOX_HANDLE_VM_RUNNING') +
          (Get-Routine 'NORM_SEL' 1) + (Get-Routine 'MARK_PARTIAL' 3) + (Get-Routine 'HDRLEN' 1) + $acq49 +
          @(':MENU_VM_VBOX', 'echo [MENU]', 'exit 0', ':RESOLVE_VBOX', ':LOG_CTX', ':VBOX_CFG_WATCH', ':VBOX_CLOSEMEDIUM', ':ACQ_VER', ':QEMU_CONVERT', ':ROBOCOPY_MISSING', ':HASH3_WARN', ':TRIM_DEST_SLASH', 'exit /b 0',
            ':ASK_VBOX_SNAPSHOT_MODE', 'set /p VB_SNAP_MODE=', 'exit /b 0', ':VBOX_ASK_WORKAREA', 'set "_vbcs_wa_abort=0"', 'exit /b 0', ':VALIDATE_DEST_DIR', 'set "_VD_OK=1"', 'exit /b 0', ':DEST_VS_VM', 'set "_DVM_OK=1"', 'exit /b 0', ':SANITIZE_NAME', 'set "_SN_OUT=%~1"', 'exit /b 0', ':SANITIZE_NAME_IN', 'set "_SN_OUT=!_sn_in!"', 'exit /b 0',
            ':ENSURE_DIR', 'if not exist "%~1" mkdir "%~1"', 'set "_ED_OK=1"', 'exit /b 0', ':UNIQUE_DIR', 'exit /b 0', ':UTCNOW', 'set "%~1=20261226_120000Z"', 'exit /b 0', ':HASH_EVIDENCE', 'echo [HASH] %~5 modo=[%~6]', 'exit /b 0')
 if ([array]::IndexOf($BatLines, ':VMW_META') -ge 0) { $rut69 += (Get-Routine 'VMW_META' 3) + (Get-Routine 'CLON_COPIAR_EXT' 2) + (Get-Routine 'CLON_TESTIGO' 1) }
+if ([array]::IndexOf($BatLines, ':VBOX_SNAPFLDR') -ge 0) { $rut69 += Get-Routine 'VBOX_SNAPFLDR' 2 }
 function Caso69([string]$n, [string]$modulo, [string]$stdin, [hashtable]$t, [string[]]$disk, [switch]$Bloquea) {
     $d = Join-Path $OutDir ('vbx_' + $n); if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force }
     New-Item -ItemType Directory -Force -Path "$d\ev", "$d\vm\Snapshots" | Out-Null
     foreach ($x in $disk) { New-Item -ItemType Directory -Force -Path (Split-Path "$d\$x") | Out-Null; [IO.File]::WriteAllText("$d\$x", "contenido de $x") }
-    foreach ($k in $t.Keys) { [IO.File]::WriteAllText("$d\$k", $t[$k].Replace('@D', $d)) }
+    foreach ($k in $t.Keys) { [IO.File]::WriteAllText("$d\$k", $t[$k].Replace('@E', $d.Replace('\', '\\')).Replace('@D', $d)) }
     $b = @(('set "FAKE_VB=' + $d + '"'), ('set "DEFAULT_DEST=' + $d + '\ev"'), ('set "VBOX_EXE=' + $bin69 + '\VBoxManage.exe"'), 'set "VBOX_CLONE_SUBCMD=clonemedium"', 'set "QEMU_IMG="', 'set "HAS_ROBOCOPY=1"', 'set "PS_AVAILABLE=1"', ('set "VMMETA_PS1=' + $Root + '\Sistema\lib\vm_meta.ps1"'), "goto $modulo")
     $log = Join-Path $OutDir 'harness_log.txt'; Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
     $lk = $null; if ($Bloquea) { $lk = [IO.File]::Open("$d\vm\Lab.vbox", 'Open', 'Read', 'None') }
@@ -1453,7 +1457,7 @@ function Caso69([string]$n, [string]$modulo, [string]$stdin, [hashtable]$t, [str
     return @{ o = $o; log = $g; f = $fs }
 }
 function Hdd69([string]$u, [string]$ruta, [string]$padre = 'base') { return "UUID:           $u`r`nParent UUID:    $padre`r`nLocation:       @D\$ruta`r`nStorage format: VDI`r`n`r`n" }
-$cab69 = "name=`"Lab`"`r`nVMState=`"poweroff`"`r`nCfgFile=`"@D\vm\Lab.vbox`"`r`nSnapshotFolder=`"@D\vm\Snapshots`"`r`n"
+$cab69 = "name=`"Lab`"`r`nVMState=`"poweroff`"`r`nCfgFile=`"@D\vm\Lab.vbox`"`r`nSnapFldr=`"@E\\vm\\Snapshots`"`r`n"
 $x69 = '<?xml version="1.0"?><VirtualBox xmlns="http://www.virtualbox.org/"><Machine><Snapshot><StorageControllers><StorageController><AttachedDevice type="HardDisk" port="3"><Image uuid="{S1}"/></AttachedDevice><AttachedDevice type="DVD"><Image uuid="{ISO}"/></AttachedDevice></StorageController></StorageControllers></Snapshot></Machine></VirtualBox>'
 $inv69 = (Hdd69 'd1' 'vm\uno.vdi') + (Hdd69 'd2' 'vm\dos.vdi') + (Hdd69 'c1' 'tmp\uno.vdi') + (Hdd69 'c2' 'tmp\dos.vdi')
 $b69 = @{ 'vms.txt' = "`"Lab`" {11111111-1111-1111-1111-111111111111}`r`n"; 'snaps.txt' = "SnapshotName=`"antes`"`r`nSnapshotUUID=`"s1`"`r`n"; 'hdds.txt' = $inv69
@@ -1467,6 +1471,14 @@ $c = Caso69 'snap_sin' 'VBOX_DISK' "1${nl}3${nl}1${nl}2${nl}${nl}1${nl}" (Con69 
 if (@($c.f.Values | Where-Object { $_ -match '^MEDIO' }).Count -or $c.log -notmatch 'NO se extrae otro en su lugar') { $m69 += 'snapshot_sin_ese_disco' }
 $c = Caso69 'cfg' 'VBOX_DISK' "1${nl}1${nl}2${nl}${nl}1${nl}" $b69 $ds -Bloquea
 if (@($c.f.Values | Where-Object { $_ -eq 'MEDIO d2' }).Count -ne 1 -or $c.log -match 'Configuracion VirtualBox preservada' -or $c.log -notmatch 'SIN el \.vbox' -or $c.log -match 'Se incluyen .*\.sav' -or $c.log -notmatch 'Ningun estado guardado') { $m69 += 'vbox_bloqueado_y_sav' }
+# La carpeta de snapshots es SnapFldr y llega con las barras duplicadas, como en VirtualBox 7.2.22.
+$sv = $ds + @('vm\Snapshots\2026-12-26T10.sav')
+$c = Caso69 'modo1_snaps' 'VBOX_DISK' "1${nl}1${nl}2${nl}${nl}1${nl}" $b69 $sv
+if ($c.f['Snapshots\2026-12-26T10.sav'] -ne 'contenido de vm\Snapshots\2026-12-26T10.sav' -or -not $c.f['Snapshots\{x}.vdi'] -or $c.log -notmatch '2 archivos en .*Se incluyen 1 estados guardados') { $m69 += 'modo1_copia_snapshots' }
+$c = Caso69 'modo1_sinfldr' 'VBOX_DISK' "1${nl}1${nl}2${nl}${nl}1${nl}" (Con69 @{ 'info.txt' = ($b69['info.txt'] -replace 'SnapFldr=.*\r\n|CfgFile=.*\r\n', '') }) $sv
+if ($c.log -notmatch 'No se pudo determinar la carpeta de snapshots' -or $c.log -notmatch 'SIN la configuracion de la VM') { $m69 += 'aviso_que_no_salia' }
+$c = Caso69 'mem_sav' 'VBOX_MEM' "1${nl}${nl}" (Con69 @{ 'info.txt' = ($b69['info.txt'] -replace 'poweroff', 'saved') }) $sv
+if ($c.f['Memory\2026-12-26T10.sav'] -ne 'contenido de vm\Snapshots\2026-12-26T10.sav' -or $c.o -notmatch 'VirtualBox_EstadoGuardado modo=\[\]') { $m69 += 'memoria_suspendida' }
 $dx = @('vm\Lab.vbox', 'vm\uno.vdi', 'a\datos.vdi', 'b\datos.vdi', 'c\trozos-s001.vmdk', 'c\trozos-s002.vmdk', 'd\soloensnapshot.vdi')
 $hx = (Hdd69 'd1' 'a\datos.vdi') + (Hdd69 'd2' 'b\datos.vdi') + (Hdd69 'd3' 'c\trozos.vmdk') + (Hdd69 's1' 'd\soloensnapshot.vdi') + (Hdd69 'd4' 'vm\uno.vdi')
 $tx = Con69 @{ 'vm\Lab.vbox' = $x69; 'hdds.txt' = $hx; 'c_desc.txt' = ''; 'info.txt' = $cab69 + "`"S-ImageUUID-1-0`"=`"d1`"`r`n`"S-ImageUUID-2-0`"=`"d2`"`r`n`"S-ImageUUID-3-0`"=`"d3`"`r`n`"S-ImageUUID-4-0`"=`"d4`"`r`n" }
@@ -1481,7 +1493,7 @@ $c = Caso69 'sin_inventario' 'VBOX_CLONE_FULL' "1${nl}${nl}" (Con69 @{ 'hdds.txt
 if ($c.log -match 'todos los medios|estan bajo su propia carpeta' -or -not ($c.f.Keys -match 'CLON_INCOMPLETO')) { $m69 += 'sin_inventario' }
 $c = Caso69 'dentro' 'VBOX_CLONE_FULL' "1${nl}${nl}" (Con69 @{ 'vm\Lab.vbox' = $x69; 'hdds.txt' = $inv69 + (Hdd69 's1' 'vm\Snapshots\{x}.vdi' 'd1') }) $ds
 if ($c.log -notmatch 'los 3 discos localizados' -or ($c.f.Keys -match 'CLON_INCOMPLETO|Discos_Externos') -or $c.o -notmatch 'VirtualBox_Copia_ClonCompleto modo=\[\]' -or $c.log -notmatch 'Clon completo VirtualBox finalizado') { $m69 += 'todo_dentro' }
-Report 'F-69' 'VirtualBox: "solo un snapshot" entrega el disco elegido o ninguno; el clon reune discos externos con el mismo nombre, por piezas o usados solo en un snapshot, y dice INCOMPLETO si no lo pudo comprobar; .vbox y .sav solo se dan por copiados si lo estan' ($m69.Count -eq 0) ("7 casos; fallos: [{0}]" -f ($m69 -join ','))
+Report 'F-69' 'VirtualBox: "solo un snapshot" entrega el disco elegido o ninguno; el clon reune discos externos con el mismo nombre, por piezas o usados solo en un snapshot, y dice INCOMPLETO si no lo pudo comprobar; .vbox y .sav solo se dan por copiados si lo estan' ($m69.Count -eq 0) ("10 casos; fallos: [{0}]" -f ($m69 -join ','))
 
 # ---- F-70 volcado de RAM: abortado, con error o truncado no se da por completo ---------
 # Modulo LITERAL con una herramienta simulada: aqui nunca se lee la RAM del equipo.
@@ -1597,7 +1609,7 @@ public class P { static string d = Environment.GetEnvironmentVariable("FAKE_DK")
       if (l[1] == "getprop") return Sal("prop_" + l[2] + ".txt"); if (l[1] == "ls") return Sal("ls_" + N(l[3]) + ".txt");
       if (l[1].StartsWith("find")) { int q = Sal(l.Count > 2 ? "find_l.txt" : "find_f.txt"); if (l.Count == 2 && !File.Exists(d + "cortado.txt")) Console.WriteLine("AMB_FIN"); return q; } if (l[1] == "test") return En("dirs.txt", l[3]) ? 0 : 1; return 0; }
     if (a[0] == "inspect") { if (a[1] == "--format") { Console.WriteLine("true"); return 0; } return Sal("inspect.txt"); }
-    if (a[0] == "export") { File.WriteAllText(a[3], "tar " + DateTime.UtcNow.Ticks); return 0; }
+    if (a[0] == "export" && File.Exists(d + "export.rc")) return 1; if (a[0] == "export") { File.WriteAllText(a[3], "tar " + DateTime.UtcNow.Ticks); return 0; }
     if (a[0] == "cp") { bool L = a[1] == "-L"; string s = a[L ? 2 : 1], b = a[L ? 3 : 2]; s = s.Substring(s.IndexOf(':') + 1); bool todo = s.EndsWith("/."); if (todo) s = s.Substring(0, s.Length - 2); if (todo && File.Exists(d + "cont\\" + s.TrimStart('/').Replace('/', '\\'))) return 1; if (En("enlaces.txt", s)) { if (!L) { File.WriteAllText(b, ""); return 0; } s = "/usr" + s; } return Trae(s, b); }
     if (a[0] == "exec") { if (a[2] == "ls") return Sal("ls_" + N(a[5]) + ".txt"); if (a[2] == "readlink") { if (!En("enlaces.txt", a[3])) return 1; Console.WriteLine("usr" + a[3]); return 0; } if (a[2] == "test") return En("dirs.txt", a[4]) ? 0 : 1; }
     return 0; } }
@@ -1624,6 +1636,8 @@ function Caso75([string]$n, [string]$modulo, [string]$stdin, [hashtable]$t, [str
 $m75 = @(); $nl = "`r`n"
 $a = Caso75 'export' 'DOCKER_FS' '' @{ 'inspect.txt' = '[{"Id":"abc"}]' } @(); $c = Caso75 'export' 'DOCKER_FS' '' @{ 'inspect.txt' = '[{"Id":"otro"}]' } @() -Sigue
 $k = 'Docker\web01\ContainerExport\'; if (@($c.f.Keys | Where-Object { $_ -like '*.tar' }).Count -ne 2 -or $c.f[$k + 'web01_filesystem.tar'] -ne $a.f[$k + 'web01_filesystem.tar'] -or $c.f[$k + 'docker_inspect.json'] -notmatch 'abc') { $m75 += 'export_repetido' }
+if ($a.o -notmatch '\[HASH\] FILE docker_inspect\.json Docker_Inspect' -or $c.o -notmatch '\[HASH\] FILE docker_inspect_\w+\.json Docker_Inspect' -or @($c.f.Keys | Where-Object { $_ -like 'Docker\web01\hashes_docker_inspect*' }).Count -ne 2) { $m75 += 'inspect_sin_hash' }
+$c = Caso75 'export_falla' 'DOCKER_FS' '' @{ 'inspect.txt' = '[{"Id":"abc"}]'; 'export.rc' = '1' } @(); if ($c.o -notmatch '\[HASH\] FILE docker_inspect\.json Docker_Inspect modo=\[PARCIAL\]' -or $c.log -match 'export completado') { $m75 += 'inspect_sin_hash_si_falla' }
 $ij = '[{"Id":"abc","Mounts":[{"Type":"bind","Source":"@J\\host\\uno","Destination":"/etc/app/conf"},{"Type":"bind","Source":"@J\\host\\dos","Destination":"/etc/app_conf"},{"Type":"bind","Source":"@J\\host\\suelto\\nginx.conf","Destination":"/etc/nginx.conf"},{"Type":"bind","Source":"/home/u/otro.conf","Destination":"/etc/otro.conf"}]}]'
 $c = Caso75 'montajes' 'DOCKER_VOLUMES' '' @{ 'inspect.txt' = $ij } @('host\uno\settings.ini', 'host\dos\settings.ini', 'host\suelto\nginx.conf', 'host\suelto\ajeno.key', 'cont\etc\otro.conf')
 $v = @($c.f.Keys | Where-Object { $_ -like 'Docker\web01\Volumes\*' }); $w = @($v | ForEach-Object { $c.f[$_] })
@@ -1642,6 +1656,7 @@ $a = Caso75 'telefonos' 'ADB_LOGICAL' $ent $ta @('cont\sdcard\DCIM\a.jpg'); $tb 
 $c = Caso75 'telefonos' 'ADB_LOGICAL' $ent $tb @() -Sigue; $e = Caso75 'telefonos' 'ADB_LOGICAL' $ent $ta @() -Sigue
 $p1 = 'ADB\192_168_1_50_5555\'; $p2 = 'ADB\192_168_1_50_5555_2\'
 if ($e.f[$p1 + 'dispositivo_identificacion.txt'] -ne $a.f[$p1 + 'dispositivo_identificacion.txt'] -or $c.f[$p2 + 'dispositivo_identificacion.txt'] -notmatch 'XIAOMI2' -or @($e.f.Keys | Where-Object { $_ -like ($p1 + 'dispositivo_identificacion_*') }).Count -ne 1 -or $e.f[$p1 + 'Artifacts\sdcard_DCIM.7z'] -ne '+ sdcard_DCIM;' -or $e.f[$p1 + 'Artifacts\sdcard_DCIM__2.7z'] -ne '+ sdcard_DCIM__2;') { $m75 += 'dos_telefonos' }
+if ($a.o -notmatch '\[HASH\] FILE dispositivo_identificacion\.txt ADB_Identificacion modo=\[\]') { $m75 += 'ficha_sin_hash' }
 $tc = $ta.Clone(); $tc['find_f.txt'] = "/sdcard/DCIM/a.jpg`n/sdcard/DCIM/p/b.jpg`n"; $tc['find_f.txt.err'] = "find: /sdcard/DCIM/q: Permission denied`n"; $tc['find_l.txt'] = "/sdcard/DCIM/l`n"
 $c = Caso75 'incompleta' 'ADB_LOGICAL' "${nl}xDCIM${nl}S${nl}x0${nl}" $tc @('cont\sdcard\DCIM\a.jpg')
 if ($c.log -match 'Artefacto ADB adquirido' -or $c.o -notmatch 'ADB_Logico_PARCIAL modo=\[PARCIAL\]' -or $c.log -notmatch 'lista 2 archivos, copiados 1, rutas sin permiso 1, enlaces simbolicos 1' -or $c.log -notmatch '0 adquiridos, 0 sin verificar, 1 incompletos') { $m75 += 'adb_codigo_0_incompleto' }
@@ -1662,7 +1677,7 @@ $dd = (Join-Path $OutDir 'dk_desktop\host\web'); $dd = '/run/desktop/mnt/host/' 
 $c = Caso75 'desktop' 'DOCKER_VOLUMES' '' @{ 'inspect.txt' = ('[{"Id":"abc","Mounts":[{"Type":"bind","Source":"' + $dd + '","Destination":"/web"}]}]') } @('host\web\i.html', 'cont\web\otro.html')
 if (@($c.f.Values) -notcontains 'contenido de host\web\i.html' -or $c.log -notmatch 'robocopy \(ruta del host\)') { $m75 += 'bind_desktop' }
 $ma = [array]::IndexOf($BatLines, ':MENU_ADB'); if (@($BatLines[$ma..($ma + 5)] -eq 'set "DEST="').Count -ne 1) { $m75 += 'menu_adb_diario_ajeno' }
-Report 'F-75' 'Docker y ADB simulados: una segunda exportacion, montaje, .7z o telefono no pisa lo anterior; archivos montados y enlaces se copian de verdad; un listado o un inspect fallido no se muestra vacio; adb con codigo 0 y archivos sin copiar queda PARCIAL; sin 7zr.exe se calcula el hash del arbol' ($m75.Count -eq 0) ("18 casos; fallos: [{0}]" -f ($m75 -join ','))
+Report 'F-75' 'Docker y ADB simulados: una segunda exportacion, montaje, .7z o telefono no pisa lo anterior; archivos montados y enlaces se copian de verdad; un listado o un inspect fallido no se muestra vacio; adb con codigo 0 y archivos sin copiar queda PARCIAL; sin 7zr.exe se calcula el hash del arbol' ($m75.Count -eq 0) ("19 casos; fallos: [{0}]" -f ($m75 -join ','))
 
 # ---- F-76 Conversion QEMU con el qemu-img real y discos sinteticos ------------------------------
 $qi76 = Join-Path $Root 'Sistema\herramientas\Virtualizacion\QEMU\qemu-img.exe'
@@ -1862,6 +1877,22 @@ $st81 = @(':TOOL_INVENTORY_ONCE', 'exit /b 0', ':UTCNOW', 'set "%~1=2026-01-01T0
 $o81 = Invoke-Harness 'h_muere81' @('set "PS_AVAILABLE=1"', 'set "PS_VER=5"', ('set "WRAPPER_PS1=' + $w81 + '\muere.ps1"'), 'set "CP_ACTIVE="', ('set "ACQ_CMD=' + $w81 + '\orden81.tmp"'), '>"!ACQ_CMD!" echo cmd /d /c exit 0', 'call :ACQUIRE "Prueba" "!ACQ_CMD!"', 'echo RET=[!errorlevel!]') ((Get-Routine 'ACQUIRE' 1) + (Get-Routine 'ACQ_CMD_LARGO' 5) + (Get-Routine 'ACQUIRE_NO_PS' 1) + (Get-Routine 'ACQ_RBC_PREP' 1) + (Get-Routine 'ACQ_RC_MAP' 1) + $st81)
 if (-not $o81.Contains('LC=[1] RAW=[SIN_RESULTADO]') -or -not $o81.Contains('AJ=[1] LR=[SIN_RESULTADO]') -or -not $o81.Contains('RET=[1]')) { $m81 += 'sin_resultado_como_exito' }
 Report 'F-81' 'CTRL+C repetido con la pregunta abierta: la herramienta sigue parada hasta que se contesta, y continuar o abortar acaban con su codigo real; un envoltorio que muere sin dejar resultado no consta como exito' ($m81.Count -eq 0) ("3 casos; fallos: [{0}]" -f ($m81 -join ','))
+
+# ---- F-82 Formato de salida del disco de VirtualBox -----------------------------
+# El bloque REAL que pregunta el formato, con cada opcion y en los dos idiomas. Un parentesis sin escapar en el
+# aviso de la opcion 1 cerraba AMBARDFIR con cualquier formato distinto del original.
+$i82 = [array]::IndexOf($BatLines, ':VB_FMT_ASK'); $f82 = [array]::IndexOf($BatLines, ':VB_FMT_OK')
+$rut82 = @(':FMT82') + @($BatLines[$i82..($f82 - 1)]) + @(':VB_FMT_OK', 'echo R=[!vb_fmt_opt!][!VB_FMT_FLAG!][!vb_fmt_ext!]', 'exit /b 0', ':MENU_VM_VBOX', 'echo R=[CANCELADO]', 'exit /b 0')
+$m82 = @(); $n82 = 0
+foreach ($c in @(@('2', '.vdi', '2', '[--format VDI][.vdi]'), @('3', '.vdi', '3', '[--format VMDK][.vmdk]'), @('4', '.vdi', '4', '[--format VHD][.vhd]'), @('5', '.vdi', '5', '[--format RAW][.raw]'), @('enter', '.vdi', '', '[1][][]'),
+                 @('uno_sin_formato', '', "1`r`n5", '[5][--format RAW][.raw]'), @('invalida', '.vdi', "9`r`n3", '[3][--format VMDK][.vmdk]'), @('cero', '.vdi', '0', '[CANCELADO]'))) {
+    foreach ($id82 in 'ES', 'EN') {
+        $n82++; $ini82 = @(('set "FORENSIC_LANG=' + $id82 + '"'), 'set "vb_src_ext="'); if ($c[1]) { $ini82 += ('set "vb_src_ext=' + $c[1] + '"') }
+        $o82 = Invoke-Harness ('h_fmt82_' + $c[0] + $id82) ($ini82 + @('call :FMT82', 'echo SIGUE')) $rut82 ($c[2] + "`r`n")
+        if (-not $o82.Contains($c[3]) -or -not $o82.Contains('SIGUE')) { $m82 += ($c[0] + '_' + $id82) }
+    }
+}
+Report 'F-82' 'Formato de salida del disco de VirtualBox: VDI, VMDK, VHD, RAW, original, opcion invalida y cancelar, en los dos idiomas, sin cerrar AMBARDFIR' (($m82.Count -eq 0) -and ($n82 -eq 16)) ("{0} casos; fallos: [{1}]" -f $n82, ($m82 -join ','))
 
 # ---- F-17 el proyecto no fue modificado por las pruebas ----------------------
 $after = (Get-FileHash $Bat -Algorithm SHA256).Hash

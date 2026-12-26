@@ -404,8 +404,9 @@ chk "F-64 adb pull: $(cat "$SB/64.res")" eval '[ "$(cat "$SB/64.res")" = "== [IN
 printf '#!/bin/sh\ncase "$1" in --*|-*) echo avml 0;; *) echo corto > "$1";; esac\n' > "$FK/avml"; chmod +x "$FK/avml"; m="$(marca)"
 # El mawk antiguo imprime 1.6384e+10 con "print": la comparacion con el volcado no puede depender de eso.
 printf '#!/bin/sh\ncase "$1" in *"print \\$2*1024"*) echo 1.6384e+10;; *) exec %s "$@";; esac\n' "$(command -v awk)" > "$FK/awk"; chmod +x "$FK/awk"
+# Si /tmp no esta en el disco de la raiz no se pregunta por el mismo disco y la S es el nombre del volcado.
 printf '1\n%s\nS\n\n\n\n' "$SB/d65" | con_falsas modulo_ram > "$SB/65.out"
-chk "F-65 Volcado de RAM mas pequeno que la memoria: PARCIAL" eval 'desde "$m" | grep -q "\[PARCIAL\].*INCOMPLETO" && ls "$SB"/d65/*/*/memdump_PARCIAL_*.txt >/dev/null 2>&1 && ! desde "$m" | grep -q "Volcado de RAM completado"'
+chk "F-65 Volcado de RAM mas pequeno que la memoria: PARCIAL" eval 'desde "$m" | grep -q "\[PARCIAL\].*INCOMPLETO" && ls "$SB"/d65/*/*/*_PARCIAL_*.txt >/dev/null 2>&1 && ! desde "$m" | grep -q "Volcado de RAM completado"'
 # F-66 Un archivo de la evidencia que se llama como el informe de hash tambien se hashea.
 mkdir -p "$SB/c66"; echo 1 > "$SB/c66/a"; echo 2 > "$SB/c66/c66.hash.txt"; HE_MODO=SHA256; hash_evidence "$SB/c66" DIR "$SB/c66.hash.txt" P >/dev/null 2>&1; r=$?
 chk "F-66 El informe de hash se excluye a si mismo, no a su homonimo" eval '[ $r -eq 0 ] && [ "$(hash_contar "$SB/c66.hash.txt")" -eq 2 ]'

@@ -1,4 +1,4 @@
-# Informe final: de la v3.0 a la v3.1.3
+# Informe final: de la v3.0 a la v3.1.4
 
 Proyecto de grado del Tecnólogo en Informática Forense (ITLA). Autor: Euclides Junior Ángeles Alcántara.
 
@@ -87,14 +87,14 @@ SP 800-86 y NIST SP 800-101 Rev. 1. No se declara cumplir ninguna norma; ver [RE
 - 56 binarios de terceros de la carpeta de pruebas no llevan firma digital. El manifiesto SHA-256 permite comprobar
   que son los mismos.
 
-## 6. Resultados de las pruebas (v3.1.3)
+## 6. Resultados de las pruebas (v3.1.4)
 
 | | Resultado |
 |---|---|
 | Windows, estáticas | 7 de 7 |
-| Windows, funcionales | 82 de 82 con las herramientas; en el repositorio, 80 y 2 no ejecutadas (necesitan `qemu-img`) |
+| Windows, funcionales | 84 de 84 con las herramientas; en el repositorio, 81 y 3 no ejecutadas (necesitan `qemu-img`) |
 | Linux, estáticas | 8 de 8 en Debian; 7 de 7 en Ubuntu, Oracle Linux 7.9, Fedora y Arch (sin shellcheck) |
-| Linux, funcionales | 68 de 68 en las cinco |
+| Linux, funcionales | 70 de 70 en las cinco |
 | Linux, CTRL+C real | 5 de 5 en las cinco |
 | Sellos entre Windows y Linux | 9 de 9 |
 

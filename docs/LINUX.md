@@ -194,14 +194,14 @@ comentarios de los propios scripts.
    (paquete `util-linux-systemd`), y varias no traen `hostname`, en cuyo caso se usa `uname -n`.
 9. **Sin probar.** VBoxManage, un teléfono Android físico, un dispositivo con root y un destino dentro de un LUKS
    abierto. KVM, Docker, Podman y adb se probaron en WSL con una VM, contenedores y un emulador de prueba. Los
-   cambios de la v3.1.2 y la v3.1.3 se probaron en Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch, no
+   cambios de la v3.1.2 a la v3.1.4 se probaron en Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch, no
    en las otras 19 distribuciones, y con ellos no se repitieron la RAM (AVML y LiME) ni el triaje (UAC).
 10. **LiME y MODVERSIONS.** El `.ko` tiene que llevar las CRC de símbolos del kernel exacto. Compilado con las
     cabeceras de la distribución funciona. En WSL, cuyo kernel no trae `Module.symvers` y se compiló con GCC 13,
     hubo que tomar las CRC del kernel en ejecución (véase
     [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md#6-versión-para-linux-29112026)). Un módulo con CRC distintas no carga,
-    y AMBARDFIR lo registra como ERROR, sin archivo. LiME sale como «no disponible» en la revisión inicial y en el
-    inventario aunque el `.ko` esté en su carpeta: hay que anotar su hash aparte.
+    y AMBARDFIR lo registra como ERROR, sin archivo. Que LiME salga como disponible en la revisión inicial solo
+    quiere decir que hay un `.ko` con el nombre de ese kernel.
 11. **Nombres de las copias.** Los archivos de una VM conservan su nombre y su subcarpeta, salvo los caracteres no
     válidos en Windows, que pasan a `_`, y los nombres de más de 64 caracteres, que se recortan. Si el nombre ya
     existe en la evidencia, la copia recibe la hora UTC (`prueba_<UTC>.vmx`). El nombre y la ruta originales quedan

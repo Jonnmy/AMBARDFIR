@@ -1,6 +1,6 @@
 # Limitaciones
 
-Lo que AMBARDFIR no hace, no garantiza o no se ha probado, con el código de la v3.1.3. Entre paréntesis, el
+Lo que AMBARDFIR no hace, no garantiza o no se ha probado, con el código de la v3.1.4. Entre paréntesis, el
 código del hallazgo relacionado: los F, S y W se explican en los [anexos](anexos/) de la auditoría y los RR, en el
 [CHANGELOG](../CHANGELOG.md). Salvo que se diga otra cosa, se refiere
 a la versión de Windows; lo propio de la de Linux está en [LINUX.md](LINUX.md#5-limitaciones).
@@ -11,10 +11,11 @@ a la versión de Windows; lo propio de la de Linux está en [LINUX.md](LINUX.md#
 - Un disco físico conectado a una VM de Hyper-V.
 - Linux instalado en un equipo físico, y discos físicos en Linux. Todo se hizo en WSL.
 - VBoxManage en Linux.
-- Los cambios de la v3.1.2 y la v3.1.3 en 19 de las 24 distribuciones de Linux en las que se probó la v3.1. Se
+- Los cambios de la v3.1.2, la v3.1.3 y la v3.1.4 en 19 de las 24 distribuciones de Linux en las que se probó la v3.1. Se
   probaron en Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch. En Oracle Linux 9.5 solo se pasaron las
   pruebas automáticas de la v3.1.2, en WSL 1.
-- El volcado de RAM (AVML, LiME) y el triaje (UAC) de Linux con esas dos versiones. Se probaron con la v3.1.
+- El volcado de RAM (AVML, LiME) y el triaje (UAC) de Linux con esas tres versiones. Se probaron con la v3.1.
+- La imagen de una partición de Windows sin ser administrador.
 - La v3.1 en un Windows que no sea el 11 y con PowerShell anterior a 5.1. Hay rutas alternativas en el código, pero
   solo se han comprobado con análisis estático.
 
@@ -30,6 +31,10 @@ herramienta y versión.
   sello intermedio. No detectan que se borren los últimos sellos ni que se rehaga la cadena entera: por eso el
   hash del último sello se anota fuera del equipo. Lo escrito después del último sello no está protegido y
   `Caso.txt` no se sella. La hora es la del equipo; no hay sellado de tiempo independiente.
+- **Verificar una copia.** Los sellos guardan la ruta completa de cada registro. Si se verifica una copia sin indicar el
+  cambio de ruta y los originales siguen en su sitio, el verificador comprueba los originales y no lo dice: la copia
+  puede salir CORRECTA aunque esté alterada. Tampoco avisa si el cambio de ruta indicado no coincide con ninguna. Pasa en
+  Windows y en Linux; con el cambio de ruta bien puesto, la alteración se detecta.
 - **Cerrojo de sellado.** Windows y Linux no pueden sellar a la vez la misma carpeta. Un cerrojo de más de 5
   minutos se considera abandonado: se borra y queda anotado en el sello.
 - **Motor de hash.** El hash de la evidencia depende de HashMyFiles. Si falta, la adquisición continúa y queda anotado
@@ -74,11 +79,12 @@ herramienta y versión.
 - **E01 con ewfacquire.** Sin compresión (FTK Imager sí comprime los suyos). El contenedor (formato EnCase 6)
   guarda solo MD5; el SHA-256 queda en los logs de ewfacquire y ewfverify, que se comparan y se sellan. El formato
   `.Ex01` no se ha medido. (F-10, RR-04)
-
-- **Cifrado.** El menú de Windows solo detecta BitLocker, y solo en los volúmenes del equipo. El script incluye un modo
-  para examinar un disco (LUKS, APFS, VeraCrypt), pero ningún menú lleva a él.
-- **Particiones.** Sin administrador, el menú dice que la adquisición de una partición funciona sin elevación. No se ha
-  probado y leer un volumen en crudo suele exigirla.
+- **Cifrado.** En los discos físicos, la versión de Windows solo detecta BitLocker, y solo en volúmenes del equipo.
+  LUKS, APFS, CoreStorage y VeraCrypt/TrueCrypt solo se buscan en discos virtuales e imágenes RAW (menú 4, opción 5),
+  y hace falta `qemu-img`. Se ha probado con cabeceras de LUKS y BitLocker hechas a propósito, no con las demás. El
+  detalle del resultado sale en español aunque se elija inglés.
+- **Particiones.** Leer una partición en crudo suele exigir administrador. Sin serlo, AMBARDFIR avisa y pregunta si se
+  intenta; no se ha probado qué hace cada herramienta en ese caso.
 
 ## Copia lógica y triaje
 
@@ -116,7 +122,8 @@ herramienta y versión.
   pantalla.
 - **Android.** Es una extracción lógica, sin aislar el teléfono de la red (F-17). Lo que no se puede leer sin root no
   se copia: si falta una parte, la copia queda PARCIAL. Los enlaces simbólicos se cuentan aparte porque `adb` los
-  trata de forma distinta según la versión. Si el `.7z` sale mal, la copia queda sin hash.
+  trata de forma distinta según la versión. Si el `.7z` no se puede crear o no pasa la comprobación, se calcula el hash
+  de los archivos sueltos.
 
 ## Consola y entorno
 

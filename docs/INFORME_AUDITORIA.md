@@ -1,4 +1,4 @@
-# Auditoría del código (v3.0 a v3.1.3)
+# Auditoría del código (v3.0 a v3.1.4)
 
 Resumen de lo que encontraron las revisiones del código y cómo se arregló. La primera, sobre la v3.0, se
 dividió en tres áreas: Windows, forense y seguridad. La segunda y la tercera repasaron los arreglos. Sus
@@ -135,6 +135,9 @@ y una copia de ADB que constaba como buena sin haberse comparado. Todos están a
 Al repetir ese mismo día los módulos de VMs, Docker y ADB contra VMs y contenedores de verdad salieron
 seis fallos más en Windows. El más serio: la memoria de una VM guardada de VirtualBox y los archivos de
 sus snapshots nunca se copiaban. Están arreglados y repetidos en real (INFORME_PRUEBAS, apartado 5.6).
+
+Al contrastar después la documentación con el código aparecieron otros seis, cuatro en Windows y dos en Linux, y uno
+de ellos estaba también en Docker. Se corrigieron en la v3.1.4 (F-75, F-83 y F-84 en Windows; F-70 y F-71 en Linux).
 
 ## Pendiente
 

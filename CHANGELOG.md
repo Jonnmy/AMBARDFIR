@@ -6,15 +6,44 @@ Los códigos (W-01, S-20, RR-05…) identifican hallazgos y los usan también lo
 RR se explican en los arreglos del 28/11/2026; los principales de los demás, en
 [docs/INFORME_AUDITORIA.md](docs/INFORME_AUDITORIA.md).
 
-## Sin versión nueva
+## v3.1.4 (26/12/2026)
 
-Solo documentación; el programa es el de la v3.1.3.
+Seis fallos que salieron al contrastar la documentación con el código.
+
+Windows:
+
+- Al salir, la ventana se cerraba con el hash del último sello recién escrito y no daba tiempo a anotarlo. Ahora
+  espera una tecla.
+- La revisión de cifrado de discos virtuales e imágenes RAW (LUKS, BitLocker, APFS…) estaba en el programa, pero
+  ningún menú llevaba a ella. Está en Máquinas virtuales, opción 5.
+- Sin administrador, el menú decía que una partición se podía adquirir igual. Ahora avisa de que lo normal es que
+  falle y pregunta si se intenta. El aviso de los discos físicos remite a la copia lógica.
+- Android y Docker: si el `.7z` no se podía crear o no pasaba la comprobación, los archivos sueltos se quedaban sin
+  hash.
+
+Linux:
+
+- LiME salía como no disponible en la revisión inicial y en el inventario aunque el módulo estuviera en su carpeta.
+  Ahora consta con su SHA-256 y el kernel para el que se compiló.
+- `AMB_SEAL_LOCK_WAIT` se perdía al aceptar el relanzamiento con `sudo`.
+
+Documentación:
 
 - README y guías reescritos y contrastados con el código. Se corrigen, entre otros, el nombre por defecto del
   volcado de RAM, las herramientas disponibles para una partición, el alcance de la revisión de cifrado en
   Windows y los casos en los que no se comprueba el destino.
 - LIMITACIONES describe el estado actual y separa lo que está sin probar.
 - Se retiran las notas de preparación de la defensa.
+
+Pruebas:
+
+- Windows: 7/7 estáticas y 81 de 84 funcionales (84 de 84 con `qemu-img`). F-83 y F-84 son nuevas y F-75 tiene más
+  casos.
+- Linux: 70/70 funcionales y 5/5 de CTRL+C en Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch. F-70 y
+  F-71 son nuevas.
+- En real: sesiones completas en español y en inglés con discos sintéticos, y el relanzamiento con
+  `sudo` en Debian, Ubuntu y Oracle Linux 7.9. Las adquisiciones no se repitieron. El detalle está en
+  [INFORME_PRUEBAS.md](docs/INFORME_PRUEBAS.md), apartado 5.7.
 
 ## v3.1.3 (26/12/2026)
 

@@ -46,8 +46,8 @@ Las licencias indicadas son las que publica cada proyecto. Compruébalas en su f
 4. Da permiso de ejecución a lo que hayas puesto en `bin/` y a `uac/uac` (`chmod +x`). Sin él, AMBARDFIR no lo usa
    y busca la herramienta en el sistema analizado.
 5. Al arrancar, AMBARDFIR genera `Logs/Herramientas_SHA256_<UTC>.txt` con la ruta, el origen, la versión y el
-   SHA-256 de cada herramienta y del propio código. Compáralo con lo que apuntaste en el paso 1. El módulo de LiME
-   no entra en ese inventario: anota su hash aparte.
+   SHA-256 de cada herramienta y del propio código. Compáralo con lo que apuntaste en el paso 1. Del módulo de
+   LiME sale, como versión, el kernel para el que se compiló.
 
 ## Probado
 

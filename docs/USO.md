@@ -50,7 +50,8 @@ mismo disco; si el origen es una partición, no puede ser esa partición) y el n
 archivos, no te deja). Luego la herramienta: para un disco, dc3dd, dd, ewfacquire o FTK Imager; para una partición,
 dd o ewfacquire. Con ewfacquire y FTK Imager se elige también el formato y si se parte la imagen. Al terminar
 vuelve a leer el disco de origen y lo compara con la imagen: con dd siempre; con las demás te lo pregunta (Enter =
-sí). Con un disco en uso esa comparación no es posible y se dice.
+sí). Con un disco en uso esa comparación no es posible y se dice. Sin ser administrador, el disco no se puede
+adquirir; con una partición, te avisa de que lo normal es que falle y te pregunta si lo intentas.
 
 **Copia lógica (3 → 3).** Buscas el archivo o la carpeta, eliges destino (te avisa si es el mismo
 volumen) y nombre, rellenas los datos de custodia y copia con robocopy (`/R:1 /W:1`). Antes de
@@ -68,7 +69,8 @@ en el volumen de origen) y el formato: `.vhdx` o `.zip`. Es un triaje, no una co
 **Máquinas virtuales (4).** VMware, VirtualBox o Hyper-V. Puedes sacar la memoria, el disco o la
 VM entera, y convertir el formato con qemu-img. Si algo va a cambiar la VM (suspenderla, hacer un
 snapshot, apagarla) te pide confirmar y lo anota. Una conversión de formato es una copia derivada,
-no la adquisición original.
+no la adquisición original. La opción 5 mira si un disco virtual o una imagen RAW lleva cifrado (LUKS,
+BitLocker, APFS…): solo lee, guarda un informe con su hash y necesita `qemu-img`.
 
 **Docker (5) y Android (6).** Son copias lógicas. Si entras a mirar dentro de un contenedor
 encendido se usa `docker exec`, que cambia el contenedor, y queda anotado. Para Android necesitas
@@ -103,7 +105,8 @@ Windows\Verificar-Sellos.bat "E:\AMBARDFIR\Evidencias\CASO-01\Logs"
 Windows\Verificar-Sellos.bat "F:\Copia\Evidencias\CASO-01\Logs" "E:\AMBARDFIR\=F:\Copia\"
 ```
 
-El segundo ejemplo es para una copia en otra ruta. Hay que conservar la estructura, con `Evidencias\` y la
+El segundo ejemplo es para una copia en otra ruta. No te saltes el cambio de ruta: sin él, si los originales siguen
+en su sitio, se comprueban ellos y no la copia. Hay que conservar la estructura, con `Evidencias\` y la
 carpeta `Logs\` de la raíz. El verificador muestra al final el hash del último sello, por si no se anotó al salir.
 
 Si sale `CORRECTO`, nada de lo sellado cambió y no falta ningún sello por el medio. Compara el hash
@@ -111,6 +114,7 @@ final con el que apuntaste. Lo que los sellos no cubren está en [LIMITACIONES.m
 
 ## 6. Salir
 
-Sal con la opción `0`. No cierres la ventana mientras adquiere: CTRL+C te pregunta antes de cortar,
+Sal con la opción `0`. AMBARDFIR sella los registros y espera una tecla antes de cerrar, para que dé tiempo a
+apuntar el hash. No cierres la ventana mientras adquiere: CTRL+C te pregunta antes de cortar,
 pero cerrar la ventana corta la herramienta sin preguntar y puede dejar una VM suspendida, un
 snapshot temporal o un archivo a medias.

@@ -2,7 +2,7 @@
 
 Fechas: 15/11/2026; cuarto lote, 23/11/2026. Entorno: Windows 11 Pro build 26300, PowerShell 5.1,
 sin permisos de administrador y sin VMware/VirtualBox/Hyper-V/Docker/adb instalados al principio
-(desde el 13/12/2026 sí lo estaban, apartados 5.3 a 5.6). Las pruebas de
+(desde el 13/12/2026 sí lo estaban, apartados 5.3 a 5.7). Las pruebas de
 los apartados 1 a 4 no ejecutan ninguna herramienta de adquisición, no piden administrador ni tocan
 ningún disco: todo pasa en una carpeta temporal aparte. Las adquisiciones reales (RAM, USB, discos
 virtuales), hechas como administrador, están en el apartado 5.
@@ -13,7 +13,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Estatico.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Funcional.ps1 [-OutDir <carpeta>]
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1
 ```
-Los resultados de la última campaña están en `Pruebas\resultados\`: `RESULTADOS_funcional_v31.txt` (Windows, 82 funcionales, 26/12/2026) y `RESULTADOS_linux_v31.txt` (Linux en WSL: las 24 distribuciones del 29/11/2026, la repetición del 22/12/2026 en cinco y las del 26/12/2026, en dos y luego en cinco). Las rutas temporales y el nombre del equipo están anonimizados. Las estáticas y el manifiesto no guardan archivo: se repiten en segundos con los comandos de arriba (7/7 el 26/12/2026 y 2584/0 el 21/12/2026).
+Los resultados de la última campaña están en `Pruebas\resultados\`: `RESULTADOS_funcional_v31.txt` (Windows, 84 funcionales, 26/12/2026) y `RESULTADOS_linux_v31.txt` (Linux en WSL: las 24 distribuciones del 29/11/2026, la repetición del 22/12/2026 en cinco y las del 26/12/2026, en dos y luego dos veces en cinco). Las rutas temporales y el nombre del equipo están anonimizados. Las estáticas y el manifiesto no guardan archivo: se repiten en segundos con los comandos de arriba (7/7 el 26/12/2026 y 2584/0 el 21/12/2026).
 
 ## 1. Pruebas automáticas
 
@@ -100,7 +100,7 @@ detecta el fallo. "—" quiere decir que eso no existía en la v3.0.
 | F-72 | Registro de comandos | Comando de más de 1023 caracteres y registro retenido por otro programa | Se guarda entero; si no se puede escribir, pasa al diario | APROBADO | — |
 | F-73 | Dos casos con el mismo principio de nombre | Nombres que coinciden en los primeros 24 caracteres | Carpetas distintas; al reabrir, la suya | APROBADO | — |
 | F-74 | Desbloqueo y disco de Windows | Rutinas literales con respuestas simuladas | Solo COMPROBADO si se vuelve a leer; el disco del sistema no se bloquea | APROBADO | — |
-| F-75 | Docker y ADB | `docker.exe` y `adb.exe` falsos: 19 casos | Nada se pisa ni se queda sin hash; lo que no se copió queda PARCIAL, y lo que no se pudo comparar, SIN VERIFICAR | APROBADO | — |
+| F-75 | Docker y ADB | `docker.exe`, `adb.exe` y `7zr.exe` falsos: 23 casos | Nada se pisa ni se queda sin hash; lo que no se copió queda PARCIAL, y lo que no se pudo comparar, SIN VERIFICAR | APROBADO | — |
 | F-76 | Conversión con QEMU | `qemu-img` real: VHD de VirtualBox, VHD diferencial y snapshot VMDK | Tamaño y contenido exactos; el diferencial se rechaza | APROBADO | — |
 | F-77 | Hyper-V: nombres repetidos y pausa | Módulo falso: 8 casos | Dos VMs con el mismo nombre se rechazan; una VM en pausa vuelve a pausa | APROBADO | — |
 | F-78 | Destino en el disco de origen | IP propia, `127.0.0.3`, `localhost.`, `::1`, `subst` y unión NTFS, de verdad | Bloqueado; en otro disco se acepta | APROBADO | — |
@@ -108,6 +108,8 @@ detecta el fallo. "—" quiere decir que eso no existía en la v3.0.
 | F-80 | Destino en un disco virtual montado | Lector real con la consulta a Windows simulada | Bloqueado si su archivo está en el disco de origen; si no se sabe, lo confirma el operador | APROBADO | — |
 | F-81 | CTRL+C repetido | Envoltorio real en su propia consola: otro CTRL+C con la pregunta abierta, y un envoltorio que muere sin resultado | La herramienta espera parada; al continuar o abortar consta su código real; sin resultado no hay éxito | APROBADO | — |
 | F-82 | Formato de salida en VirtualBox | Menú literal, 16 casos: las cinco opciones, con y sin formato de origen conocido, en los dos idiomas | Ninguna opción cierra AMBARDFIR | APROBADO | — |
+| F-83 | Salida, menú de VMs y partición sin administrador | Rutinas literales en los dos idiomas: 14 casos | Pausa después del último sello; la opción 5 lleva a la revisión de cifrado; la partición avisa, pregunta y deja la decisión en el diario | APROBADO | — |
+| F-84 | Cifrado de un disco virtual | `qemu-img` real y discos sintéticos con cabecera de LUKS, de BitLocker o NTFS sin cifrar, en RAW, VMDK, QCOW2, VHDX y VDI: 7 casos | Detecta los dos cifrados, no da falsos positivos y el disco no cambia | APROBADO | — |
 | F-17 | Las pruebas no modifican el proyecto | Hash del .bat al inicio y al final | Iguales | APROBADO | APROBADO |
 | H-01 | Manifiesto de herramientas | `Verificar-Herramientas.ps1` | 2 584 coinciden, 0 incidencias | APROBADO | — |
 
@@ -131,6 +133,10 @@ son nuevas.
 Ese mismo día, después de repetir los módulos de VMs, Docker y ADB en real (v3.1.3, apartado 5.6): **7/7
 estáticas y 80 de 82 funcionales** en el repositorio, 0 fallidas, y **82 de 82** en la copia con las
 herramientas. P-02 cuenta 736 etiquetas. P-06, P-07 y F-82 son nuevas.
+
+Con la v3.1.4, también del 26/12/2026: **7/7 estáticas y 81 de 84 funcionales** en el repositorio, 0 fallidas, y
+**84 de 84** en la copia con las herramientas. F-27, F-76 y F-84 necesitan `qemu-img`. P-02 cuenta 739 etiquetas. F-83 y
+F-84 son nuevas y F-75 tiene cuatro casos más. Con el código de la v3.1.3 fallan F-83 y esos cuatro casos.
 
 ## 2. Pruebas de la primera auditoría (código v3.0)
 
@@ -369,6 +375,23 @@ carpeta que solo tiene el diario.
 Sin probar en real: un teléfono físico y un disco físico conectado a una VM de Hyper-V. Detalle en
 `Pruebas\resultados\RESULTADOS_windows_reales_20261220.txt`.
 
+### 5.7 Los cambios de la v3.1.4 (26/12/2026)
+
+En Windows, cuatro sesiones enteras en su propia consola (ConPTY), sin administrador, desde el arranque hasta la salida. Los
+discos eran archivos de 8 MiB con una partición y solo la cabecera del cifrado, sin datos. En Linux, un usuario creado
+para la prueba y borrado al terminar.
+
+| ID | Qué se probó | Resultado medido | Veredicto |
+|---|---|---|---|
+| RW-09a | Menú 4, opción 5, con tres discos RAW: LUKS, BitLocker y NTFS sin cifrar; en español y en inglés | Detecta los dos cifrados y no marca el NTFS; cada informe queda con su hash; los tres discos conservan su SHA-256 | APROBADO |
+| RW-09b | Salir con la opción 0, en español y en inglés | A los 5 segundos la ventana sigue abierta con el hash del último sello; se cierra al pulsar una tecla | APROBADO |
+| RW-09c | Sellos de esas cuatro sesiones, con `Verificar-Sellos.bat` y con `verificar_sellos.sh` | CORRECTO, con el mismo hash final que se vio en pantalla | APROBADO |
+| RW-09d | Linux: aceptar el relanzamiento con `sudo` mientras otro proceso tiene el cerrojo de sellado y con `AMB_SEAL_LOCK_WAIT=2` | En Debian (sudo 1.9.16), Ubuntu (1.9.15) y Oracle Linux 7.9 (1.8.23), la sesión con `sudo` respeta los 2 segundos | APROBADO |
+| RW-09e | LiME en el inventario, con el módulo compilado para el kernel de WSL, en Debian | Consta con su SHA-256, igual al calculado aparte, y el kernel del módulo | APROBADO |
+
+No se repitieron las adquisiciones reales de los apartados anteriores. Queda sin probar la imagen de una partición sin ser
+administrador.
+
 ## 6. Versión para Linux (29/11/2026)
 
 Entorno: WSL 2 en el mismo equipo (kernel `6.18.58.1-microsoft-standard-WSL2`), como root dentro de
@@ -429,6 +452,8 @@ La primera versión de esta prueba era en Python (`test_interrupcion.py`) y la q
 **Primera repetición del 26/12/2026 (v3.1.2).** `test_funcional.sh` tiene 68 pruebas (F-56…F-69 nuevas). Se pasaron en Oracle Linux 7.9 (bash 4.2) y 9.5 (bash 5.1), instaladas en WSL 1 porque WSL 2 no arrancaba con la virtualización apagada: 7/7 · 68/68 en las dos. CTRL+C: 5/5 en la 9.5 (I-05, el CTRL+C repetido, es nueva), y también 5/5 allí con el bash 4.2 de la 7.9; en la 7.9 no se puede medir porque en WSL 1 su `script` no entrega el CTRL+C (con el código anterior pasa lo mismo). Sellos con Windows, desde la 9.5: 9/9.
 
 **Segunda repetición del 26/12/2026, ya en WSL 2.** Estáticas · funcionales · CTRL+C: Debian 13 8/8 · 68/68 · 5/5; Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch 7/7 · 68/68 · 5/5. Sellos con Windows, desde Debian: 9/9. Antes hubo que corregir F-65, que fallaba en Debian y Fedora por buscar el testigo con un nombre que no siempre lleva; AMBARDFIR no cambió. No se repitió en las otras 19 distribuciones.
+
+**Tercera repetición del 26/12/2026 (v3.1.4).** `test_funcional.sh` tiene 70 pruebas: F-70 (LiME en el inventario y en el módulo de RAM, con `insmod` simulado) y F-71 (variables que conserva `sudo`) son nuevas, y las dos fallan con el código de la v3.1.3. Debian 13 8/8 · 70/70 · 5/5; Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch 7/7 · 70/70 · 5/5. Sellos con Windows, desde Debian: 9/9. No se repitió en las otras 19 distribuciones.
 
 ### 6.2 Compatibilidad de sellos con Windows
 

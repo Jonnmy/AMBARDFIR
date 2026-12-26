@@ -136,3 +136,10 @@ RW-08n | Copia logica abortada con un archivo de 2,5 GB a medias | El archivo ya
 RW-08o | Copia de AMBARDFIR sin launch_noctrlc.ps1 | El arranque dice que el control de CTRL+C esta incompleto | APROBADO
 RW-08p | Docker sin 7zr.exe | No hace el .7z, lo dice, y los archivos sueltos llevan hash | APROBADO
 RW-08q | Sellos de las 17 sesiones | CORRECTO en todas; detecta un byte cambiado a proposito y avisa de una sesion cortada a la fuerza | APROBADO
+#
+# 26/12/2026, v3.1.4: los cambios de esta version. Arnes ConPTY, consola SIN elevar. Discos RAW sinteticos de 8 MiB con una particion y
+#   solo la cabecera del cifrado, sin datos. No se repitieron las adquisiciones.
+# ID | Objetivo | Resultado medido | Veredicto
+RW-09a | Menu 4, opcion 5, con discos LUKS, BitLocker y NTFS sin cifrar; en español y en ingles | Detecta los dos cifrados y no marca el NTFS; cada informe con su hash; los tres discos conservan su SHA-256 | APROBADO
+RW-09b | Salir con la opcion 0, en español y en ingles | A los 5 segundos la ventana sigue abierta con el hash del ultimo sello; se cierra con codigo 0 al pulsar una tecla | APROBADO
+RW-09c | Sellos de las cuatro sesiones | CORRECTO con Verificar-Sellos.bat y con verificar_sellos.sh, y el mismo hash final que se vio en pantalla | APROBADO

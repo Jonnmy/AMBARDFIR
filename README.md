@@ -12,7 +12,7 @@ En una adquisición se usan varias herramientas (DumpIt, dc3dd, FTK Imager, KAPE
 y sus registros, y después cuesta reconstruir qué se hizo y en qué orden. AMBARDFIR las lanza desde un solo
 menú, comprueba el resultado, calcula los hashes y lo registra todo en un mismo sitio.
 
-Versión actual: **v3.1.3** (26/12/2026). El programa muestra «v3.1» en toda la serie.
+Versión actual: **v3.1.4** (26/12/2026). El programa muestra «v3.1» en toda la serie.
 
 <p align="center">
   <img src="docs/img/terminal.svg" alt="Arranque de AMBARDFIR en Debian 13: revisión de herramientas y menú principal" width="760">
@@ -49,7 +49,7 @@ pueden verificar en Linux y al revés.
 | Bloqueo de escritura por software | `Set-Disk -IsReadOnly` | `blockdev --setro` |
 
 Antes de adquirir se puede comprobar si hay volúmenes cifrados: BitLocker en Windows; LUKS, BitLocker, APFS y
-dm-crypt en Linux.
+dm-crypt en Linux. En Windows, con `qemu-img`, también se revisan discos virtuales e imágenes RAW.
 
 ## Requisitos
 
@@ -112,12 +112,12 @@ docs/        guías, limitaciones, informes y formulario de custodia
 | | Windows 11 | Linux (WSL 2) |
 |---|---|---|
 | Estáticas | 7 de 7 | 8 de 8 en Debian; 7 de 7 en las otras cuatro (sin shellcheck) |
-| Funcionales | 82 de 82 con las herramientas instaladas | 68 de 68 |
+| Funcionales | 84 de 84 con las herramientas instaladas | 70 de 70 |
 | CTRL+C real | con robocopy y Docker, en las pruebas reales | 5 de 5 |
 | Dónde | un equipo | Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch |
 
-Dos de las 82 pruebas de Windows necesitan `qemu-img`, que no viene en el repositorio: sin él se ejecutan 80
-y las otras dos constan como no ejecutadas.
+Tres de las 84 pruebas de Windows necesitan `qemu-img`, que no viene en el repositorio: sin él se ejecutan 81
+y las otras tres constan como no ejecutadas.
 
 Además de esas pruebas automáticas hay adquisiciones reales, siempre sobre objetivos de prueba:
 
@@ -146,8 +146,9 @@ Sin probar:
 - un teléfono Android físico;
 - Linux instalado en un equipo físico (todo se hizo en WSL);
 - un disco físico conectado a una VM de Hyper-V;
-- la v3.1.2 y la v3.1.3 en las otras 19 distribuciones en las que se probó la v3.1;
-- la RAM y el triaje de Linux con esas dos versiones (se probaron con la v3.1).
+- las versiones posteriores a la v3.1 en 19 de las 24 distribuciones en las que se probó aquella;
+- la RAM y el triaje de Linux con esas versiones (se probaron con la v3.1);
+- en Windows, la imagen de una partición sin ser administrador.
 
 Conviene saber antes de usarlo:
 

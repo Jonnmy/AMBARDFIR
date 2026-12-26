@@ -83,7 +83,7 @@ comprobar_root() {
         msg_warn "Sin privilegios de root: RAM, discos, bloqueo de escritura y triaje no estarán disponibles." "Without root privileges: RAM, disks, write blocking and triage will not be available."
         if command -v sudo >/dev/null 2>&1 && [ -z "${AMB_NO_SUDO:-}" ] && [ -t 0 ]; then
             if confirmar "¿Relanzar con sudo?" "Relaunch with sudo?"; then
-                exec sudo --preserve-env=FORENSIC_LANG,NO_COLOR,EVID_ROOT -- bash "$AMB_ROOT/ambardfir.sh" "$@"
+                exec sudo --preserve-env=FORENSIC_LANG,NO_COLOR,EVID_ROOT,AMB_SEAL_LOCK_WAIT -- bash "$AMB_ROOT/ambardfir.sh" "$@"
             fi
         fi
         AMB_ROOT_OK=0

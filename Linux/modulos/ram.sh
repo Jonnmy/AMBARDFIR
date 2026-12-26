@@ -31,8 +31,7 @@ modulo_ram() {
     case "$op" in
         1) tool=AVML; bin="$(tool_path avml)"; fmt=lime ;;
         2) tool=LiME; bin="$(tool_path insmod)"; fmt=lime
-           ko="$AMB_TOOLS/lime/lime-$(uname -r).ko"
-           [ -f "$ko" ] || ko="$(find "$AMB_TOOLS/lime" -maxdepth 1 -name "lime*$(uname -r)*.ko" 2>/dev/null | head -n1)" ;;
+           ko="$(tool_path lime)" ;;
         *) return 0 ;;
     esac
     if [ -z "$bin" ] || { [ "$tool" = LiME ] && [ ! -f "${ko:-}" ]; }; then

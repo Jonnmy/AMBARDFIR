@@ -12,7 +12,14 @@ tool_path() {
     local n="$1"
     if [ -x "$AMB_TOOLS/bin/$n" ]; then printf '%s' "$AMB_TOOLS/bin/$n"; return 0; fi
     if [ "$n" = "uac" ] && [ -x "$AMB_TOOLS/uac/uac" ]; then printf '%s' "$AMB_TOOLS/uac/uac"; return 0; fi
+    if [ "$n" = lime ]; then lime_ko; return; fi
     command -v -- "$n" 2>/dev/null
+}
+# lime_ko: modulo de LiME del medio del examinador para el kernel en marcha (no es un ejecutable).
+lime_ko() {
+    local k="$AMB_TOOLS/lime/lime-$(uname -r).ko"
+    [ -f "$k" ] || k="$(find "$AMB_TOOLS/lime" -maxdepth 1 -name "lime*$(uname -r)*.ko" 2>/dev/null | head -n1)"
+    [ -n "$k" ] && [ -f "$k" ] && printf '%s' "$k"
 }
 tool_origin() {
     case "$1" in "$AMB_TOOLS"/*) printf 'MEDIO DEL EXAMINADOR' ;; '') printf 'NO DISPONIBLE' ;; *) printf 'SISTEMA ANALIZADO' ;; esac
@@ -23,6 +30,8 @@ tool_version() {
     [ -n "$b" ] || { printf 'no disponible'; return; }
     # UAC solo responde ejecutado desde su carpeta.
     case "$b" in */uac) o="$(cd -- "$(dirname -- "$b")" && timeout 10 ./uac -V </dev/null 2>&1 | head -n1)"; printf '%s' "${o:-version no interrogable}"; return ;; esac
+    # Un modulo de kernel no se ejecuta: se anota para que kernel esta compilado.
+    case "$b" in *.ko) o="$(modinfo -F vermagic -- "$b" 2>/dev/null | head -n1)"; printf '%s' "${o:-version no interrogable}"; return ;; esac
     for f in --version -V -v version; do
         o="$(timeout 10 "$b" "$f" </dev/null 2>&1 | grep -v '^[[:space:]]*$' | head -n1)"
         if [ -n "$o" ] && ! printf '%s' "$o" | grep -qiE 'unrecognized|invalid|unknown option|illegal|usage'; then

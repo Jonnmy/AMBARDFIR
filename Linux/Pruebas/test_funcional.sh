@@ -415,6 +415,19 @@ L7="$SB/s67"; mkdir -p "$L7"; echo uno > "$L7/j.log"; seal_emit "$L7" "Prueba" "
 seal_emit "$L7" "Cierre de la sesion" "$L7/j.log" >/dev/null 2>&1; echo '[x] Sello encadenado n.2 emitido' >> "$L7/j.log"; o2="$(seal_verify "$L7" 2>&1)"; v2=$?
 chk "F-67 verificar_sellos avisa de lo que quedo sin sellar" eval '[ $v1 -eq 0 ] && [ $v2 -eq 0 ] && grep -q "no es de cierre" <<<"$o1" && grep -q "1 linea(s) posteriores" <<<"$o1" && ! grep -q "\[NOTA\]" <<<"$o2"'
 
+# F-70 LiME en el inventario: el .ko del kernel en marcha sale con su SHA-256; el de otro kernel no cuenta.
+T70="$SB/h70"; mkdir -p "$T70/lime"; echo modulo > "$T70/lime/lime-$(uname -r).ko"; echo otro > "$T70/lime/lime-0.0.0-otro.ko"
+( AMB_TOOLS="$T70"; AMB_TOOL_LIST="lime dd"; tools_inventory; cp -- "$TOOLS_INV" "$SB/70.txt"; verificacion_arranque > "$SB/70.out"; rm -f -- "$T70/lime/lime-$(uname -r).ko"; tool_path lime > "$SB/70.no" ) >/dev/null 2>&1
+# El modulo de RAM pasa ese mismo .ko a insmod (insmod, rmmod y lsmod simulados: no carga nada ni lee la memoria).
+echo modulo > "$T70/lime/lime-$(uname -r).ko"; mkdir -p "$T70/bin"; printf '#!/bin/sh\nexit 1\n' | tee "$T70/bin/rmmod" > "$T70/bin/lsmod"
+printf '#!/bin/sh\nprintf "%%s\\n" "$1" > "%s"\np="${2#path=?}"; echo corto > "${p%%%%?}"\n' "$SB/70.ko" > "$T70/bin/insmod"; chmod +x "$T70/bin/"*
+( AMB_TOOLS="$T70"; PATH="$T70/bin:$PATH"; disk_of_path() { :; }; requiere_root() { :; }; check_free_space() { return 0; }; EVID_DIR=''; DEFAULT_DEST="$SB/x"; HE_MODO=SHA256; printf '2\n%s\nS\n\n\n\n' "$SB/d 70" | modulo_ram ) > "$SB/70r.out" 2>&1
+chk "F-70 LiME en el inventario y en la revision inicial, y es el que carga el modulo de RAM" eval 'grep -qF "lime | MEDIO DEL EXAMINADOR | $T70/lime/lime-$(uname -r).ko | " "$SB/70.txt" && grep -q "$(echo modulo | sha256sum | cut -d" " -f1)" "$SB/70.txt" && grep -q "OK.*lime " "$SB/70.out" && [ ! -s "$SB/70.no" ] && [ "$(cat "$SB/70.ko")" = "$T70/lime/lime-$(uname -r).ko" ] && grep -rqx corto "$SB/d 70"'
+# F-71 Relanzar con sudo conserva las variables documentadas (sudo simulado; se entra por la rama sin root).
+mkdir -p "$SB/b71"; printf '#!/bin/sh\necho "$1"\n' > "$SB/b71/sudo"; chmod +x "$SB/b71/sudo"
+o="$( eval "$(declare -f comprobar_root | sed -e 's/\[ -t 0 \]/true/')"; id() { echo 1000; }; confirmar() { return 0; }; unset AMB_NO_SUDO; PATH="$SB/b71:$PATH"; comprobar_root 2>/dev/null | tail -n1 )"
+chk "F-71 sudo conserva FORENSIC_LANG, NO_COLOR, EVID_ROOT y AMB_SEAL_LOCK_WAIT" eval '[ "$(grep -oE "=.*" <<<"$o")" = "=FORENSIC_LANG,NO_COLOR,EVID_ROOT,AMB_SEAL_LOCK_WAIT" ]'
+
 # F-30 Sesion completa no interactiva (idioma, caso, entorno, inventario, sellos, salida).
 # Si no se es root, AMB_NO_SUDO evita relanzar con sudo.
 out="$(printf '1\nCASO-T\nEV-T\nTester\n8\n\n0\n' | EVID_ROOT="$SB/Evid" AMB_NO_SUDO=1 bash "$R/ambardfir.sh" 2>&1)"; rc=$?

@@ -22,8 +22,8 @@ para el **anclaje externo** del sellado. Rellenar a mano y conservar fuera del m
 | Medio del examinador (n.º de serie) | |
 | SHA-256 de `AMBARDFIR.bat` (del inventario `Herramientas_SHA256_<fecha>.txt`) | |
 | Módulos ejecutados (RAM, disco, KAPE, VM, Docker, ADB) | |
-| Archivo(s) de evidencia y su SHA-256 (del informe `_hashes.txt`) | |
-| **Hash del ÚLTIMO sello** mostrado en pantalla al salir (`Sello de registros n.X: …`) | n.º ____ hash ______________________________________________ |
+| Archivo(s) de evidencia y su SHA-256 (del informe de hashes que queda junto a la evidencia; el nombre cambia según el módulo) | |
+| **Hash del ÚLTIMO sello** mostrado al salir (`Sello de registros n.X: …`) o por el verificador de sellos | n.º ____ hash ______________________________________________ |
 | Desfase observado del reloj del equipo frente a una referencia (s) | |
 | Alteraciones declaradas por el framework (driver de RAM, suspensión de VM…) | |
 

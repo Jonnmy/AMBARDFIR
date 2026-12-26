@@ -1,19 +1,19 @@
 # Uso (Windows)
 
-Aquí explico cómo se usa la versión de Windows. La de Linux tiene los mismos menús, solo cambian
-las herramientas: mira [LINUX.md](LINUX.md#3-uso).
+Cómo se usa la versión de Windows. La de Linux tiene el mismo menú principal, con otros submenús y herramientas: ver
+[LINUX.md](LINUX.md#3-uso).
 
 ## 1. Arranque
 
-1. Ejecuta `Windows\AMBARDFIR.bat` desde tu medio. Te va a pedir permisos de administrador (UAC).
-   Si dices que no, sigue funcionando, pero sin RAM, discos, KAPE ni bloqueo de escritura, y te lo
-   avisa.
+1. Ejecuta `Windows\AMBARDFIR.bat` desde tu medio. Pide permisos de administrador (UAC). Sin ellos
+   arranca igual, pero sin RAM, discos físicos, KAPE, Hyper-V ni bloqueo de escritura, y lo avisa.
 2. Elige idioma (1 Español / 2 English).
 3. Revisa el equipo (versión de Windows, si eres administrador, PowerShell, hipervisores, Docker,
-   ADB, con qué calcula los hashes...) y lo deja registrado.
+   ADB, con qué calcula los hashes...) y lo muestra en pantalla. En el diario quedan la edición de
+   Windows y algunas limitaciones, como que falte robocopy o el motor de hash.
 4. Te pide `Caso #`, `Evidencia #` y `Examinador`. Con eso crea `Evidencias\<CASO>\<EVIDENCIA>\` y
-   la ficha `Evidencias\<CASO>\Caso.txt`. Si lo dejas vacío usa `SIN_CASO` / `SIN_ID`, pero mejor
-   no: luego cuesta saber a qué caso pertenece cada cosa.
+   la ficha `Evidencias\<CASO>\Caso.txt`. Si se dejan vacíos usa `SIN_CASO` y `SIN_ID`, y después
+   cuesta saber a qué caso pertenece cada cosa.
 
 ## 2. Menú principal
 
@@ -37,18 +37,20 @@ antes con el 7.
 ## 3. Cada módulo
 
 **RAM (1).** Eliges DumpIt o WinPmem, el destino y el nombre del archivo.
-- Si el destino está en el disco del sistema que analizas, te avisa y te pide confirmar.
-- Si ya hay un archivo con ese nombre (incluidos los `.bin/.json` de DumpIt), no te deja. El nombre
-  que propone por defecto es `memdump_<fechaUTC>.raw`.
+- Si el destino está en la unidad de Windows (normalmente `C:`), te avisa y te pide confirmar. Con otra
+  partición del mismo disco no avisa.
+- Si ya hay un archivo con ese nombre (incluidos los `.bin/.json` de DumpIt), no te deja. Por
+  defecto propone `memdump.raw`; si ya existe, `memdump_<fechaUTC>.raw`.
 
 Ten en cuenta que la herramienta carga un driver en el equipo. Eso cambia el sistema en vivo, y
 queda anotado en el diario.
 
-**Disco (3 → 1 o 2).** Eliges el disco o la partición, si está encendido o apagado, el destino (no
-puede ser el mismo disco) y el nombre (si la carpeta ya tiene archivos, no te deja). Luego la
-herramienta (dc3dd, dd, ewfacquire o FTK Imager), el formato y si quieres partir la imagen. Al
-terminar vuelve a leer el disco de origen y lo compara con la imagen: con dd siempre; con las demás
-te lo pregunta (Enter = sí). Con un disco en uso esa comparación no es posible y se dice.
+**Disco (3 → 1 o 2).** Eliges el disco o la partición, si está encendido o apagado, el destino (no puede ser el
+mismo disco; si el origen es una partición, no puede ser esa partición) y el nombre (si la carpeta ya tiene
+archivos, no te deja). Luego la herramienta: para un disco, dc3dd, dd, ewfacquire o FTK Imager; para una partición,
+dd o ewfacquire. Con ewfacquire y FTK Imager se elige también el formato y si se parte la imagen. Al terminar
+vuelve a leer el disco de origen y lo compara con la imagen: con dd siempre; con las demás te lo pregunta (Enter =
+sí). Con un disco en uso esa comparación no es posible y se dice.
 
 **Copia lógica (3 → 3).** Buscas el archivo o la carpeta, eliges destino (te avisa si es el mismo
 volumen) y nombre, rellenas los datos de custodia y copia con robocopy (`/R:1 /W:1`). Antes de
@@ -56,11 +58,12 @@ copiar saca el SHA-256 de cada archivo del origen y al terminar lo compara con l
 COMPLETA si coincide todo. Si falta o cambia algo, la copia se marca como parcial
 (`<nombre>_COPIA_PARCIAL.txt`) y se saca el hash de lo que sí se copió.
 
-En todos los módulos el SHA-256 se calcula siempre; solo eliges si añades MD5 o SHA-1. La ruta de
+En todos los módulos se calcula el SHA-256 con HashMyFiles; solo eliges si añades MD5 o SHA-1. Si falta
+HashMyFiles, avisa y deja anotado que no hay hash. La ruta de
 destino no puede llevar `!`, `%` ni `^`.
 
-**Triaje (2).** KapeTriage, SANS_Triage u otro target, el origen, el destino (te avisa si es el
-mismo) y el formato: `.vhdx` o `.zip`. Ojo, es un triaje, no una copia completa del disco.
+**Triaje (2).** KapeTriage, SANS_Triage u otro target, el origen, el destino (no puede estar
+en el volumen de origen) y el formato: `.vhdx` o `.zip`. Es un triaje, no una copia completa del disco.
 
 **Máquinas virtuales (4).** VMware, VirtualBox o Hyper-V. Puedes sacar la memoria, el disco o la
 VM entera, y convertir el formato con qemu-img. Si algo va a cambiar la VM (suspenderla, hacer un
@@ -78,8 +81,8 @@ En `Evidencias\<CASO>\Logs\`:
 | Archivo | Qué guarda |
 |---|---|
 | `Forensic_Journal_Global.log` | El diario de la sesión: horas UTC, equipo, usuario y lo que fuiste decidiendo |
-| `Forensic_Commands.log` | Cada comando que lanzó: la línea exacta, la versión, el código de salida real, inicio, fin y duración |
-| `Herramientas_SHA256_<fecha>.txt` | Versión y SHA-256 de cada herramienta y del propio AMBARDFIR en esa sesión |
+| `Forensic_Commands.log` | Los comandos de adquisición: la línea exacta, la versión si se conoce, el código de salida real, inicio, fin y duración. El bloqueo de escritura queda en el diario |
+| `Herramientas_SHA256_<fecha>.txt` | SHA-256 de cada herramienta y del propio AMBARDFIR, y la versión de algunas. Se crea con la primera adquisición o al entrar en los menús 4, 5 o 6 |
 | `Forensic_Seals.jsonl` | Los sellos encadenados de los registros |
 
 En cada carpeta de evidencia también quedan su `Forensic_Journal.log`, los informes de hash y los
@@ -97,8 +100,11 @@ Apunta el hash del último sello en el formulario de cadena de custodia. Para co
 
 ```
 Windows\Verificar-Sellos.bat "E:\AMBARDFIR\Evidencias\CASO-01\Logs"
-Windows\Verificar-Sellos.bat "F:\Copia\CASO-01\Logs" "E:\AMBARDFIR\=F:\Copia\"   (si se movió)
+Windows\Verificar-Sellos.bat "F:\Copia\Evidencias\CASO-01\Logs" "E:\AMBARDFIR\=F:\Copia\"
 ```
+
+El segundo ejemplo es para una copia en otra ruta. Hay que conservar la estructura, con `Evidencias\` y la
+carpeta `Logs\` de la raíz. El verificador muestra al final el hash del último sello, por si no se anotó al salir.
 
 Si sale `CORRECTO`, nada de lo sellado cambió y no falta ningún sello por el medio. Compara el hash
 final con el que apuntaste. Lo que los sellos no cubren está en [LIMITACIONES.md](LIMITACIONES.md).

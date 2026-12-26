@@ -1,140 +1,181 @@
+# AMBARDFIR
+
 <p align="center">
   <img src="docs/img/banner.svg" alt="AMBARDFIR: adquisición forense para Windows y Linux" width="100%">
 </p>
 
-AMBARDFIR es mi proyecto final del Tecnólogo en Informática Forense del ITLA. Es un menú de consola
-para hacer adquisiciones forenses en Windows y en Linux: RAM, discos, máquinas virtuales,
-contenedores y Android.
+AMBARDFIR es un menú de consola para hacer adquisiciones forenses en Windows y en Linux: memoria RAM,
+discos, máquinas virtuales, contenedores y Android. Es mi proyecto final del Tecnólogo en Informática
+Forense del ITLA.
 
-La idea salió de algo que me pasaba en las prácticas. En una adquisición usas varias herramientas
-(DumpIt, dc3dd, FTK Imager, KAPE...), cada una con su sintaxis y sus propios logs, y al final cuesta
-reconstruir qué hiciste y en qué orden. AMBARDFIR las lanza por ti, calcula los hashes y lo anota
-todo en un mismo sitio.
+En una adquisición se usan varias herramientas (DumpIt, dc3dd, FTK Imager, KAPE…), cada una con su sintaxis
+y sus registros, y después cuesta reconstruir qué se hizo y en qué orden. AMBARDFIR las lanza desde un solo
+menú, comprueba el resultado, calcula los hashes y lo registra todo en un mismo sitio.
+
+Versión actual: **v3.1.3** (26/12/2026). El programa muestra «v3.1» en toda la serie.
 
 <p align="center">
   <img src="docs/img/terminal.svg" alt="Arranque de AMBARDFIR en Debian 13: revisión de herramientas y menú principal" width="760">
 </p>
-<p align="center"><sub>Así arranca en Debian 13.</sub></p>
+<p align="center"><sub>Arranque de la versión para Linux en Debian 13 (WSL 2).</sub></p>
 
 ## Qué hace
 
-Al abrirlo te pide el número de caso, la evidencia y el examinador. Luego revisa qué herramientas
-tienes y si estás como administrador. Desde el menú eliges qué adquirir y él se encarga de:
+Al arrancar revisa las herramientas y los permisos, y pide caso, evidencia y examinador. Durante una
+adquisición:
 
-- no dejarte guardar la imagen de un disco en el mismo disco, y avisarte si el destino está en el
-  equipo analizado;
-- no sobrescribir nunca una evidencia que ya existe;
-- guardar el comando exacto que ejecutó, la versión de la herramienta, la hora UTC y el código de
-  salida real;
-- calcular el hash de lo que adquiriste;
-- preguntar antes de cortar si pulsas CTRL+C a mitad de una imagen.
+- bloquea guardar la imagen de un disco en ese mismo disco; en la RAM y la copia lógica avisa si el destino está en
+  el volumen o disco analizado;
+- no sobrescribe evidencia existente;
+- guarda el comando exacto, la versión de la herramienta si se puede obtener, la hora UTC y el código de salida real;
+- calcula el SHA-256, y MD5 o SHA-1 si se piden;
+- marca como parcial lo que quedó incompleto;
+- pregunta antes de cortar si se pulsa CTRL+C.
 
-Los registros de cada caso se sellan en cadena después de cada adquisición y al salir. Si alguien
-cambia o borra una línea, `Verificar-Sellos.bat` (o `verificar_sellos.sh` en Linux) lo detecta.
-Al cerrar te muestra el hash del último sello para que lo apuntes en el
-[formulario de cadena de custodia](docs/FORMULARIO_CADENA_CUSTODIA.md). Los sellos de Windows se
+Los registros de cada caso se sellan en cadena. Si alguien cambia una línea ya sellada o quita un sello
+intermedio, el verificador lo detecta. Al cerrar se muestra el hash del último sello, para anotarlo en el
+[formulario de cadena de custodia](docs/FORMULARIO_CADENA_CUSTODIA.md). Los sellos hechos en Windows se
 pueden verificar en Linux y al revés.
 
-## Módulos
-
-| | Windows | Linux |
+| Módulo | Windows | Linux |
 |---|---|---|
-| 1. RAM | DumpIt, WinPmem | AVML, LiME |
-| 2. Triaje | KAPE | UAC |
-| 3. Discos, particiones y copia lógica | dc3dd, dd, ewfacquire (E01), FTK Imager, robocopy | dc3dd, dcfldd, dd, ewfacquire (E01), rsync o tar |
-| 3. Revisar si hay cifrado | BitLocker, LUKS, APFS/CoreStorage, arranque de VeraCrypt | LUKS, BitLocker, APFS, dm-crypt |
-| 4. Máquinas virtuales | VMware, VirtualBox, Hyper-V, qemu-img | virsh (KVM/QEMU), qemu-img, VBoxManage |
-| 5. Contenedores | docker | docker, podman |
-| 6. Android | adb | adb |
-| 7. Bloqueo de escritura | `Set-Disk -IsReadOnly` | `blockdev --setro` |
+| Memoria RAM | DumpIt, WinPmem | AVML, LiME |
+| Triaje | KAPE | UAC |
+| Discos y particiones | dc3dd, dd, ewfacquire, FTK Imager | dc3dd, dcfldd, dd, ewfacquire |
+| Copia lógica | robocopy | rsync o tar |
+| Máquinas virtuales | VMware, VirtualBox, Hyper-V, qemu-img | KVM/QEMU (virsh), qemu-img, VBoxManage |
+| Contenedores | Docker | Docker, Podman |
+| Android | adb | adb |
+| Bloqueo de escritura por software | `Set-Disk -IsReadOnly` | `blockdev --setro` |
 
-La parte de Windows está hecha en batch y PowerShell. La de Linux, en bash 4+, y no depende de
-ninguna distribución en concreto.
+Antes de adquirir se puede comprobar si hay volúmenes cifrados: BitLocker en Windows; LUKS, BitLocker, APFS y
+dm-crypt en Linux.
 
-Las herramientas de terceros no están en el repo porque varias no se pueden redistribuir. En
-[docs/HERRAMIENTAS_TERCEROS.md](docs/HERRAMIENTAS_TERCEROS.md) tienes de dónde bajar cada una y
-en qué carpeta va.
+## Requisitos
 
-## Qué está probado
+- **Windows:** probado en Windows 11 con PowerShell 5.1.
+- **Linux:** bash 4 o posterior, util-linux y las utilidades GNU. BusyBox no basta.
+- Permisos de administrador o de root para la RAM, los discos, el triaje y el bloqueo de escritura. En Windows,
+  también para Hyper-V; en Linux, para las máquinas virtuales y los contenedores.
+- Las herramientas de terceros de los módulos que se vayan a usar. **No están en el repositorio**, porque
+  varias no se pueden redistribuir. En [HERRAMIENTAS_TERCEROS](docs/HERRAMIENTAS_TERCEROS.md) (Windows) y
+  [Linux/herramientas](Linux/herramientas/README.md) está de dónde descargarlas y dónde ponerlas. En Windows,
+  HashMyFiles hace falta siempre: sin él no se calculan los hashes.
 
-Todo lo de arriba está programado, pero no todo lo he probado en real. Las pruebas las hice con
-memorias USB, discos virtuales, máquinas virtuales y contenedores de prueba y el emulador de Android.
-Nunca con evidencia real.
+El detalle por versión de sistema está en [REQUISITOS](docs/REQUISITOS.md).
 
-| Módulo | Windows 11 | Linux (WSL 2) |
-|---|---|---|
-| RAM | Sí (DumpIt: 35,4 GB en un equipo de 32 GiB; vuelca el mapa de direcciones físicas, algo mayor que la RAM instalada) | Sí (AVML y LiME) |
-| Triaje | Sí, aunque KAPE 1.3.0.2 no copió nada en mi build de Windows (AMBARDFIR lo marcó como fallido) | Sí (UAC) |
-| Discos, E01 y copia lógica | Sí (USB, discos virtuales, disco lleno, archivo bloqueado) | Sí |
-| Máquinas virtuales | Sí (VMware, VirtualBox e Hyper-V con VMs de prueba, repetido el 26/12/2026). Hyper-V con un disco físico conectado a la VM, no | Sí con KVM. VBoxManage no |
-| Contenedores | Sí (Docker Desktop) | Sí (docker y podman) |
-| Android | Sí con el emulador. Con un teléfono físico no | Sí con el emulador. Con un teléfono físico no |
-| Bloqueo de escritura | Sí | Sí |
-| CTRL+C en mitad de una adquisición | Sí. CTRL+BREAK sí corta la herramienta, y queda anotado como interrumpida | Sí, en 24 distribuciones |
+## Preparación y uso
 
-La versión de Linux la probé en 24 distribuciones (Debian, Ubuntu, Fedora, Kali, Arch, openSUSE,
-AlmaLinux, Oracle Linux y otras), pero todas en WSL. Me falta probarla en un equipo con Linux
-instalado. Los cambios de la v3.1.2 los pasé en cinco de ellas, no en las 24. Los resultados
-completos y los fallos que salieron están en [docs/INFORME_PRUEBAS.md](docs/INFORME_PRUEBAS.md).
+AMBARDFIR no se instala. Copia la carpeta a un disco externo, en una ruta corta y sin `!`, `%` ni `^`, y pon
+las herramientas en su sitio. No la copies al equipo que vas a analizar.
 
-## Cómo usarlo
-
-Copia la carpeta a un USB o disco externo, en una ruta corta y sin `!`, `%` ni `^`. No lo ejecutes desde el
-equipo que vas a analizar. Pon las herramientas que vayas a usar y arráncalo:
+En Windows (pide permisos de administrador):
 
 ```bat
-:: Windows (pide permisos de administrador)
 Windows\AMBARDFIR.bat
 ```
 
+En Linux:
+
 ```bash
-# Linux
 sudo bash Linux/ambardfir.sh
 ```
 
-Si te falta alguna herramienta arranca igual. Te dice cuál falta y solo ese módulo queda
-desactivado.
+Si falta una herramienta de adquisición, AMBARDFIR arranca igual y lo indica en la revisión inicial o al usar el
+módulo. La evidencia y los registros quedan en
+`Evidencias/<caso>/`.
 
-Para revisar los registros de un caso después:
+Para comprobar después los registros de un caso:
 
 ```bat
 Windows\Verificar-Sellos.bat "E:\AMBARDFIR\Evidencias\CASO-01\Logs"
 ```
 
-Más detalle en [INSTALACION](docs/INSTALACION.md), [USO](docs/USO.md) y, para Linux,
+```bash
+bash Linux/verificar_sellos.sh /media/usb/AMBARDFIR/Evidencias/CASO-01/Logs
+```
+
+Guías completas: [INSTALACION](docs/INSTALACION.md) y [USO](docs/USO.md) para Windows, y
 [LINUX](docs/LINUX.md).
 
-## Ojo con esto
+## Estructura
 
-- El bloqueo de escritura es por software. No sustituye a un bloqueador físico.
-- Copiar la RAM con el equipo encendido nunca da una copia perfecta.
-- El SHA-256 se calcula siempre, pero solo prueba que lo copiado coincide con el original en las
-  imágenes de disco y en la copia lógica. En la RAM, los contenedores y Android prueba que el
-  archivo no ha cambiado desde que se copió.
-- VirtualBox reescribe la configuración (`.vbox`) de la VM original al copiar su disco. AMBARDFIR no
-  puede evitarlo: lo mide y lo deja en el diario.
-- Los sellos detectan cambios, pero alguien con acceso a todos los archivos podría rehacer la
-  cadena entera. Por eso hay que apuntar el último hash fuera del equipo.
+```
+Windows/     AMBARDFIR.bat, el verificador de sellos y los scripts de PowerShell
+Linux/       ambardfir.sh, sus módulos, el verificador de sellos y sus pruebas
+Pruebas/     pruebas de Windows y resultados guardados de las dos versiones
+docs/        guías, limitaciones, informes y formulario de custodia
+```
 
-La lista completa está en [docs/LIMITACIONES.md](docs/LIMITACIONES.md).
+## Pruebas
 
-## Documentación
+| | Windows 11 | Linux (WSL 2) |
+|---|---|---|
+| Estáticas | 7 de 7 | 8 de 8 en Debian; 7 de 7 en las otras cuatro (sin shellcheck) |
+| Funcionales | 82 de 82 con las herramientas instaladas | 68 de 68 |
+| CTRL+C real | con robocopy y Docker, en las pruebas reales | 5 de 5 |
+| Dónde | un equipo | Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch |
 
-- [INSTALACION](docs/INSTALACION.md), [USO](docs/USO.md) y [REQUISITOS](docs/REQUISITOS.md)
-- [LINUX](docs/LINUX.md)
-- [LIMITACIONES](docs/LIMITACIONES.md)
-- [HERRAMIENTAS_TERCEROS](docs/HERRAMIENTAS_TERCEROS.md)
-- [INFORME_PRUEBAS](docs/INFORME_PRUEBAS.md), [INFORME_AUDITORIA](docs/INFORME_AUDITORIA.md) e
-  [INFORME_FINAL](docs/INFORME_FINAL.md): la auditoría de la v3.1
-- [REFERENCIAS](docs/REFERENCIAS.md): ISO/IEC 27037, NIST SP 800-86, RFC 3227
-- [CHANGELOG](CHANGELOG.md)
+Dos de las 82 pruebas de Windows necesitan `qemu-img`, que no viene en el repositorio: sin él se ejecutan 80
+y las otras dos constan como no ejecutadas.
+
+Además de esas pruebas automáticas hay adquisiciones reales, siempre sobre objetivos de prueba:
+
+- **Windows:** RAM, un USB, discos virtuales, VMware, VirtualBox, Hyper-V, Docker Desktop y el emulador de Android.
+- **Linux:** discos de prueba en las cinco distribuciones, y Docker, Podman, KVM, LUKS y el emulador de
+  Android en Debian.
+
+No cubren todas las combinaciones de sistema, herramienta y versión. Qué se hizo en cada caso, con sus
+fallos, está en [INFORME_PRUEBAS](docs/INFORME_PRUEBAS.md). Para repetirlas:
+
+```bat
+powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Estatico.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Funcional.ps1
+```
+
+```bash
+bash Linux/Pruebas/test_estatico.sh
+bash Linux/Pruebas/test_funcional.sh
+bash Linux/Pruebas/test_interrupcion.sh
+```
+
+## Limitaciones
+
+Sin probar:
+
+- un teléfono Android físico;
+- Linux instalado en un equipo físico (todo se hizo en WSL);
+- un disco físico conectado a una VM de Hyper-V;
+- la v3.1.2 y la v3.1.3 en las otras 19 distribuciones en las que se probó la v3.1;
+- la RAM y el triaje de Linux con esas dos versiones (se probaron con la v3.1).
+
+Conviene saber antes de usarlo:
+
+- El bloqueo de escritura es por software y no sustituye a un bloqueador físico.
+- Un volcado de RAM de un equipo encendido nunca es una copia exacta de un instante.
+- El SHA-256 acredita que la copia coincide con el origen en las imágenes de disco verificadas y en la copia
+  lógica. En la RAM, los contenedores y Android solo acredita que el archivo no cambió después de calcularlo.
+- KAPE 1.3.0.2 no copió ningún archivo en el Windows 11 de las pruebas; AMBARDFIR lo marcó como fallido.
+- VirtualBox reescribe la configuración de la VM original al copiar su disco. AMBARDFIR lo mide y lo registra.
+- El log de robocopy puede mostrar mal la `ñ`. Las listas de hashes sí conservan los nombres.
+- Quien controle todos los archivos podría rehacer la cadena de sellos entera: el último hash hay que
+  anotarlo fuera del equipo.
+
+AMBARDFIR no declara cumplir ninguna norma ISO ni UNE. Las referencias a esas normas no se han contrastado con
+sus textos oficiales. La lista completa está en [LIMITACIONES](docs/LIMITACIONES.md).
+
+## Más documentación
+
+- [INFORME_FINAL](docs/INFORME_FINAL.md): cómo está hecho y qué se corrigió desde la v3.0
+- [INFORME_AUDITORIA](docs/INFORME_AUDITORIA.md): hallazgos de las revisiones del código
+- [REFERENCIAS](docs/REFERENCIAS.md): guías y normas consultadas
+- [CHANGELOG](CHANGELOG.md): cambios de cada versión
 
 ## Licencia y contacto
 
-Hecho por Euclides Junior Ángeles Alcántara, 2026. El código es [MIT](LICENSE). Las herramientas
-de terceros tienen sus propias licencias.
+© 2026 Euclides Junior Ángeles Alcántara. El código es [MIT](LICENSE); las herramientas de terceros tienen
+sus propias licencias.
 
-Web del proyecto:
-[euclides-angeles.pages.dev/ambar-forensics](https://euclides-angeles.pages.dev/ambar-forensics/).
-Si encuentras un fallo de seguridad, escríbeme a EuclidesJ.Angeles@protonmail.com antes de abrir
-un issue. Y no subas evidencias ni registros de casos reales al repo.
+Web: [euclides-angeles.pages.dev/ambar-forensics](https://euclides-angeles.pages.dev/ambar-forensics/).
+Para avisar de un fallo de seguridad, escribe a EuclidesJ.Angeles@protonmail.com antes de abrir un issue. No
+subas evidencias ni registros de casos reales.

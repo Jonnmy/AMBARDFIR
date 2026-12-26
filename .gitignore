@@ -1,4 +1,4 @@
-# Herramientas de terceros: no se versionan (ver README, "Herramientas de terceros").
+# Herramientas de terceros: no se versionan (ver docs/HERRAMIENTAS_TERCEROS.md).
 /Windows/Sistema/herramientas/*
 !/Windows/Sistema/herramientas/Utilidades/
 /Windows/Sistema/herramientas/Utilidades/*
@@ -20,9 +20,6 @@ forensic_cmd_*.tmp
 Thumbs.db
 desktop.ini
 .DS_Store
-
-# Restos de wrangler (despliegue del sitio)
-.wrangler/
 
 # AMBARDFIR Linux: binarios de terceros (ver Linux/herramientas/README.md)
 /Linux/herramientas/*

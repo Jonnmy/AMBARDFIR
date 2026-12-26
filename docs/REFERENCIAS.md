@@ -1,15 +1,14 @@
 # Referencias
 
-Verificadas el 15/11/2026 en la fuente primaria indicada (título, autores, fecha y estado).
-No se reproducen números de cláusula de ISO/IEC 27037: el texto completo es de pago y no se
-pudo contrastar cláusula por cláusula (ver nota final).
+Guías y normas consultadas. Se comprobaron título, autores y fecha en la página de cada editor (15/11/2026).
+Los textos completos de las normas ISO y UNE son de pago y no se han contrastado: AMBARDFIR no declara cumplir
+ninguna.
 
 ## Normas y guías
 
 1. **ISO/IEC 27037:2012**. *Information technology — Security techniques — Guidelines for
    identification, collection, acquisition and preservation of digital evidence*. ISO/IEC JTC 1/SC 27.
-   1.ª edición, 2012. Su estado actual (vigente, revisada o sustituida) hay que consultarlo en la página de
-   ISO: el 20/12/2026 no pude abrirla para comprobarlo.
+   1.ª edición, 2012. No se ha comprobado si sigue vigente o hay una edición posterior.
    <https://www.iso.org/standard/44381.html>
    Uso en el proyecto: principios de identificación, recolección, adquisición y preservación;
    minimización de la alteración; documentación. No cubre la preparación forense ni el análisis.
@@ -18,8 +17,7 @@ pudo contrastar cláusula por cláusula (ver nota final).
    <https://csrc.nist.gov/pubs/sp/800/86/final>
    Uso: proceso recolección–examen–análisis–informe; preservación de logs.
 3. **NIST SP 800-101 Rev. 1**. Ayers, R.; Brothers, S.; Jansen, W. *Guidelines on Mobile Device
-   Forensics*. NIST, mayo de 2014. DOI 10.6028/NIST.SP.800-101r1. Título, fecha, DOI y autoría
-   verificados el 23/11/2026 en el catálogo de NIST (sustituye a SP 800-101 de 2007, de Jansen y Ayers).
+   Forensics*. NIST, mayo de 2014. DOI 10.6028/NIST.SP.800-101r1.
    <https://csrc.nist.gov/pubs/sp/800/101/r1/final>
    Uso: el módulo ADB realiza una **extracción lógica** (nivel 2 de la clasificación de la guía),
    no física.
@@ -27,28 +25,29 @@ pudo contrastar cláusula por cláusula (ver nota final).
    Archiving*. IETF, febrero de 2002. <https://www.rfc-editor.org/info/rfc3227/>
    Uso: orden de volatilidad; no confiar en binarios del sistema analizado; documentación.
 
-## Referencias citadas en el código (no verificadas durante la auditoría de la v3.1)
+## Otras referencias citadas en el código
 
-El código fuente menciona además ISO/IEC 27041:2015 (idoneidad de métodos), ISO/IEC 27042:2015
-(análisis e interpretación), NIST SP 800-131A (transición de algoritmos criptográficos), NIST CFTT,
-SWGDE y la *ACPO Good Practice Guide for Digital Evidence* (sus cuatro principios). Son referencias existentes y pertinentes, pero **los números de cláusula concretos que
-aparecen en los comentarios del código (p. ej. "ISO/IEC 27037 7.1.4", "6.8", "7.1.6") no se han
-podido contrastar** con el texto oficial y no deben citarse ante el tribunal sin comprobarlos. En cambio, los apartados de NIST SP 800-86 que
-citan los anexos sí los comprobé el 20/12/2026 en el índice del PDF oficial: 3.1.1 *Identifying
-Possible Sources of Data*, 3.1.2 *Acquiring the Data* y 4.2.2 *Data File Integrity*.
+No se comprobaron en su fuente: ISO/IEC 27041:2015 (idoneidad de los métodos), ISO/IEC 27042:2015 (análisis e
+interpretación), NIST SP 800-131A (transición de algoritmos criptográficos), NIST CFTT, SWGDE y la *ACPO Good
+Practice Guide for Digital Evidence*.
+
+El código cita las normas por su título; en un comentario queda una mención a los apartados 6 y 7 de ISO/IEC 27041,
+sin contrastar. Los informes originales de la auditoría
+([anexos](anexos/)) sí citan algunas cláusulas de ISO/IEC 27037, sin contrastar. Los apartados 3.1.1, 3.1.2 y 4.2.2
+de NIST SP 800-86 que citan esos anexos se comprobaron en el índice del documento oficial.
 
 ## Documentación de herramientas
 
 - dc3dd, libewf (ewfacquire), FTK Imager CLI, DumpIt, WinPmem, KAPE, VBoxManage, vmrun,
-  qemu-img, Docker CLI (`docker exec -w`, `-e`), Android `adb`: documentación oficial de cada
-  fabricante (ver HERRAMIENTAS_TERCEROS.md).
+  qemu-img, Docker CLI (`export`, `cp`, `inspect`, `exec`), Android `adb`: documentación oficial de cada
+  fabricante (ver [HERRAMIENTAS_TERCEROS.md](HERRAMIENTAS_TERCEROS.md)).
 - Microsoft: `robocopy` (parámetros `/R`, `/W`, `/COPYALL`, `/COPY:DAT`, códigos de salida 0–7 éxito
   y ≥8 error); `Set-Disk -IsReadOnly`; variable `NoDefaultCurrentDirectoryInExePath`.
 
-## Nota sobre requisitos normativos
+## Cómo se usan
 
-En la documentación del proyecto se distingue:
-- **Requisito/principio normativo**: lo que las guías anteriores recomiendan (p. ej. orden de
+En la documentación se distingue:
+- **Principio de una guía**: lo que recomiendan las anteriores (p. ej. orden de
   volatilidad, documentar toda alteración, medio de destino distinto del origen).
 - **Recomendación técnica**: buenas prácticas generales (p. ej. SHA-256 frente a MD5/SHA-1).
 - **Decisión de diseño propia**: p. ej. advertir —y no bloquear— cuando el destino de la RAM está

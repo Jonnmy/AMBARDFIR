@@ -93,8 +93,9 @@ PowerShell o WMIC y hay que funcionar con menos.
 
 | Componente | Tamaño | Para qué |
 |---|---|---|
-| `Windows\AMBARDFIR.bat` | ~17 500 líneas, 585 etiquetas (v3.1) | El programa principal |
+| `Windows\AMBARDFIR.bat` | ~19 600 líneas, 734 etiquetas (v3.1.2) | El programa principal |
 | `Sistema\lib\forensic_wrapper.ps1`, `launch_noctrlc.ps1`, `console_font.ps1`, `hv_savedstate_to_raw.ps1` | — | Scripts auxiliares propios |
+| `Sistema\lib\source_hash.ps1`, `vm_meta.ps1`, `case_folder.ps1`, `dest_volume.ps1` | nuevos en diciembre de 2026 | Hash del origen, datos de las VMs, carpeta de cada caso y disco real del destino |
 | `Sistema\lib\journal_seal.ps1`, `Windows\Verificar-Sellos.bat` | nuevos en la v3.1 | Sellos y su verificación |
 | `Utilidades\Listar-DiscosVM.ps1`, `PreAdquisicion-Cifrado.ps1` | — | Lista de discos de VMs y revisión de cifrado (propios) |
 | `Sistema\herramientas\` | 2 584 archivos, ~353 MB | Herramientas de terceros ([HERRAMIENTAS_TERCEROS.md](HERRAMIENTAS_TERCEROS.md)) |
@@ -174,7 +175,8 @@ Pendiente y documentado:
 - **Probado:** Windows 11 build 26300 con PowerShell 5.1, sin administrador (pruebas automáticas) y
   como administrador (adquisiciones reales del 25–28/11/2026).
 - **Usado por mí:** Windows 10, con los módulos de VMware y Docker, pero con la v3.0 (agosto de 2026,
-  capturas de la presentación). La v3.1 no se ha vuelto a probar con VMware ni Docker en Windows.
+  capturas de la presentación). La v3.1 se probó con VMware, Hyper-V, VirtualBox y Docker en Windows 11
+  el 13/12/2026; los arreglos de la v3.1.2 para esos módulos no se han repetido en real.
 - **En teoría, sin probar:** Windows 7 con PowerShell 2.0, que ya no se puede instalar en Windows 11.
   Un análisis estático (prueba P-05) confirma que los scripts pensados para PS 2.0 (sellos, wrapper,
   lanzador) no usan nada de PS 3.0 o posterior. El programa principal solo usa `Get-CimInstance`,
@@ -245,6 +247,10 @@ El detalle está en [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md).
 - **Tras la revisión del 22/12/2026:** Windows 5/5 estáticas y 61 de 62 funcionales en el
   repositorio (62 de 62 con `qemu-img` real); Linux 54/54 y 4/4 en las mismas cinco distribuciones;
   sellos cruzados 9/9.
+- **Tras la revisión del 26/12/2026 (v3.1.2):** Windows 5/5 estáticas y 79 de 81 funcionales en el
+  repositorio (81 de 81 con las herramientas); Linux 68/68 en Oracle Linux 7.9 y 9.5 bajo WSL 1, y sellos cruzados 9/9. Las
+  otras distribuciones y los dispositivos loop no se repitieron. En real, dc3dd, dd, ewfacquire y FTK
+  Imager sobre un disco virtual.
 - **Con el original:** fallan P-04, P-05 (cuatro `var` de C#), F-01…F-06, F-08, F-09 (se reprodujo
   el secuestro), F-11 (se reprodujo la inyección) y F-12…F-14.
 
@@ -280,8 +286,9 @@ La lista completa está en [LIMITACIONES.md](LIMITACIONES.md). Las principales:
 
 - el bloqueo de escritura es por software, no sustituye a uno físico;
 - los sellos necesitan que apuntes el último hash fuera del equipo;
-- en Windows no se han ejecutado en real VMware, Hyper-V, QEMU ni Docker; VirtualBox y ADB sí,
-  contra una VM de prueba y el emulador de Android (20–21/12/2026);
+- en Windows, VMware, Hyper-V, VirtualBox, Docker y ADB se probaron en real en diciembre con VMs,
+  contenedores y un emulador, pero los arreglos de la v3.1.2 en esos módulos solo tienen pruebas
+  simuladas;
 - KAPE 1.3.0.2 no recoge nada en Windows 11 build 26300 (AMBARDFIR ya lo marca como FALLIDO);
 - la versión de Linux solo se ha probado en WSL.
 
@@ -292,7 +299,9 @@ El proyecto está listo para la defensa, con estas condiciones:
 1. Usar las copias corregidas de las diapositivas (o corregir las originales con la fe de erratas) y
    revisar cómo están escritos los objetivos frente al anteproyecto aprobado.
 2. Enseñar al jurado solo lo que está probado. En Windows, RAM, USB (dc3dd/E01), bloqueo de
-   escritura, copia lógica y sellos tienen ejecución real registrada; VMs, Docker y ADB no. En Linux,
+   escritura, copia lógica y sellos tienen ejecución real registrada. VirtualBox y ADB también, con una
+   VM y un emulador. VMware, Hyper-V y Docker fallaron en parte el 13/12 y, una vez arreglados, no se
+   han repetido: antes de enseñarlos hay que volver a probarlos. En Linux,
    lo probado en WSL (INFORME_PRUEBAS, apartado 6), incluidos LiME, KVM, podman y el emulador de
    Android, pero no en un equipo físico.
 3. Explicar las limitaciones antes de que pregunten por ellas.

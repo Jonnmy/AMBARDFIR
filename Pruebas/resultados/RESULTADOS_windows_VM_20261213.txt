@@ -1,0 +1,171 @@
+# Resultados copiados el 26/12/2026 del informe original (C:\AMBARDFIR_Pruebas\resultados), que ya no esta en el
+# equipo; tampoco las VM, las evidencias ni las transcripciones que cita. Los numeros de linea son de la copia que
+# se probo ese dia. Estado de cada fallo en la v3.1.2:
+#   Arreglado y repetido en real el 20-21/12/2026: D-12, D-16.
+#   Arreglado con prueba propia, sin repetir contra una VM, contenedor o dispositivo: D-03 (F-79), D-06 (F-79),
+#   D-08, D-09, D-10 (F-67), D-11, D-19 (F-68), D-13 (F-56), D-14 (F-65), D-15, D-17 (F-75).
+#   Arreglado, comprobado solo leyendo el codigo: D-01, D-02, D-05, D-07, D-18.
+#   Sin arreglar: D-04 (el log de robocopy usa la pagina de codigos de la consola).
+
+# AMBARDFIR v3.1 — Resultados del plan de pruebas en Windows (VMs, Docker, ADB, interrupciones)
+
+- **Equipo:** <equipo>, Windows 11 Pro 10.0.26300 (español), sesión elevada.
+- **Fecha:** 2026-12-13.
+- **Copia ejecutada:** `C:\AMBARDFIR_Pruebas\AMBARDFIR_run`. El código de AMBARDFIR no se modificó.
+- **Archivos renombrados para las pruebas:** launch_noctrlc.ps1, vmrun.exe (el empaquetado y el instalado) y 7zr.exe. Los renombré solo durante su caso y los restauré justo después; comprobé que el hash es igual al original.
+- **Motor de pruebas:** ConPTY (pywinpty) con un puerto de control. El CTRL+C real se envía con GenerateConsoleCtrlEvent y el CTRL+BREAK con el evento 1.
+- **Plataformas:**
+  - VirtualBox 7.2.22: "VM Ñandú & test".
+  - VMware Workstation 26.0.1: AMBARDFIR-VMW.
+  - Hyper-V: AMBARDFIR-HV (Gen1, Debian 12).
+  - Docker Desktop 4.102 (motor 29.10.1): contenedor ambard_test, volumen ambard_vol y bind `C:\AMBARDFIR_Pruebas\docker_bind`.
+- **Rutas:** evidencias en `C:\AMBARDFIR_Pruebas\evidencia\<caso>`. Registros centrales en `C:\AMBARDFIR_Pruebas\Evidencias\PRUEBAS\Logs`. Transcripciones y comprobaciones en `resultados\<caso>\`.
+- **Estado final:** VirtualBox apagada en snap1; VMware apagada en snap1; Hyper-V apagada y restaurada a snap1; ambard_test en ejecución.
+
+## Resumen
+
+| Bloque | APROBADO | FALLIDO | NO EJECUTADO |
+|---|---|---|---|
+| Comunes (C-01…C-08) | 4 | 4 | 0 (C-07 parcial) |
+| VMware (VW-01…VW-09) | 7 | 2 | 0 |
+| VirtualBox (VB-01…VB-07) | 0 | 5 | 2 |
+| Hyper-V (HV-01…HV-07) | 5 | 1 | 1 |
+| Docker (DK-01…DK-06) | 5 | 1 | 0 |
+| ADB (AD-01…AD-06) | 1 | 1 | 4 |
+
+Defectos críticos:
+- **D-11:** el clon VMware cierra el framework.
+- **D-12:** VirtualBox no reconoce el estado de ninguna VM.
+- **D-14:** la adquisición de discos Hyper-V en modos 1 y 2 no copia nada.
+
+Defectos graves:
+- **D-03:** CTRL+BREAK se registra como éxito.
+- **D-16:** la evidencia con ñ o tildes en la ruta se queda sin hash.
+
+## Tabla de casos
+
+| Caso | Resultado | Evidencia / observaciones |
+|---|---|---|
+| C-01 CTRL+C / BREAK en el menú | APROBADO | resultados\C-01\transcript.txt. CTRL+C real sin efecto; BREAK muestra ^C y el menú se redibuja. |
+| C-02 CTRL+C → Continuar (copia de 30 GB) | APROBADO | resultados\C-02. 121/121 hashes = certutil = origen; código 0; sellos OK. Obs.: la interrupción continuada no se anota en el diario. |
+| C-03 CTRL+C → Abortar | APROBADO (con obs. D-05) | resultados\C-03. [ABORT], ABORTADO código 2, hashes PARCIAL, COPIA_PARCIAL.txt, sin robocopy huérfano. |
+| C-04 Doble CTRL+C | FALLIDO | D-02: segundo diálogo tras Continuar. Transcripción en resultados\C-02\transcript.txt. |
+| C-05 CTRL+BREAK durante la copia | FALLIDO (grave) | D-03: robocopy muere (6/121) y se registra [EXITO] código 0. Transcripción en resultados\C-02\transcript.txt; evidencia en evidencia\C-05_break. |
+| C-06 Cerrar la consola a mitad de copia | FALLIDO | D-06: sin huérfanos, pero Verificar-Sellos no avisa de la sesión sin cerrar. resultados\C-06. |
+| C-07 Abortar Docker export / adb pull / VBoxManage | APROBADO parcial | Ver nota C-07 debajo de la tabla. |
+| C-08 Sin launch_noctrlc.ps1 | FALLIDO | D-07: no avisa del modo degradado y el arranque muestra OK. resultados\C-08\transcript.txt. |
+| VW-01 Memoria, VM encendida | APROBADO (obs. D-08) | resultados\VW-01 (transcripción de VW-01…VW-07). |
+| VW-02 VM suspendida | APROBADO (obs. D-09) | resultados\VW-02. Hash de .vmem/.vmss = origen. |
+| VW-03 Suspender con vmrun | APROBADO | vmrun suspend con código 0; hashes = origen. |
+| VW-04 Suspensión denegada | FALLIDO | D-10 (línea 8754): copia en caliente del .vmem y dice "ya estaba suspendida". |
+| VW-05 Disco base + RAW | APROBADO | resultados\VW-05. qemu-img compare idéntico al origen. |
+| VW-06 Modos de snapshot 1–4 | APROBADO | resultados\VW-06. Obs.: el .vmem en ejecución se copia a "Snapshots". |
+| VW-07 Segundo disco | APROBADO | resultados\VW-07. disco2 idéntico. |
+| VW-08 Clon completo | FALLIDO (crítico) | D-11 (líneas 9697/9718/9740): el framework se cierra. resultados\VW-08, VW-08dbg. Ver también D-19. |
+| VW-09 Sin vmrun.exe | APROBADO | resultados\VW-09. Avisa, no se cuelga y cuenta los snapshots sin vmrun. |
+| VB-01 Memoria, VM en ejecución | FALLIDO (crítico) | D-12 (línea 6676). resultados\VB-01 (repro.txt, hdds_antes.txt). |
+| VB-02 VM guardada | FALLIDO | D-12: no se lista. |
+| VB-03 Disco, VM apagada | FALLIDO | D-12: "NO esta en un estado adquirible". resultados\VB-03 (hdds antes/después: solo cambia por mi restauración del snapshot). |
+| VB-04 | NO EJECUTADO | Bloqueado por D-12. |
+| VB-05 | FALLIDO | D-12. |
+| VB-06 | FALLIDO | D-12. |
+| VB-07 | NO EJECUTADO | Bloqueado por D-12. Obs.: el nombre con Ñ y & se muestra bien en los listados. |
+| HV-01 Arranque / detección | APROBADO (obs. D-01, D-13) | resultados\HV-01. |
+| HV-02 Memoria (Save-VM) | APROBADO | resultados\HV-02. Hash de .vmgs = origen; el .VMRS de origen está bloqueado; la VM se reanuda con S. |
+| HV-03 Conversión a RAW | APROBADO | resultados\HV-02\hv03_raw_check.txt. RAW de 1 GiB, SHA = certutil, contiene "Linux version 6.1.0-58-amd64". |
+| HV-04 Disco con checkpoint (.avhdx) | FALLIDO (crítico) | D-14: los modos 1 y 2 generan un script PowerShell roto, "No se pudo copiar ningún disco (0 de 45)". Hashes del origen sin cambios (resultados\HV-04\origen_antes/despues.txt). Merge-VHD solo sobre la copia: verificado en HV-05. |
+| HV-05 Consolidación con destino O'Brien | APROBADO (con salvedad) | Ver nota HV-05 debajo de la tabla. |
+| HV-06 Clon completo (Export-VM) | APROBADO | resultados\HV-06\verificacion.txt. No sale del framework; hashes de .vhdx/.avhdx = origen; listas PRE/POST; Compare-VM sin incompatibilidades. |
+| HV-07 Aviso de passthrough | NO EJECUTADO | No hay disco físico libre. Los discos presentes (HDD de 1 TB, SSD del sistema, USB Kingston) son del usuario y no se ponen offline. |
+| DK-01 Docker Desktop detenido | APROBADO (obs.) | resultados\DK-01\transcript.txt (sesión DK-01…AD-06). "[-] Docker no esta disponible o el motor no responde" y diario "Error: Docker no disponible" (DK_NO_DOCKER, línea 14274). Obs.: el menú principal sigue diciendo "Docker (disponible)". Docker se reinició después. |
+| DK-02 Enumerar | APROBADO | Coincide con `docker ps -a`. |
+| DK-03 docker export en ejecución | APROBADO (obs. D-15) | evidencia\DK-03. docker_inspect.json + tar; el diario advierte "NO es point-in-time"; SHA del tar = certutil (86d780ba…). Obs.: docker_inspect.json no se hashea. |
+| DK-04 Volúmenes | APROBADO (obs. D-15) | evidencia\DK-04. Contador 2/2 correcto; hashes = host / contenedor. El bind no se copia desde el host sino con docker cp y se rotula "volumen con nombre". |
+| DK-05 Artefactos ("archivo con espacios ñ.txt") | FALLIDO | Ver nota DK-05 debajo de la tabla. |
+| DK-06 Sin 7zr.exe | APROBADO (obs. D-17) | evidencia\DK-06. ESTADO=NO_VERIFICADO; árbol conservado; nada borrado. 7zr restaurado (mismo hash). |
+| AD-01 Estado sin dispositivo | APROBADO (obs.) | El servidor adb arranca y la lista sale vacía. Obs.: no dice explícitamente "ningún dispositivo". La adquisición lógica sin dispositivo sí da "No hay dispositivos autorizados conectados". |
+| AD-02 Conectar por IP | NO EJECUTADO (sin dispositivo) | Solo el caso negativo: 192.0.2.10:5555 da error 10060 legible, sello y regreso al menú. |
+| AD-03 Pull lógico con espacios | NO EJECUTADO | Ver nota ADB debajo de la tabla. |
+| AD-04 Desconexión durante la navegación | NO EJECUTADO | Ídem. |
+| AD-05 `adb pull -a` de /data/system sin root (prioritario) | NO EJECUTADO | Ídem. Sigue pendiente la sospecha de "Artefacto ADB adquirido" falso con "0 files pulled". |
+| AD-06 Desconectar / kill-server | FALLIDO | D-18: los comandos se ejecutan (adb desaparece tras kill-server), pero los eventos se escriben en el diario de la adquisición Docker anterior con etiqueta [DOCKER] y no en el global ni en Forensic_Commands.log. |
+
+**Nota C-07 (abortar Docker export / adb pull / VBoxManage):**
+- Docker: CTRL+C real durante el export de 3 GB → diálogo → A → [ABORTADO] código 2. No queda ningún `docker export` huérfano; solo los `docker stats` propios de Docker Desktop. Evidencia en evidencia\C-07_docker.
+- Obs.: queda un `.tmp-ambard_test_filesystem.tar…` parcial sin anotar.
+- Obs.: al salir del framework, cmd pregunta "¿Desea terminar el trabajo por lotes (S/N)?". Es un residuo del CTRL+C.
+- adb pull: no ejecutado (no hay dispositivo).
+- VBoxManage clonemedium: no ejecutado (bloqueado por D-12).
+
+**Nota HV-05 (consolidación con destino `evidencia\O'Brien`):**
+- Por D-14 copié a mano el .avhdx original dentro de la carpeta Disks de la copia antes de responder S (resultados\HV-04\nota_sembrado.txt).
+- Re-enlaza al padre local y hace Merge-VHD solo en Working; MERGE_OK.
+- El consolidado es idéntico (qemu-img compare) a una fusión independiente y difiere del base solo. Los originales no cambian.
+- El apóstrofo en la ruta funciona en la copia, el hash y la consolidación.
+- Comprobación en resultados\HV-04\compare_consolidado.txt.
+
+**Nota DK-05 (artefactos, "archivo con espacios ñ.txt"):**
+- Lo que funciona:
+  - Navegación y adquisición correctas; el contenido = host.
+  - El .7z se prueba con `7zr t` (COMPLETO).
+  - Al responder N el árbol se conserva.
+- El fallo, D-16: el .7z queda **sin hash**. HashMyFiles sí lo calcula, pero findstr no puede abrir un reporte con ñ en el nombre.
+- Archivos: reproducción en resultados\DK-05\repro_hash_enie; evidencia en evidencia\DK-05.
+
+**Nota ADB (AD-02 a AD-05):** no hay dispositivo físico. El emulador de Android necesita la característica de Windows "Plataforma del hipervisor de Windows" (WHPX), que está desactivada, y activarla exige reiniciar, cosa que no hago yo.
+
+**Verificar-Sellos** (resultados\DK-05\sellos_final.txt): 80 sellos y 7 incidencias, todas explicadas:
+- Sellos 5 y 6: artefacto de prueba (carpeta C-03 renombrada).
+- Sellos 42 y 43: D-19 (clon VMware sobrescrito por la re-ejecución de diagnóstico).
+
+## Defectos (líneas de AMBARDFIR.bat salvo que se indique otro archivo)
+
+**Críticos**
+- **D-11** VMware, clon completo (opción 3):
+  - El framework se cierra sin mensaje.
+  - Causa: líneas 9697, 9718 y 9740. En `... ^& if errorlevel 8 (exit 1) else (exit 0)` los paréntesis no están escapados dentro del bloque `if "!VMWC_FILTER_ACTIVE!"=="1" ( … )`; el `)` cierra el bloque y `else (exit 0)` se ejecuta y termina cmd.
+  - Consecuencia: la sesión queda sin sello de cierre.
+- **D-12** VirtualBox, `:VBOX_GET_VMSTATE` (línea 6676):
+  - `findstr "^VMState="` también casa `VMStateChangeTime=` y `VMStateFile=`, y el `for` se queda con la última coincidencia (una fecha), así que el estado se clasifica como BAD.
+  - Efecto: ninguna VM se ve en ejecución, guardada ni apagada adquirible, y todo el módulo VirtualBox queda inutilizable.
+  - Reproducción en resultados\VB-01\repro.txt.
+- **D-14** Hyper-V, adquisición de discos, modos 1 y 2:
+  - Causa: línea 12500 (`!HV_CHOSEN_SNAP_NAME:'=''!` con la variable vacía) produce el literal `'=''`, y la línea 12505 escribe `$chosenSnap = ''='''`, que da ParserError.
+  - Efecto: el texto del error se toma por lista de discos y no se copia nada.
+  - Solo funciona el modo 3. Probablemente afecta también a VMs sin checkpoints.
+
+**Graves / altos**
+- **D-03** CTRL+BREAK durante robocopy:
+  - Robocopy muere, pero se registra [EXITO] código 0 y "Copia forense completada".
+  - Causas: CREATE_NEW_PROCESS_GROUP y SetConsoleCtrlHandler(NULL) (forensic_wrapper.ps1) solo aíslan CTRL+C; además `& if errorlevel 8 (exit 1) else (exit 0)` convierte 0xC000013A en 0.
+- **D-16** Hash descartado si la ruta tiene ñ o tildes:
+  - Líneas 3548 y 3566: `findstr` con chcp 65001 no abre archivos con nombre no ASCII.
+  - Efecto: la evidencia se declara SIN hash y el reporte de HashMyFiles se sobrescribe.
+- **D-10** VW-04, línea 8754: con la suspensión denegada, la adquisición sigue y copia el .vmem en caliente diciendo "ya estaba suspendida". El bloque ESTADO del informe sale duplicado.
+
+**Medios**
+- **D-02** Doble CTRL+C: segundo diálogo tras Continuar. Causa en forensic_wrapper.ps1:389: ResetInterrupt() se ejecuta antes del diálogo.
+- **D-05** Al abortar, el archivo a medias (tamaño completo preasignado, contenido truncado) entra en los hashes PARCIAL sin marcarse. COPIA_PARCIAL.txt dice que figura como FAILED, pero el log lo muestra como "Nuevo arch".
+- **D-06** Verificar-Sellos no detecta una sesión sin cerrar ni asientos posteriores al último sello (journal_seal.ps1, modo Verify, líneas 245–300).
+- **D-07** Si falta launch_noctrlc.ps1 no hay aviso de modo degradado (líneas 289–294), y el arranque muestra "[ OK ] Módulo de control CTRL+C" porque la línea 16440 solo comprueba forensic_wrapper.ps1.
+- **D-08** Líneas 9001–9014: se ofrece "¿Reanudar la VM?" aunque la VM estaba apagada; contestar S la enciende (altera el origen).
+- **D-09** Una VM VMware suspendida se clasifica como "APAGADA".
+- **D-13** `/ELEVADO` se pierde al relanzar con launch_noctrlc.ps1 (líneas 117–118 y 291), y se pide la elevación dos veces.
+- **D-17** Sin 7zr.exe el árbol extraído no recibe ningún hash.
+- **D-18** Los eventos ADB (LOG_EVENT, líneas 15181 y 15188, y el de connect) van al diario de la última adquisición Docker con etiqueta [DOCKER].
+- **D-19** Línea 9675: el clon VMware usa la carpeta fija `Clon_Completo_VMware`, sin marca de tiempo, así que repetirlo sobrescribe evidencia sellada (Hyper-V sí usa marca de tiempo, línea 13990).
+
+**Menores**
+- **D-01** Línea 16469: busca "STATE" en `sc query vmms`; en Windows en español la salida dice "ESTADO" y vmms aparece como no iniciado.
+- **D-04** robocopy escribe el log en OEM: la ñ sale como "¤".
+- **D-15** Docker Desktop: el bind no se traduce a la ruta del host, la etiqueta dice "volumen con nombre" y docker_inspect.json no se hashea.
+- **Otras observaciones:**
+  - El menú principal dice "Docker (disponible)" con el motor parado.
+  - AD-01 no da un mensaje explícito de "sin dispositivos".
+  - El .tmp parcial del docker export abortado se queda sin anotar.
+  - La interrupción "Continuar" de C-02 no se registra en el diario.
+
+## Pendiente
+
+- **ADB (AD-02…AD-05, más C-07 sobre adb pull):** hace falta un teléfono con depuración USB, o activar "Plataforma del hipervisor de Windows" y reiniciar para usar el emulador.
+- **VirtualBox (VB-04, VB-07, más C-07 sobre VBoxManage):** pendiente de corregir D-12.

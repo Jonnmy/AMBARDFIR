@@ -343,6 +343,26 @@ foreach ($line in $lines) {
     }
 }
 Write-Output ("Sellos verificados: {0}. Hash del ultimo sello: {1}" -f $lines.Count, $prev)
+# [v3.1.2] Lo escrito despues del ultimo sello no lo cubre ninguno. No es una incidencia, pero
+# hay que saberlo: es lo que queda cuando la sesion se corta sin su sello de cierre.
+$um = [regex]::Match($body, ',"reason":("(?:[^"\\]|\\.)*")')
+$motivo = ''
+if ($um.Success) { $motivo = ConvertFrom-JsonString ($um.Groups[1].Value.Substring(1, $um.Groups[1].Value.Length - 2)) }
+if ($motivo -notmatch '^Cierre ') { Write-Output "[NOTA] El ultimo sello no es de cierre (motivo: $motivo): la sesion sigue abierta o se corto." }
+foreach ($f in [regex]::Matches($body, '\{"path":("(?:[^"\\]|\\.)*"),"bytes":(\d+),"sha256":"([0-9a-f]{64})"\}')) {
+    $path = ConvertFrom-JsonString ($f.Groups[1].Value.Substring(1, $f.Groups[1].Value.Length - 2))
+    if ($oldP -and $path.StartsWith($oldP, [StringComparison]::OrdinalIgnoreCase)) { $path = $newP + $path.Substring($oldP.Length) }
+    if ($path -notmatch '\.log$' -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+    $fs = New-Object System.IO.FileStream($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+    try {
+        if ($fs.Length -le [long]$f.Groups[2].Value) { continue }
+        [void]$fs.Seek([long]$f.Groups[2].Value, [System.IO.SeekOrigin]::Begin)
+        $resto = (New-Object System.IO.StreamReader($fs, $Utf8NoBom)).ReadToEnd()
+    } finally { $fs.Close() }
+    # El asiento que anuncia el propio sello siempre queda detras de el.
+    $q = @($resto -split "`n" | Where-Object { $_.Trim() -ne '' -and $_ -notmatch 'Sello encadenado n\.' }).Count
+    if ($q -gt 0) { Write-Output "[NOTA] ${path}: $q linea(s) posteriores al ultimo sello, sin sellar." }
+}
 Write-Output "Compare ese hash con el anotado en el formulario de cadena de custodia: si no coincide,"
 Write-Output "se han eliminado sellos finales o se ha regenerado la cadena completa."
 if ($errors -eq 0) { Write-Output "RESULTADO: CORRECTO - lo sellado no ha cambiado y no falta ningun sello intermedio HASTA EL ULTIMO SELLO PRESENTE."; exit 0 }

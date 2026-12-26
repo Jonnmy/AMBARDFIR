@@ -71,7 +71,7 @@ function Get-Routine([string]$label, [int]$exits = 1) {
 }
 function Invoke-Harness([string]$name, [string[]]$body, [string[]]$routines, [string]$stdin = '') {
     $h = Join-Path $OutDir ($name + '.bat')
-    $all = @('@echo off', 'setlocal enabledelayedexpansion', 'set "FORENSIC_LANG=ES"') + $body + @('exit /b 0', ':LOG_EVENT', 'set "_hl_m=%~1"', '>>"%~dp0harness_log.txt" echo(!_hl_m!', 'exit /b 0') + $routines
+    $all = @('@echo off', 'setlocal enabledelayedexpansion', 'set "FORENSIC_LANG=ES"') + $body + @('exit /b 0', ':LOG_EVENT', 'set "_hl_m=%~1"', 'if "!_hl_m!"=="*" set "_hl_m=!LE_MSG!"', '>>"%~dp0harness_log.txt" echo(!_hl_m!', 'exit /b 0') + $routines
     [System.IO.File]::WriteAllText($h, (($all -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = Join-Path $env:SystemRoot 'System32\cmd.exe'
@@ -84,7 +84,8 @@ function Invoke-Harness([string]$name, [string[]]$body, [string[]]$routines, [st
     $psi.RedirectStandardOutput = $true
     $p = [System.Diagnostics.Process]::Start($psi)
     $task = $p.StandardOutput.ReadToEndAsync()
-    if (-not $p.WaitForExit(60000)) { try { $p.Kill() } catch {}; return 'TIMEOUT (bucle sin salida)' }
+    # 180 s y no 60: con el equipo cargado, los arneses de muchos casos pasaban del minuto.
+    if (-not $p.WaitForExit(180000)) { try { $p.Kill() } catch {}; return 'TIMEOUT (bucle sin salida)' }
     return $task.Result
 }
 function Invoke-Raw([string]$exe, [string]$arguments) {
@@ -245,7 +246,7 @@ $bad = @(); for ($i = 0; $i -lt $exp.Count; $i++) { if ($o -notmatch ("S{0}=\[{1
 Report 'F-14' 'SANITIZE_SEG neutraliza .., nombres reservados y separadores' ($bad.Count -eq 0) ("fallos: [{0}] salida: {1}" -f ($bad -join ','), ($o.Trim() -replace "`r?`n", ' '))
 
 # ---- F-15 WARN_DEST_SAME_VOLUME (F-03) ---------------------------------------
-$wd = Get-Routine 'WARN_DEST_SAME_VOLUME' 2
+$wd = @($BatLines[([array]::IndexOf($BatLines, ':WARN_DEST_SAME_VOLUME'))..([array]::IndexOf($BatLines, ':UNIQUE_DIR') - 1)]) + (Get-Routine 'DEST_RESOLVE' 1) + (Get-Routine 'DR_AVISO_CONT' 1)
 $o1 = Invoke-Harness 'h_wds1' @('call :WARN_DEST_SAME_VOLUME "C:\Evid" "C:" "Prueba"', 'echo R=!_WDS_OK!') $wd "N`r`n"
 $o2 = Invoke-Harness 'h_wds2' @('call :WARN_DEST_SAME_VOLUME "c:\Evid" "C:" "Prueba"', 'echo R=!_WDS_OK!') $wd "S`r`n"
 $o3 = Invoke-Harness 'h_wds3' @('call :WARN_DEST_SAME_VOLUME "E:\Evid" "C:" "Prueba"', 'echo R=!_WDS_OK!') $wd ''
@@ -314,7 +315,7 @@ $v = Seal-Verify $dmg
 Report 'F-20' 'Sello tras una linea danada: se emite (no bloquea) y Verify senala la rotura' (($o2 -match '^\d+ [0-9a-f]{64}$') -and ($v.rc -eq 1) -and ($v.out -match 'CADENA INTERRUMPIDA|no se encadena|formato')) ("seal='{0}' verify rc={1}" -f $o2, $v.rc)
 
 # ---- F-21 destino dentro de la carpeta de origen (R-F05) ---------------------
-$dis = (Get-Routine 'DEST_INSIDE_SRC' 1) + (Get-Routine 'LEN' 1)
+$dis = (Get-Routine 'DEST_INSIDE_SRC' 1) + (Get-Routine 'DEST_RESOLVE' 1) + (Get-Routine 'LEN' 1)
 $o = Invoke-Harness 'h_dis' @(
     'call :DEST_INSIDE_SRC "C:\Datos\Caso\sub\Windows\AdquisicionLogica" "C:\Datos\Caso\"', 'echo A=[!_DIS_IN!]',
     'call :DEST_INSIDE_SRC "c:\datos\caso" "C:\Datos\Caso\"', 'echo B=[!_DIS_IN!]',
@@ -559,13 +560,13 @@ Remove-Item -LiteralPath $rd37 -Recurse -Force -ErrorAction SilentlyContinue
 Report 'F-37' 'Imagen de disco incompleta: testigo con archivos y tamanos, la imagen no se renombra ni cambia; sin archivos no hay testigo (RR-08)' $ok37 ($tt -replace "`r?`n", ' | ')
 # ---- F-38 KAPE no escribe en el volumen que lee (cambio del autor, fusion v3.1) ----
 # Lineas LITERALES del modulo KAPE (desde el guardado de DRV_LETTER hasta el goto) y
-# la rutina :ADQ_CHECK_DEST_NOT_SOURCE completa (hasta :ADQ_DVS_UNC incluida).
+# la rutina :ADQ_CHECK_DEST_NOT_SOURCE completa (hasta :DEST_VS_VM incluida).
 $ks = [array]::IndexOf($BatLines, 'set "_k_sv_dl=!DRV_LETTER!"'); $ke = $ks; while ($BatLines[$ke] -notmatch '^if "!_ADQ_DVS_OK!"=="0" goto KAPE_DEST_ASK') { $ke++ }
 $kblk = @($BatLines[$ks..$ke] | ForEach-Object { $_ -replace 'goto KAPE_DEST_ASK', 'set "BLOQ=1"' })
-$cs = [array]::IndexOf($BatLines, ':ADQ_CHECK_DEST_NOT_SOURCE'); $ce = [array]::IndexOf($BatLines, ':ADQ_DVS_UNC') + 2
+$cs = [array]::IndexOf($BatLines, ':ADQ_CHECK_DEST_NOT_SOURCE'); $ce = [array]::IndexOf($BatLines, ':UNIQUE_DIR') - 1
 $body = @('set "SRC=C:"', 'set "DRV_LETTER=Q"', 'set "DRV_PATH=Q:"')
 foreach ($c in @(@('MISMO', 'C:\Casos\kape'), @('OTRO', 'E:\Casos\kape'), @('RED', '\\srv\casos'))) { $body += @('set "BLOQ=0"', ('set "DEST=' + $c[1] + '"')) + $kblk + @(('echo ' + $c[0] + '=[!BLOQ!] DL=[!DRV_LETTER!] DP=[!DRV_PATH!]')) }
-$o = Invoke-Harness 'h_kdns' $body @($BatLines[$cs..$ce])
+$o = Invoke-Harness 'h_kdns' $body @($BatLines[$cs..$ce]) "S`r`n"
 $ok38 = ($o -match 'MISMO=\[1\] DL=\[Q\] DP=\[Q:\]') -and ($o -match 'OTRO=\[0\] DL=\[Q\]') -and ($o -match 'RED=\[0\] DL=\[Q\]')
 Report 'F-38' 'KAPE: destino en el volumen de origen bloqueado; otro volumen o red permitidos; el estado del modulo de discos se restaura' $ok38 ((($o -split "`r?`n") | Where-Object { $_ -match '^(MISMO|OTRO|RED)=' }) -join ' ')
 # ---- F-39 ConsoleLog de KAPE junto a la evidencia (cambio del autor, fusion v3.1) --
@@ -595,9 +596,9 @@ $o = Invoke-Harness 'h_seg_n1' $body ($ss + @(':ARGCHK', 'set "_a=%~1"', 'exit /
 $bad = @(); for ($i = 0; $i -lt $segExp.Count; $i++) { $e = [regex]::Escape($segExp[$i]); if (($o -notmatch ("S{0}=\[{1}\]" -f ($i + 1), $e)) -or ($o -notmatch ("A{0}=\[{1}\]" -f ($i + 1), $e))) { $bad += "S$($i+1)" } }
 Report 'F-40' 'N1: SANITIZE_SEG sustituye % ! ^ & ( ) y la ruta llega intacta a un "call" posterior' ($bad.Count -eq 0) ("fallos: [{0}] {1}" -f ($bad -join ','), ((($o -split "`r?`n") | Where-Object { $_ -match '^[SA]\d=' }) -join ' '))
 # ---- F-41 N2: destino UNC al propio equipo en el flujo de disco ---------------
-# Rutina LITERAL :ADQ_CHECK_DEST_NOT_SOURCE completa (hasta :ADQ_DVS_UNC incluida).
+# Rutina LITERAL :ADQ_CHECK_DEST_NOT_SOURCE completa (hasta :DEST_VS_VM incluida).
 # Sin PowerShell (salvo el caso FIS): se resuelve la unidad por el propio nombre.
-$cs = [array]::IndexOf($BatLines, ':ADQ_CHECK_DEST_NOT_SOURCE'); $ce = [array]::IndexOf($BatLines, ':ADQ_DVS_UNC') + 2
+$cs = [array]::IndexOf($BatLines, ':ADQ_CHECK_DEST_NOT_SOURCE'); $ce = [array]::IndexOf($BatLines, ':UNIQUE_DIR') - 1
 $cases41 = @(@('LH', '\\localhost\C$\Evid', '0'), @('IP', '\\127.0.0.1\c$\Evid', '0'), @('CN', ('\\' + $env:COMPUTERNAME + '\C$\Evid'), '0'), @('LP', '\\?\C:\Evid', '0'), @('DV', '\\.\C:\Evid', '0'),
              @('OTRA', '\\localhost\E$\Evid', '1'), @('RED', '\\srv\casos', '1'), @('LUNC', '\\?\UNC\srv\casos', '1'), @('SHR', '\\localhost\compartido\Evid', '0'))
 $body = @('set "DRV_LETTER=C"', 'set "DRV_PATH=C:"')
@@ -607,11 +608,11 @@ foreach ($c in $cases41) { $body += @(('set "DEST=' + $c[1] + '"'), 'call :ADQ_C
 $sysIdx41 = (Get-Partition -DriveLetter ($env:SystemDrive.Substring(0,1)) | Get-Disk).Number
 $body += @('set "DRV_LETTER="', 'set "DRV_PATH=\\.\PHYSICALDRIVE9"', ('set "real_idx=' + $sysIdx41 + '"'), 'set "PS_AVAILABLE=1"', ('set "DEST=\\localhost\' + $env:SystemDrive.Substring(0,1) + '$\Evid"'), 'call :ADQ_CHECK_DEST_NOT_SOURCE', 'echo FIS=[!_ADQ_DVS_OK!]')
 $logF = Join-Path $OutDir 'harness_log.txt'; if (Test-Path $logF) { Remove-Item $logF -Force }
-$o = Invoke-Harness 'h_dvs_n2' $body @($BatLines[$cs..$ce])
+$o = Invoke-Harness 'h_dvs_n2' $body @($BatLines[$cs..$ce]) "S`r`nS`r`n"
 $lg41 = ''; if (Test-Path $logF) { $lg41 = [System.IO.File]::ReadAllText($logF) }
 $bad = @(); foreach ($c in $cases41) { if ($o -notmatch ([regex]::Escape($c[0] + '=[' + $c[2] + ']'))) { $bad += $c[0] } }
 if ($o -notmatch 'FIS=\[0\]') { $bad += 'FIS' }
-$nRed = ([regex]::Matches($lg41, 'no comparte disco fisico')).Count
+$nRed = ([regex]::Matches($lg41, 'El operador confirmo que lo es')).Count
 Report 'F-41' 'N2: UNC al propio equipo (localhost, 127.0.0.1, nombre del equipo, \\?\, \\.\) se resuelve a la unidad local y se bloquea; otra unidad o red se permiten' (($bad.Count -eq 0) -and ($nRed -eq 2)) ("fallos: [{0}] asientos de red={1} {2}" -f ($bad -join ','), $nRed, ((($o -split "`r?`n") | Where-Object { $_ -match '^[A-Z]+=\[' }) -join ' '))
 # ---- F-42 N4: imagen incompleta -> sin mensaje de exito y estado PARCIAL/NOVERIF --
 # :CHECK_ADQ_COMPLETENESS literal + la linea LITERAL de :CHECK_ADQ que llama a
@@ -785,7 +786,7 @@ $okC49 = ($oC -match 'ST=\[NOVERIF\] ND=\[N/D\] LISTA=\[\] RBC=\[0\]') -and -not
 Report 'F-49' 'F-05/F-06: lista SHA-256 del origen antes de copiar; arbol identico = COMPLETA; un archivo alterado y otro ausente = PARCIAL con 2; sin PowerShell = NO VERIFICADA; nombres con & ( ) % ! ^ y espacios; punto de union excluido (/XJ)' ($okA49 -and $okB49 -and $okC49) ("identico={0} alterado={1} sin_ps={2} | {3} | {4} | {5}" -f $okA49, $okB49, $okC49, (($oA -split "`r?`n" | Where-Object { $_ -match '^ST=' }) -join ''), (($oB -split "`r?`n" | Where-Object { $_ -match '^ST=' }) -join ''), (($oC -split "`r?`n" | Where-Object { $_ -match '^ST=' }) -join ''))
 # ---- F-50 F-11/S-04: relectura del origen tras la imagen -------------------------
 # :ADQ_SRC_REREAD LITERAL con un "origen" sintetico (archivo de 3 MiB + 123 bytes, no un
-# disco) y :ADQ_MARK_PARTIAL literal. dd estatico: igual / distinto; dd vivo: no
+# disco). El testigo lo escribe :CHECK_ADQ y se prueba en F-63. dd estatico: igual / distinto; dd vivo: no
 # verificable; dc3dd y ewfacquire: hash del log de la herramienta (S-04) igual, y
 # dc3dd rechazado con N.
 $d50 = Join-Path $OutDir 'dd50 (x) & y'
@@ -803,7 +804,7 @@ $rnd2 = [byte[]]$rnd.Clone(); $rnd2[2000000] = [byte](($rnd2[2000000] + 1) % 256
 [System.IO.File]::WriteAllBytes((Join-Path $d50 'dc3n.dd'), $rnd); [System.IO.File]::WriteAllText((Join-Path $d50 'dc3n.log'), "   $sha50 (sha256)`r`n")
 [System.IO.File]::WriteAllBytes((Join-Path $d50 'ewf.E01'), [byte[]](1..64)); [System.IO.File]::WriteAllText((Join-Path $d50 'ewf_ewfacquire.log'), "MD5 hash calculated over data:`t`t2087d5d6dec16478f2aea8afc94b10f8`r`nSHA256 hash calculated over data:`t$($sha50.ToUpper())`r`n")
 $asr = @($BatLines[([array]::IndexOf($BatLines, ':ADQ_SRC_REREAD'))..([array]::IndexOf($BatLines, ':ASR_END') + 1)])
-$rt50 = $asr + (Get-Routine 'ADQ_MARK_PARTIAL' 1) + $acq49 + @(':UTCNOW', 'set "%~1=20261220_000000Z"', 'exit /b 0')
+$rt50 = $asr + $acq49 + @(':UTCNOW', 'set "%~1=20261220_000000Z"', 'exit /b 0')
 $cases50 = @(@{ n = 'IGUAL'; img = 'iguala'; tool = 'dd'; live = '0'; ext = '.dd'; inp = ''; want = 'RES=\[COINCIDE\] HM=\[\]' },
              @{ n = 'DISTINTA'; img = 'distinta'; tool = 'dd'; live = '0'; ext = '.dd'; inp = ''; want = 'RES=\[DISTINTO\] HM=\[PARCIAL\]' },
              @{ n = 'VIVA'; img = 'viva'; tool = 'dd'; live = '1'; ext = '.dd'; inp = ''; want = 'RES=\[VIVO\] HM=\[NOVERIF\]' },
@@ -818,14 +819,14 @@ foreach ($c in $cases50) {
     $rep = Join-Path $d50 ($c.img + '_RELECTURA_ORIGEN.txt'); $rt = ''; if (Test-Path -LiteralPath $rep) { $rt = [System.IO.File]::ReadAllText($rep) }
     $hit = ($o -match $c.want)
     if ($c.n -eq 'IGUAL') { $hit = $hit -and $rt.Contains('ESTADO=COINCIDE') -and $rt.Contains('SHA256_ORIGEN=' + $sha50) -and $rt.Contains('SHA256_IMAGEN=' + $sha50) -and $rt.Contains('BYTES_ORIGEN=3145851') }
-    if ($c.n -eq 'DISTINTA') { $hit = $hit -and $rt.Contains('ESTADO=DISTINTO') -and (@(Get-ChildItem -LiteralPath $d50 -Filter 'distinta_PARCIAL_*.txt').Count -eq 1) }
+    if ($c.n -eq 'DISTINTA') { $hit = $hit -and $rt.Contains('ESTADO=DISTINTO') }
     if ($c.n -eq 'VIVA') { $hit = $hit -and ($rt -eq '') -and ($o -match 'TRANSFERENCIA NO VERIFICABLE') }
     if ($c.n -eq 'DC3DD' -or $c.n -eq 'EWF') { $hit = $hit -and $rt.Contains('REFERENCIA=SHA256:' + $sha50) }
     if ($c.n -eq 'DC3DD_N') { $hit = $hit -and ($rt -eq '') }
     $res50 += ('{0}:{1}' -f $c.n, $hit); $ok50 = $ok50 -and $hit
 }
 Remove-Item -LiteralPath $d50 -Recurse -Force -ErrorAction SilentlyContinue
-Report 'F-50' 'F-11/S-04: relectura del origen (sintetico): dd igual = COINCIDE; distinto = PARCIAL con testigo; vivo = transferencia no verificable (NOVERIF); dc3dd/ewfacquire contra el hash de su log; N = omitida' $ok50 ($res50 -join ' ')
+Report 'F-50' 'F-11/S-04: relectura del origen (sintetico): dd igual = COINCIDE; distinto = PARCIAL; vivo = transferencia no verificable (NOVERIF); dc3dd/ewfacquire contra el hash de su log; N = omitida' $ok50 ($res50 -join ' ')
 # ---- F-51 cerrojo de sellado entre sistemas (archivo Forensic_Seals.lock) --------
 $d51 = Join-Path $OutDir 'sello cerrojo (x) & y'; if (Test-Path -LiteralPath $d51) { Remove-Item -LiteralPath $d51 -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $d51 | Out-Null
@@ -885,6 +886,9 @@ Report 'F-53' 'D-16: el informe "rep_Nandu & (x).txt" (con tilde y ene) se lee p
 $ia54 = -1; for ($i = 0; $i -lt $BatLines.Count; $i++) { if ($BatLines[$i] -eq 'call :ACQUIRE "ADB_Pull_Logico" "!ACQ_CMD!"') { $ia54 = $i; break } }
 $ib54 = $ia54; while ($ib54 -lt $BatLines.Count -and $BatLines[$ib54] -notmatch '^call :LOG_EVENT "Artefacto ADB adquirido') { $ib54++ }
 $pa54 = [array]::IndexOf($BatLines, ':ADB_PULL_NONZERO'); $pb54 = [array]::IndexOf($BatLines, ':ADB_NAV_DO_ACQ')
+# La comparacion con la lista del telefono se prueba en F-75; aqui responde que no falta nada.
+$pc54 = [array]::IndexOf($BatLines, ':ADB_CONTRASTE'); $pd54 = [array]::IndexOf($BatLines, ':ART_CONTAR')
+$lit54 = if ($pc54 -gt $pa54) { @($BatLines[$pa54..($pc54 - 1)]) + @(':ADB_CONTRASTE', 'set "_adb_falta="', 'set "_adb_duda="', 'exit /b 0') + @($BatLines[$pd54..($pb54 - 1)]) } else { @($BatLines[$pa54..($pb54 - 1)]) }
 $acq54 = @(':ACQUIRE', 'set "ACQ_LAST_RAWRC=0"', 'if "%AMB_T_MODE%"=="vacio" mkdir "!adb_acq_dest!\data\misc" >nul 2>&1', 'if "%AMB_T_MODE%"=="ok" mkdir "!adb_acq_dest!" >nul 2>&1', 'if "%AMB_T_MODE%"=="ok" >"!adb_acq_dest!\f.txt" echo hola', 'if "%AMB_T_MODE%"=="parcial" mkdir "!adb_acq_dest!" >nul 2>&1', 'if "%AMB_T_MODE%"=="parcial" >"!adb_acq_dest!\g.txt" echo hola', 'if "%AMB_T_MODE%"=="parcial" set "ACQ_LAST_RAWRC=1"', 'if "%AMB_T_MODE%"=="parcial" exit /b 1', 'if "%AMB_T_MODE%"=="error" set "ACQ_LAST_RAWRC=1"', 'if "%AMB_T_MODE%"=="error" exit /b 1', 'exit /b 0',
     ':HASH_EVIDENCE', 'echo HASH=[%~1][%~5][%~6]', 'exit /b 0', ':ADB_NAV_BROWSE', 'echo FIN=[NAVEGADOR]', 'exit /b 0')
 $res54 = @{}
@@ -894,7 +898,7 @@ foreach ($m in 'vacio', 'ok', 'parcial', 'error') {
     $env:AMB_T_MODE = $m; $env:AMB_T_ADB = Join-Path $dd 'data'
     $hl = Join-Path $OutDir 'harness_log.txt'; $l0 = 0; if (Test-Path -LiteralPath $hl) { $l0 = @([System.IO.File]::ReadAllLines($hl)).Count }
     $b54 = @('set "adb_acq_dest=%AMB_T_ADB%"', 'set "adb_pull_src=/data"') + @($BatLines[$ia54..$ib54]) + @('echo FIN=[ADQUIRIDO]')
-    $o = Invoke-Harness ('h_adb54_' + $m) $b54 ($acq54 + @($BatLines[$pa54..($pb54 - 1)])) ("`r`n" * 5)
+    $o = Invoke-Harness ('h_adb54_' + $m) $b54 ($acq54 + $lit54) ("`r`n" * 5)
     $lg = ''; if (Test-Path -LiteralPath $hl) { $lg = (@([System.IO.File]::ReadAllLines($hl)) | Select-Object -Skip $l0) -join ' | ' }
     $res54[$m] = @{ o = $o; log = $lg; exists = (Test-Path -LiteralPath $env:AMB_T_ADB) }
     Remove-Item -LiteralPath $dd -Recurse -Force -ErrorAction SilentlyContinue
@@ -914,7 +918,7 @@ Report 'F-54' '7: adb pull con codigo 0 y 0 archivos = AVISO (sin "Adquirido", s
 $s55 = Join-Path $OutDir 'rbc55src'; $m55 = Join-Path $OutDir 'rbc55falta'
 New-Item -ItemType Directory -Force -Path $s55 | Out-Null; [System.IO.File]::WriteAllText((Join-Path $s55 'a.txt'), 'uno')
 $st55 = @(':TOOL_INVENTORY_ONCE', 'exit /b 0', ':UTCNOW', 'set "%~1=2026-01-01T00:00:00Z"', 'exit /b 0', ':UTCNOW_SEGS', 'set "%~1=0"', 'exit /b 0', ':LOG_CMD', 'echo LC=[%~3] RAW=[!LOG_CMD_RAWRC!] OKMAX=[!ACQ_RC_OKMAX!] CMD=[!_acq_cmd_str!]', 'set "LOG_CMD_RAWRC="', 'exit /b 0', ':ACQ_JOURNAL', 'echo AJ=[!ACQ_EL!] LR=[!ACQ_LAST_RAWRC!]', 'exit /b 0', ':JOURNAL_SEAL', 'exit /b 0')
-$rt55 = (Get-Routine 'ACQUIRE' 1) + (Get-Routine 'ACQUIRE_NO_PS' 1) + (Get-Routine 'ACQ_RBC_PREP' 1) + (Get-Routine 'ACQ_RC_MAP' 1) + $st55
+$rt55 = (Get-Routine 'ACQUIRE' 1) + (Get-Routine 'ACQ_CMD_LARGO' 5) + (Get-Routine 'ACQUIRE_NO_PS' 1) + (Get-Routine 'ACQ_RBC_PREP' 1) + (Get-Routine 'ACQ_RC_MAP' 1) + $st55
 $env:AMB_T_WR = Join-Path $Root 'Sistema\lib\forensic_wrapper.ps1'; $env:AMB_T_S = $s55; $env:AMB_T_M = $m55; $env:AMB_T_D = $OutDir
 $r55 = @{}
 foreach ($c in @(@('a', '1', 'robocopy "%AMB_T_S%" "%AMB_T_D%\rbc55a" /E /R:0 /W:0 /NP ^& if errorlevel 8 (exit 1) else (exit 0)'), @('b', '1', 'robocopy "%AMB_T_M%" "%AMB_T_D%\rbc55b" /E /R:0 /W:0 /NP ^& if errorlevel 8 (exit 1) else (exit 0)'), @('c', '', 'robocopy "%AMB_T_S%" "%AMB_T_D%\rbc55c" /E /R:0 /W:0 /NP ^& if errorlevel 8 (exit 1) else (exit 0)'), @('d', '1', 'cmd /d /c exit 3'))) {
@@ -975,14 +979,15 @@ $fkt = "@echo off`r`nif /i `"%~1`"==`"list`" goto L`r`necho name=`"vm57`"`r`nech
        "echo UUID:           d2`r`necho Parent UUID:    d1`r`necho Location:       %AMB_T_V%\Snapshots\{d2}.vdi`r`necho Storage format: VDI`r`nexit /b 0`r`n"
 [System.IO.File]::WriteAllText($fk57, $fkt)
 $env:AMB_T_B = $b57; $env:AMB_T_V = $v57; $env:AMB_T_E = $ev57; $env:AMB_T_VB = $fk57
-$rt57 = (Get-Routine 'VBOX_COPY_EXTERNAL_MEDIA' 1) + (Get-Routine 'VBOX_CHECK_EXTERNAL' 1) + (Get-Routine 'VBOX_LOAD_HDDS' 1) + (Get-Routine 'VBOX_HDD_PUSH' 1) + (Get-Routine 'VBOX_HDD_LOOKUP' 1) + (Get-Routine 'VBOX_PATH_UNDER' 1) + (Get-Routine 'STRLEN_STR' 1) + (Get-Routine 'HDRLEN' 1) +
-        @(':ENSURE_DIR', 'mkdir "%~1" >nul 2>&1', 'set "_ED_OK=1"', 'exit /b 0', ':HASH_EVIDENCE', 'echo HASH=[%~2][%~3]', 'exit /b 0')
+function Tramo57([string]$a, [string]$b) { return $BatLines[([array]::IndexOf($BatLines, ":$a"))..([array]::IndexOf($BatLines, ":$b") - 1)] }
+$rt57 = (Get-Routine 'VBOX_COPY_EXTERNAL_MEDIA' 1) + @(Tramo57 'VBOX_CHECK_EXTERNAL' 'STRLEN_STR') + (Get-Routine 'STRLEN_STR' 1) + (Get-Routine 'HDRLEN' 1) + @(Tramo57 'VBOX_LOAD_HDDS' 'VBOX_CLOSEMEDIUM') + @(Tramo57 'VBOX_HDD_PUSH' 'ASK_VMWARE_SNAPSHOT_MODE') + (Get-Routine 'CLON_COPIAR_EXT' 2) + (Get-Routine 'MARK_PARTIAL' 3) + $acq49 +
+        @(':ENSURE_DIR', 'mkdir "%~1" >nul 2>&1', 'set "_ED_OK=1"', 'exit /b 0', ':HASH_EVIDENCE', 'echo HASH=[%~2][%~3]', 'exit /b 0', ':ROBOCOPY_MISSING', ':ACQ_VER', ':TOOL_VER_ONCE', ':WAIT', 'exit /b 0')
 $hl = Join-Path $OutDir 'harness_log.txt'; $l0 = 0; if (Test-Path -LiteralPath $hl) { $l0 = @([System.IO.File]::ReadAllLines($hl)).Count }
 $o = Invoke-Harness 'h_chain57' @('set "VBOX_EXE=%AMB_T_VB%"', 'set "VBC_UUID=vm57"', 'set "VBC_VMFOLDER=%AMB_T_V%"', 'set "VBC_EVIDENCE=%AMB_T_E%"', 'call :VBOX_COPY_EXTERNAL_MEDIA', 'echo N=[!_vbcx_n!]') $rt57
 $lg57 = ''; if (Test-Path -LiteralPath $hl) { $lg57 = (@([System.IO.File]::ReadAllLines($hl)) | Select-Object -Skip $l0) -join ' | ' }
 $mf57 = ''; $mp = Join-Path $ev57 'Discos_Externos_MANIFIESTO.txt'; if (Test-Path -LiteralPath $mp) { $mf57 = [System.IO.File]::ReadAllText($mp) }
-$cp57 = Join-Path $ev57 'Discos_Externos\base57.vdi'; $cpe57 = Test-Path -LiteralPath $cp57
-$ok57 = ($o -match 'N=\[1\]') -and (Test-Path -LiteralPath $cp57) -and ($mf57.Contains($b57)) -and ($lg57 -match 'ancestro n\.1 .*DENTRO') -and ($lg57 -match 'ancestro n\.2 .*FUERA') -and ($o -match 'HASH=\[') -and -not (Test-Path -LiteralPath (Join-Path $ev57 'Discos_Externos\{d1}.vdi'))
+$cp57 = Join-Path $ev57 'Discos_Externos\1\base57.vdi'; $cpe57 = Test-Path -LiteralPath $cp57
+$ok57 = ($o -match 'N=\[1\]') -and (Test-Path -LiteralPath $cp57) -and ($mf57.Contains($b57)) -and ($lg57 -match 'ancestro n\.1 .*DENTRO') -and ($lg57 -match 'ancestro n\.2 .*FUERA') -and ($o -match 'HASH=\[') -and @(Get-ChildItem -LiteralPath (Join-Path $ev57 'Discos_Externos') -Recurse -Filter '{d1}.vdi').Count -eq 0
 # Cadena rota: el base no figura en el inventario de VirtualBox -> clon INCOMPLETO, dicho en
 # pantalla y en el diario, y nunca "todos los medios estan bajo su propia carpeta".
 [System.IO.File]::WriteAllText($fk57, ($fkt -replace 'UUID:           b0', 'UUID:           zz'))
@@ -1105,6 +1110,759 @@ $r62 = @($o -split "`r?`n" | Where-Object { $_ -match '^R\d=' }) -join ' '
 $sin62 = @($BatLines | Where-Object { $_ -match 'call :VALIDATE_DEST_DIR' -and $_ -notmatch 'call :VALIDATE_DEST_DIR "!(\w+)!" \1\s*$' }).Count
 $ok62 = ($r62 -eq 'R1=[0] R2=[0] R3=[0] R4=[0] R5=[1]') -and ($o -match 'signos de exclamaci') -and ($sin62 -eq 0)
 Report 'F-62' 'Destino con ! % o ^ rechazado (cmd.exe los altera y la evidencia acabaria en otra carpeta); con parentesis, &, comillas simples, corchetes y espacios se acepta; todas las llamadas lo comprueban' $ok62 ("{0} llamadas_sin_comprobar={1}" -f $r62, $sin62)
+# ---- F-63 veredicto de la imagen de disco: todo se mira ANTES del hash -----------
+# Tramo LITERAL desde :CHECK_ADQ hasta :ASK_HASH_ALGO (veredicto, sectores ilegibles, relectura,
+# completitud, ewfverify, contraste de dc3dd, informe de ftkimager) con los archivos que dejaria
+# cada herramienta. Son de mentira: imagenes de 4096 bytes y logs con el formato medido en las
+# reales. Se comprueba lo que recibe :HASH_EVIDENCE, el testigo y el informe de verificacion.
+$c63 = [array]::IndexOf($BatLines, ':CHECK_ADQ'); $f63 = [array]::IndexOf($BatLines, ':ASK_HASH_ALGO')
+$lit63 = @($BatLines[$c63..($f63 - 1)] | ForEach-Object { if ($_ -eq 'pause' -or $_ -eq '    pause') { 'rem pause' } else { $_ } })
+$st63 = @(':UNO', '(call )', 'if not "!T_EL!"=="0" cmd /d /c exit !T_EL!', 'goto CHECK_ADQ', ':MENU_PRINCIPAL', ':MENU_ADQUISICION', ':ADQ_HERRAMIENTAS', 'exit /b 0',
+          ':HASH_EVIDENCE', 'echo HASH !CASO! HM=[%~6] VIENE=[!_CAC_TXT!]', 'exit /b 0', ':JOURNAL_SEAL', ':TOOL_VERSION', 'exit /b 0', ':UNIQUE_DIR', 'exit /b 0',
+          ':ACQUIRE', 'echo ACQUIRE !CASO! %~1', 'exit /b !T_EWV!', ':NEWGUID', 'set "%~1=%RANDOM%%RANDOM%"', 'exit /b 0', ':UTCNOW', 'set "%~1=20261224_100000Z"', 'exit /b 0',
+          ':HASH_SHA256', 'set "%~2="', 'set /p "%~2=" <"!DEST!\!IMG_NAME!_sha.txt"', 'exit /b 0')
+$d63 = Join-Path $OutDir 'veredicto (x) & y'; if (Test-Path -LiteralPath $d63) { Remove-Item -LiteralPath $d63 -Recurse -Force }
+$ewfd63 = Join-Path $d63 'base\Adquisicion\Discos\ewf'; New-Item -ItemType Directory -Force -Path $ewfd63 | Out-Null; [IO.File]::WriteAllText((Join-Path $ewfd63 'ewfverify.exe'), '')
+$b63 = New-Object byte[] 4096; (New-Object Random 63).NextBytes($b63); $sha = [Security.Cryptography.SHA256]::Create()
+function Sha63([byte[]]$b) { return (-join ($sha.ComputeHash($b) | ForEach-Object { $_.ToString('x2') })) }
+$hEnt = Sha63 $b63; $hMit = Sha63 ([byte[]]$b63[0..2047]); $hMal = 'f' * 64
+$ewl = "Errors reading device:`r`n`ttotal number: 1`r`n`tat sector(s): 2048 - 2559 number: 512 (offset: 0x00100000 of size: 262144)`r`n"
+$shaL = "SHA256 hash calculated over data:`t"
+$ftkOk = "MD5 checksum:    bb7b2cf3767e0377dab5de822a28e90a : verified`r`n SHA1 checksum:   56f40deb320230a0a2f0be5d7dabb17de6585eb5 : verified`r`n"
+$casos63 = @(
+    @{ n = 'DC_BIEN';   t = 'dc3dd'; b = 4096; h = $hEnt; log = "   $hEnt (sha256)"; hm = '';        v = 'RESULTADO: EXITOSO'; w = '' },
+    @{ n = 'DC_MITAD';  t = 'dc3dd'; b = 2048; h = $hMit; log = "   $hMit (sha256)"; hm = 'PARCIAL'; v = 'NO consta que se leyera el origen entero'; w = 'no tiene el tamano del origen' },
+    @{ n = 'DC_CEROS';  t = 'dc3dd'; b = 4096; h = $hEnt; log = "   8 bad sectors replaced by zeros`r`n   $hEnt (sha256)"; hm = 'PARCIAL'; v = 'CON PERDIDA DE DATOS'; w = 'a cero en la imagen: 8 sectores' },
+    @{ n = 'DC_OTRO';   t = 'dc3dd'; b = 4096; h = $hEnt; log = "   $hMal (sha256)"; hm = 'PARCIAL'; v = 'RESULTADO: FALLIDO'; w = 'no es el del flujo' },
+    @{ n = 'DC_SINLOG'; t = 'dc3dd'; b = 4096; h = $hEnt; log = ''; hm = 'NOVERIF'; v = 'SIN VERIFICAR - no se encontro el log'; w = '' },
+    @{ n = 'DC_SINHASH'; t = 'dc3dd'; b = 4096; h = ''; log = "   $hEnt (sha256)"; hm = 'NOVERIF'; v = 'SIN VERIFICAR - no se pudo calcular'; w = '' },
+    @{ n = 'DC_SINTAM'; t = 'dc3dd'; b = 4096; h = $hEnt; log = "   $hEnt (sha256)"; src = '0'; hm = 'NOVERIF'; v = 'NO consta que se leyera el origen entero'; w = '' },
+    @{ n = 'EW_BIEN';   t = 'ewf'; b = 900; log = ($shaL + $hEnt); ver = ($shaL + $hEnt); ewv = 0; hm = ''; v = ''; w = '' },
+    @{ n = 'EW_CEROS';  t = 'ewf'; b = 900; log = ($ewl + $shaL + $hEnt); ver = ($shaL + $hEnt); ewv = 0; hm = 'PARCIAL'; v = ''; w = '512 sectores en 1 zonas' },
+    @{ n = 'EW_MAL';    t = 'ewf'; b = 900; log = ($shaL + $hEnt); ver = ''; ewv = 1; hm = 'PARCIAL'; v = ''; w = 'ewfverify no verifica' },
+    @{ n = 'EW_CORTE';  t = 'ewf'; b = 900; log = ($shaL + $hEnt); ver = ''; ewv = 2; hm = 'NOVERIF'; v = ''; w = '' },
+    @{ n = 'EW_OTRO';   t = 'ewf'; b = 900; log = ($shaL + $hEnt); ver = ($shaL + $hMal); ewv = 0; hm = 'PARCIAL'; v = ''; w = 'no es el que ewfacquire calculo' },
+    @{ n = 'FT_SEGM';   t = 'ftk'; seg = 3; b = 4096; log = $ftkOk; hm = ''; v = ''; w = '' },
+    @{ n = 'FT_CORTO';  t = 'ftk'; seg = 2; b = 4096; log = $ftkOk; hm = 'PARCIAL'; v = ''; w = 'conjunto crudo (2 segmentos, 3072 bytes)' },
+    @{ n = 'FT_FALLA';  t = 'ftk'; seg = 3; b = 4096; log = ($ftkOk -replace ' : verified', ' : FAILED'); hm = 'PARCIAL'; v = ''; w = 'verificacion FALLIDA' },
+    @{ n = 'FT_CEROS';  t = 'ftk'; seg = 3; b = 4096; log = ("ATTENTION:`r`nThe following sector(s) on the source drive could not be read:`r`n`t5`r`n" + $ftkOk); hm = 'PARCIAL'; v = ''; w = 'lista en FT_CEROS.001.txt' },
+    @{ n = 'FT_NADA';   t = 'ftk'; seg = 3; b = 4096; log = ''; hm = 'NOVERIF'; v = ''; w = '' },
+    @{ n = 'DD_CORTO';  t = 'dd'; b = 2048; log = ''; hm = 'PARCIAL'; v = ''; w = 'no tiene el tamano del origen' })
+$bod63 = @('set "PS_AVAILABLE=1"', 'set /p BASE_PATH=', 'set /p DEST=', 'set "SRC_SIZE_EXACT=1"', 'set "ADQ_SRC_STATE_TXT=prueba sintetica"', 'set "DRV_PATH=\\.\ORIGEN_SINTETICO"')
+foreach ($c in $casos63) {
+    $p = Join-Path $d63 $c.n; $trozo = [byte[]]$b63[0..([Math]::Min($c.b, 4096) - 1)]
+    if ($c.t -eq 'ftk') { $q = 0; foreach ($k in 1..$c.seg) { $z = @(0, 2048, 1024, 1024)[$k]; [IO.File]::WriteAllBytes(('{0}.{1:000}' -f $p, $k), [byte[]]$b63[$q..($q + $z - 1)]); $q += $z } }
+    elseif ($c.t -eq 'ewf') { [IO.File]::WriteAllBytes("$p.E01", $trozo) } else { [IO.File]::WriteAllBytes("$p.dd", $trozo) }
+    $lg = @{ dc3dd = "$p.log"; ewf = "$($p)_ewfacquire.log"; ftk = "$p.001.txt"; dd = $null }[$c.t]
+    if ($c.log) { [IO.File]::WriteAllText($lg, $c.log + "`r`n") }
+    if ($c.ver) { [IO.File]::WriteAllText("$($p)_ewfverify.log", $c.ver + "`r`n") }
+    if ($c.h) { [IO.File]::WriteAllText("$($p)_sha.txt", $c.h + "`r`n") } elseif ($c.t -eq 'dc3dd') { [IO.File]::WriteAllText("$($p)_sha.txt", "`r`n") }
+    $tam = '4096'; if ($c.src) { $tam = $c.src }; $ewv = 0; if ($c.ewv) { $ewv = $c.ewv }
+    $ext = @{ dc3dd = ''; dd = ''; ewf = '.E01'; ftk = '.001' }[$c.t]
+    $bod63 += @(('set "CASO=' + $c.n + '"'), ('set "IMG_NAME=' + $c.n + '"'), ('set "ADQ_TOOL=' + $c.t + '"'), ('set "SRC_SIZE=' + $tam + '"'), ('set "T_EWV=' + $ewv + '"'), 'set "T_EL=0"', ('set "ext_real=' + $ext + '"'), 'set "ext_out="',
+                ('set "ADQ_SRC_LIVE=' + $(if ($c.t -eq 'dd') { '1' } else { '0' }) + '"'), 'set "EWF_LOG=!DEST!\!IMG_NAME!_ewfacquire.log"', 'call :UNO')
+}
+$o = Invoke-Harness 'h_veredicto' $bod63 ($st63 + $lit63) ((Join-Path $d63 'base') + "`r`n" + $d63 + "`r`n" + ("N`r`n" * 30))
+$mal63 = @()
+foreach ($c in $casos63) {
+    $rep = Join-Path $d63 ($c.n + '_VERIFICACION.txt'); $rt = ''; if (Test-Path -LiteralPath $rep) { $rt = [IO.File]::ReadAllText($rep) }
+    $tes = Join-Path $d63 ($c.n + '_PARCIAL_20261224_100000Z.txt'); $tt = ''; if (Test-Path -LiteralPath $tes) { $tt = [IO.File]::ReadAllText($tes) }
+    $hit = $o -match ('(?m)^HASH ' + $c.n + ' HM=\[' + $c.hm + '\]')
+    if ($c.v) { $hit = $hit -and $rt.Contains($c.v) -and $rt.Contains('COMPLETITUD: ') -or ($hit -and $c.v -match 'FALLIDO|PERDIDA' -and $rt.Contains($c.v)) }
+    if ($c.v -and $c.v -notmatch 'EXITOSO') { $hit = $hit -and -not $rt.Contains('EXITOSO') }
+    if ($c.w) { $hit = $hit -and $tt.Contains($c.w) } else { $hit = $hit -and ($tt -eq '') }
+    if (-not $hit) { $mal63 += $c.n }
+}
+$ok63 = ($mal63.Count -eq 0) -and ($o -match '512 sectores, 1 zonas')
+Remove-Item -LiteralPath $d63 -Recurse -Force -ErrorAction SilentlyContinue
+Report 'F-63' 'Veredicto de la imagen (18 casos con dc3dd, ewfacquire, ftkimager y dd): tamano distinto, sectores a cero, hash o verificacion que no coinciden = PARCIAL con testigo y motivo; lo que no se pudo comprobar = NOVERIF; se decide antes del hash' $ok63 ("fallos: [{0}]" -f ($mal63 -join ','))
+
+# ---- F-64 un informe de hash anterior no se pisa y el informe dice su estado -------
+# :HASH_EVIDENCE literal completo. Con las herramientas de terceros se usa el HashMyFiles real;
+# sin ellas, un sustituto compilado aqui que escribe el mismo /stext (UTF-16, "campo : valor").
+$hmf64 = @(Get-ChildItem -LiteralPath (Join-Path $Root 'Sistema') -Recurse -Filter 'HashMyFiles.exe' -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { $_.FullName })
+$mot64 = 'HashMyFiles real'
+if ($hmf64.Count -eq 0) {
+    $mot64 = 'sustituto'; $hmf64 = @(Join-Path $OutDir 'hmf_sustituto.exe')
+    if (-not (Test-Path -LiteralPath $hmf64[0])) { Add-Type -OutputAssembly $hmf64[0] -OutputType WindowsApplication -TypeDefinition @'
+using System; using System.IO; using System.Text; using System.Security.Cryptography;
+public static class Hmf { public static int Main(string[] a) {
+  string obj = null, sal = null; bool pat = false;
+  for (int i = 0; i < a.Length; i++) { if (a[i] == "/file") obj = a[++i]; else if (a[i] == "/wildcard") { obj = a[++i]; pat = true; } else if (a[i] == "/stext") sal = a[++i]; }
+  string[] fs = pat ? Directory.GetFiles(Path.GetDirectoryName(obj), Path.GetFileName(obj), SearchOption.AllDirectories) : new string[] { obj };
+  StringBuilder s = new StringBuilder();
+  foreach (string f in fs) using (SHA256 h = SHA256.Create()) using (FileStream r = File.OpenRead(f))
+    s.AppendLine("==================================================").AppendLine("Filename          : " + Path.GetFileName(f)).AppendLine("SHA-256           : " + BitConverter.ToString(h.ComputeHash(r)).Replace("-", "").ToLower()).AppendLine("==================================================").AppendLine();
+  File.WriteAllText(sal, s.ToString(), Encoding.Unicode); return 0; } }
+'@ }
+}
+$h64a = [array]::IndexOf($BatLines, ':HASH_EVIDENCE'); $h64b = [array]::IndexOf($BatLines, ':HE_ALGOS')
+$lit64 = @($BatLines[$h64a..($h64b - 1)]) + (Get-Routine 'HE_ALGOS' 1) + @(':UTCNOW', 'set "%~1=20261224_100000Z"', 'exit /b 0', ':NEWGUID', 'set "%~1=%RANDOM%%RANDOM%"', 'exit /b 0', ':LOG_CMD', 'exit /b 0')
+$d64 = Join-Path $OutDir 'informes (x) & y'; if (Test-Path -LiteralPath $d64) { Remove-Item -LiteralPath $d64 -Recurse -Force }
+New-Item -ItemType Directory -Force -Path (Join-Path $d64 'Volumes') | Out-Null
+[IO.File]::WriteAllText((Join-Path $d64 'contenedor.tar'), 'contenedor'); [IO.File]::WriteAllText((Join-Path $d64 'Volumes\a.txt'), 'volumen a'); [IO.File]::WriteAllText((Join-Path $d64 'Volumes\b.txt'), 'volumen b')
+$b64 = @('set /p HMF_EXE=', 'set /p D=', 'set "HE_MODO=SHA256"', 'set "R=!D!\hashes.txt"',
+         'call :HASH_EVIDENCE FILE "!D!\contenedor.tar" "" "!R!" "Docker_Filesystem"', 'echo UNO=[!HE_REPORT!]', 'copy /y "!R!" "!D!\copia_uno.bin" >nul',
+         'call :HASH_EVIDENCE FOLDER "!D!\Volumes" "*" "!R!" "Docker_Volumenes" PARCIAL', 'echo DOS=[!HE_REPORT!]',
+         'call :HASH_EVIDENCE FILE "!D!\contenedor.tar" "" "!R!" "Otra_vez" NOVERIF', 'echo TRES=[!HE_REPORT!]')
+$o = Invoke-Harness 'h_informe64' $b64 $lit64 ($hmf64[0] + "`r`n" + $d64 + "`r`n")
+$r1 = Join-Path $d64 'hashes.txt'; $r2 = Join-Path $d64 'hashes_20261224_100000Z.txt'; $r3 = Join-Path $d64 'hashes_20261224_100000Z_2.txt'
+$t64 = @(); foreach ($r in $r1, $r2, $r3) { if (Test-Path -LiteralPath $r) { $t64 += [IO.File]::ReadAllText($r) } else { $t64 += '' } }
+$s64 = @(); foreach ($r in 'contenedor.tar', 'Volumes\a.txt', 'Volumes\b.txt') { $s64 += (Get-FileHash -LiteralPath (Join-Path $d64 $r) -Algorithm SHA256).Hash.ToLowerInvariant() }
+$m64 = @()
+if (-not ($o.Contains('UNO=[' + $r1 + ']') -and $o.Contains('DOS=[' + $r2 + ']') -and $o.Contains('TRES=[' + $r3 + ']'))) { $m64 += 'nombres' }
+if (-not ($t64[0].ToLower().Contains($s64[0]) -and (Get-FileHash -LiteralPath $r1).Hash -eq (Get-FileHash -LiteralPath (Join-Path $d64 'copia_uno.bin')).Hash)) { $m64 += 'primero_pisado' }
+if (-not ($t64[1].ToLower().Contains($s64[1]) -and $t64[1].ToLower().Contains($s64[2]))) { $m64 += 'segundo' }
+if ($t64[0].Contains('# ESTADO') -or -not $t64[1].Contains('# ESTADO: ADQUISICION PARCIAL') -or -not $t64[2].Contains('# ESTADO: NO VERIFICADO')) { $m64 += 'estado' }
+Remove-Item -LiteralPath $d64 -Recurse -Force -ErrorAction SilentlyContinue
+Report 'F-64' 'Informe de hash: si ya existe uno con ese nombre se conserva y el nuevo lleva marca de tiempo (Docker: contenedor y volumenes en la misma carpeta); la cabecera dice si lo hasheado es PARCIAL o NO VERIFICADO' ($m64.Count -eq 0) ("motor: {0}; fallos: [{1}]" -f $mot64, ($m64 -join ','))
+
+# ---- F-65 Hyper-V: lista de discos -----------------------------------------------
+# Modulo Hyper-V FALSO (primero en PSModulePath): responde con lo que dicen unos archivos de texto
+# y apunta cada llamada. Ninguna prueba consulta ni toca la Hyper-V de este equipo.
+$mod65 = Join-Path $OutDir 'modfalso'; New-Item -ItemType Directory -Force -Path (Join-Path $mod65 'Hyper-V') | Out-Null
+[IO.File]::WriteAllText((Join-Path $mod65 'Hyper-V\Hyper-V.psm1'), @'
+if ($env:FAKE_HV_ROTO) { throw 'modulo roto' }
+function Apunta($t) { [IO.File]::AppendAllText((Join-Path $env:FAKE_HV 'llamadas.txt'), $t + "`r`n") }
+function Lee($n) { $f = Join-Path $env:FAKE_HV $n; if (Test-Path -LiteralPath $f) { [IO.File]::ReadAllLines($f) | Where-Object { $_ } } }
+function Disco($p) { New-Object PSObject -Property @{ Path = $p; ControllerType = 'SCSI'; ControllerNumber = 0; ControllerLocation = 0; DiskNumber = $null } }
+function Get-VM { [CmdletBinding()] param($Name) Apunta "Get-VM $Name"
+  foreach ($l in @(Lee 'vm.txt')) { $c = $l.Split('|'); if (-not $Name -or $c[0] -eq $Name) { New-Object PSObject -Property @{ Name = $c[0]; Id = [guid]$c[1]; Path = $c[2]; ConfigurationLocation = $c[2]; SnapshotFileLocation = $c[2]; CheckpointFileLocation = $c[2]; State = 'Saved' } } } }
+function Get-VMSnapshot { [CmdletBinding()] param($VMName, $Name) Apunta "Get-VMSnapshot $VMName"
+  if (@(Lee 'vm.txt' | Where-Object { $_.Split('|')[0] -eq $VMName }).Count) { foreach ($l in @(Lee 'puntos.txt')) { $c = $l.Split('|'); if (-not $Name -or $c[0] -eq $Name) { New-Object PSObject -Property @{ Name = $c[0]; Disco = $c[1] } } } } }
+function Get-VMHardDiskDrive { [CmdletBinding()] param($VMName, [Parameter(ValueFromPipeline = $true)]$Punto) process {
+  if ($Punto) { Disco $Punto.Disco } elseif (@(Lee 'vm.txt' | Where-Object { $_.Split('|')[0] -eq $VMName }).Count) { foreach ($l in @(Lee 'discos.txt')) { Disco $l } } } }
+function Get-VHD { [CmdletBinding()] param($Path)
+  foreach ($l in @(Lee 'padres.txt')) { $c = $l.Split('|'); if ($c[0] -eq $Path) { if ($c[1] -eq 'ERROR') { throw "Get-VHD: $Path" }; return (New-Object PSObject -Property @{ Path = $Path; ParentPath = $c[1] }) } }
+  New-Object PSObject -Property @{ Path = $Path; ParentPath = $null } }
+function Save-VM { [CmdletBinding()] param($Name) Apunta "Save-VM $Name" }
+function Start-VM { [CmdletBinding()] param($Name) Apunta "Start-VM $Name" }
+'@, (New-Object Text.UTF8Encoding($true)))
+$i65 = [array]::IndexOf($BatLines, ':HV_SNAP_MODE_DONE'); $j65 = [array]::IndexOf($BatLines, ':HV_DISK_COPY_OK')
+$k65 = [array]::IndexOf($BatLines, ':HV_COPY_DISK_ITEM'); $l65 = $k65; while ($BatLines[$l65] -ne ':: HYPER-V - CLONAR VM COMPLETA' -and $BatLines[$l65] -notmatch '^:: ===') { $l65++ }
+$acq65 = @(':ACQUIRE', 'copy /y "!ACQ_CMD!" "!ACQ_CMD!.bat" >nul', 'cmd /d /c "!ACQ_CMD!.bat" >nul 2>&1', 'exit /b !errorlevel!')
+$com65 = @(':HASH_EVIDENCE', 'echo [HASH] %~5 modo=[%~6]', 'exit /b 0', ':NEWGUID', 'set "%~1=%RANDOM%%RANDOM%"', 'exit /b 0', ':UTCNOW', 'set "%~1=20261224_100000Z"', 'exit /b 0',
+           ':LOG_CMD', 'exit /b 0', ':HV_MENU_SHOW', 'echo [MENU]', 'exit /b 0', ':HV_WARN_PASSTHRU', 'exit /b 0') + $acq65 + (Get-Routine 'MARK_PARTIAL' 3)
+$rut65 = @($BatLines[$i65..($j65 - 1)]) + @(':HV_DISK_COPY_OK', 'echo [COMPLETA] !hv_copy_done! de !hv_disk_count!', 'exit /b 0') + @($BatLines[$k65..($l65 - 1)]) + $com65
+function Caso65([string]$n, [string]$vm, [int]$modo, [string]$punto, [string[]]$discos, [string[]]$padres, [string[]]$puntos, [string[]]$extra = @()) {
+    $d = Join-Path $OutDir ('hv65_' + $n); if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force }
+    $h = Join-Path $d 'host'; New-Item -ItemType Directory -Force -Path (Join-Path $h 'a'), (Join-Path $h 'b'), (Join-Path $d 'ev\Disks') | Out-Null
+    $u8 = New-Object Text.UTF8Encoding($false)
+    foreach ($f in 'a\base.vhdx', 'a\hoja.avhdx', 'b\base.vhdx') { [IO.File]::WriteAllText((Join-Path $h $f), "contenido de $f") }
+    $full = { param($x) foreach ($y in $x) { ($y.Split('|') | ForEach-Object { if ($_ -match '^[ab]\\') { Join-Path $h $_ } else { $_ } }) -join '|' } }
+    [IO.File]::WriteAllLines((Join-Path $d 'vm.txt'), [string[]]@("Servidor Ñandú|11111111-2222-3333-4444-555555555555|$h"), $u8)
+    [IO.File]::WriteAllLines((Join-Path $d 'discos.txt'), [string[]]@(& $full $discos), $u8)
+    [IO.File]::WriteAllLines((Join-Path $d 'padres.txt'), [string[]]@(& $full $padres), $u8)
+    [IO.File]::WriteAllLines((Join-Path $d 'puntos.txt'), [string[]]@(& $full $puntos), $u8)
+    $b = @('chcp 65001 >nul', ('set "PSModulePath=' + $mod65 + ';%PSModulePath%"'), ('set "FAKE_HV=' + $d + '"'), ('set "HV_VMNAME=' + $vm + '"'), 'set "HV_VMNAME_PS=!HV_VMNAME!"', "set `"HV_SNAP_MODE=$modo`"",
+           ('set "HV_CHOSEN_SNAP_NAME=' + $punto + '"'), ('set "HV_EVIDENCE=' + $d + '\ev"')) + $extra + @('call :HV_SNAP_MODE_DONE')
+    Remove-Item -LiteralPath (Join-Path $OutDir 'harness_log.txt') -Force -ErrorAction SilentlyContinue
+    $o = Invoke-Harness ('h_hv65_' + $n) $b $rut65 ("`r`n" * 6)
+    $dj = Join-Path $d 'ev\Disks'
+    return @{ o = $o; f = (@(Get-ChildItem -LiteralPath $dj -Recurse | Where-Object { -not $_.PSIsContainer } | ForEach-Object { $_.FullName.Substring($dj.Length + 1) + '=' + [IO.File]::ReadAllText($_.FullName) } | Sort-Object) -join ';') }
+}
+$m65 = @(); $nd = 'Servidor Ñandú'
+$c = Caso65 'cadena' $nd 1 '' @('a\hoja.avhdx') @('a\hoja.avhdx|a\base.vhdx') @()
+if ($c.f -ne 'base.vhdx=contenido de a\base.vhdx;hoja.avhdx=contenido de a\hoja.avhdx' -or $c.o -notmatch '\[COMPLETA\] 2 de 2') { $m65 += 'cadena' }
+$c = Caso65 'solobase' $nd 2 '' @('a\base.vhdx') @() @()
+if ($c.f -ne 'base.vhdx=contenido de a\base.vhdx' -or $c.o -notmatch '\[COMPLETA\] 1 de 1') { $m65 += 'solo_base' }
+$c = Caso65 'punto' $nd 3 'Antes de la actualización' @('a\hoja.avhdx') @() @('Antes de la actualización|a\base.vhdx', 'Otro|a\hoja.avhdx')
+if ($c.f -ne 'base.vhdx=contenido de a\base.vhdx' -or $c.o -notmatch '\[COMPLETA\] 1 de 1') { $m65 += 'checkpoint_con_tilde' }
+$c = Caso65 'iguales' $nd 1 '' @('a\base.vhdx', 'b\base.vhdx') @() @()
+if ($c.f -ne 'base.vhdx=contenido de a\base.vhdx;Disco_2\base.vhdx=contenido de b\base.vhdx' -or $c.o -notmatch '\[COMPLETA\] 2 de 2') { $m65 += 'mismo_nombre' }
+$c = Caso65 'cortada' $nd 1 '' @('a\hoja.avhdx') @('a\hoja.avhdx|ERROR') @()
+if ($c.o -match '\[COMPLETA\]' -or $c.o -notmatch '\[HASH\] HyperV_Discos_INCOMPLETO modo=\[PARCIAL\]') { $m65 += 'cadena_sin_leer' }
+$c = Caso65 'roto' $nd 1 '' @('a\base.vhdx') @() @() @('set "FAKE_HV_ROTO=1"')
+if ($c.f -or $c.o -match 'No se encontraron discos' -or $c.o -notmatch 'no termino de responder') { $m65 += 'consulta_fallida' }
+Report 'F-65' 'Discos de Hyper-V con un modulo falso: cadena completa, solo la base y un checkpoint con tilde; dos discos con el mismo nombre no se pisan; si la consulta o la cadena fallan no se da por completa' ($m65.Count -eq 0) ("6 casos; fallos: [{0}]" -f ($m65 -join ','))
+
+# ---- F-66 Hyper-V: memoria. Solo es volcado lo que esta COPIADO -------------------
+# El .vmrs del "host" se abre en exclusiva: robocopy falla de verdad, como con un archivo en uso.
+$i66 = [array]::IndexOf($BatLines, ':HVM_LOCATE_BY_VMID'); $j66 = [array]::IndexOf($BatLines, ':HVM_RESUME_VM')
+$k66 = $i66; while ($BatLines[$k66] -notmatch '^call :HASH_EVIDENCE FOLDER "!HVM_EVIDENCE!') { $k66++ }
+$l66 = [array]::IndexOf($BatLines, ':HVM_COPY_FILE_ITEM'); $rut66 = @($BatLines[$i66..$k66]) + @('goto HV_MENU_SHOW')
+foreach ($p in @('HVM_CLASSIFY_FILE', 1), @('HVM_AVISO_SAVED', 1)) { if ([array]::IndexOf($BatLines, ':' + $p[0]) -ge 0) { $rut66 += (Get-Routine $p[0] $p[1]) } }
+$m2 = $l66; while ($BatLines[$m2] -notmatch '^:: --- HYPER-V: CONSOLIDAR') { $m2++ }
+$n2 = $j66; while ($BatLines[$n2] -notmatch '^:: HVM_CONVERT_RAW') { $n2++ }
+$rut66 += @($BatLines[$l66..($m2 - 1)]) + @($BatLines[$j66..($n2 - 1)]) + @(':HVM_CONVERT_RAW', 'echo [CONVIERTE]', 'exit /b 0') + ($com65 -replace '^:HV_WARN_PASSTHRU$', ':HV_NADA66')
+function Caso66([string]$n, [string]$vm, [string]$metodo, [bool]$bloquea, [string]$stdin, [string[]]$pre = @(), [string[]]$archivos = @('vmrs', 'vmgs')) {
+    $d = Join-Path $OutDir ('hv66_' + $n); if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force }
+    $h = Join-Path $d 'host'; New-Item -ItemType Directory -Force -Path (Join-Path $h 'Virtual Machines'), (Join-Path $d 'ev\Memory') | Out-Null
+    $id = '11111111-2222-3333-4444-555555555555'; $u8 = New-Object Text.UTF8Encoding($false)
+    foreach ($x in $archivos) { [IO.File]::WriteAllText((Join-Path $h ('Virtual Machines\' + $id + '.' + $x)), "estado $x") }
+    [IO.File]::WriteAllLines((Join-Path $d 'vm.txt'), [string[]]@("$vm|$id|$h"), $u8)
+    $b = $pre + @(('set "PSModulePath=' + $mod65 + ';%PSModulePath%"'), ('set "FAKE_HV=' + $d + '"'), ('set "HVM_VMNAME=' + $vm + '"'), 'set "HVM_VMNAME_PS=!HVM_VMNAME!"', "set `"HVM_METHOD=$metodo`"",
+           ('set "HVM_EVIDENCE=' + $d + '\ev"'), 'set "HVM_VER=9.0"', 'call :HVM_LOCATE_BY_VMID')
+    $log = Join-Path $OutDir 'harness_log.txt'; Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+    $lk = $null; if ($bloquea) { $lk = [IO.File]::Open((Join-Path $h ('Virtual Machines\' + $id + '.vmrs')), 'Open', 'Read', 'None') }
+    try { $o = Invoke-Harness ('h_hv66_' + $n) $b $rut66 $stdin } finally { if ($lk) { $lk.Close() } }
+    $c = ''; if (Test-Path -LiteralPath (Join-Path $d 'llamadas.txt')) { $c = [IO.File]::ReadAllText((Join-Path $d 'llamadas.txt')) }
+    $t = ''; if (Test-Path -LiteralPath $log) { $t = [IO.File]::ReadAllText($log) }
+    return @{ o = $o; log = $t; hv = $c; f = (@(Get-ChildItem -LiteralPath (Join-Path $d 'ev\Memory') | Where-Object { $_.Name -ne 'FORMAT_NOTE.txt' } | ForEach-Object { $_.Name.Substring(36) } | Sort-Object) -join ',') }
+}
+$m66 = @()
+$c = Caso66 'bien' 'Servidor de prueba F66' 'SAVE' $false "S`r`nN`r`n`r`n"
+if ($c.f -ne '.vmgs,.vmrs' -or $c.o -notmatch 'Volcado de memoria completado' -or $c.o -notmatch '\[HASH\] HyperV_Memoria modo=\[\]' -or $c.hv -notmatch 'Start-VM Servidor de prueba F66') { $m66 += 'bien' }
+$c = Caso66 'bloqueado' 'Servidor de prueba F66' 'SAVE' $true "`r`n`r`n`r`n"
+if ($c.o -match 'Volcado de memoria completado' -or $c.log -match 'Volcado de memoria Hyper-V finalizado' -or $c.o -notmatch 'PERDER esa RAM' -or $c.hv -match 'Start-VM' -or $c.o -notmatch 'modo=\[PARCIAL\]' -or $c.log -notmatch 'NO SE OBTUVO MEMORIA') { $m66 += 'vmrs_bloqueado' }
+$c = Caso66 'guardada' 'Servidor de prueba F66' 'SAVED' $true "`r`n`r`n`r`n"
+if ($c.o -match 'Volcado de memoria completado' -or $c.hv -match 'Start-VM' -or $c.o -notmatch 'modo=\[PARCIAL\]') { $m66 += 'ya_guardada' }
+$c = Caso66 'enie' 'Servidor Ñandú F66' 'SAVED' $false "`r`n`r`n`r`n" @('chcp 65001 >nul')
+if ($c.f -ne '.vmgs,.vmrs' -or $c.o -notmatch 'Volcado de memoria completado') { $m66 += 'nombre_con_enie' }
+$c = Caso66 'ninguno' 'Servidor de prueba F66' 'SAVE' $false "`r`n`r`n`r`n" @() @()
+if ($c.o -notmatch 'No se encontraron archivos de estado' -or $c.o -notmatch 'sigue DETENIDA' -or $c.hv -match 'Start-VM') { $m66 += 'sin_archivos' }
+Report 'F-66' 'Memoria de Hyper-V con un modulo falso: si el .vmrs no se copia no se declara volcado, el hash sale PARCIAL y no se arranca la VM por defecto; nombre con ene; sin archivos avisa de que la VM sigue detenida' ($m66.Count -eq 0) ("5 casos; fallos: [{0}]" -f ($m66 -join ','))
+
+# ---- F-67 VMware: memoria, clon y reconstruccion con vmrun y vdiskmanager simulados --
+# El modulo es el LITERAL del .bat y se recorre por sus menus. La VM es sintetica: textos en
+# windows-1252, carpeta con tilde y ene, un snapshot y un disco fuera de su carpeta.
+$i67 = [array]::IndexOf($BatLines, ':VM_VMWARE_MEM'); $j67 = [array]::IndexOf($BatLines, ':VMWARE_FIND_SNAPSHOT_MEMORY')
+$k67 = $j67; while ($BatLines[$k67] -notmatch '^exit /b') { $k67++ }; $k67++; while ($BatLines[$k67] -notmatch '^exit /b') { if ($BatLines[$k67] -match '^:MENU') { break }; $k67++ }
+if ($BatLines[$k67] -match '^:MENU') { $k67-- }
+$bin67 = Join-Path $OutDir 'bin67'; New-Item -ItemType Directory -Force -Path $bin67 | Out-Null
+Add-Type -TypeDefinition @'
+using System; using System.IO; using System.Text;
+public class P { public static int Main(string[] a) {
+  string d = Environment.GetEnvironmentVariable("FAKE_VM"); Encoding l1 = Encoding.GetEncoding(1252);
+  string on = d + "\\encendida.txt";
+  if (a.Length == 0) return 0;
+  if (a[0] == "list") { bool e = File.Exists(on); Console.WriteLine("Total running VMs: " + (e ? 1 : 0)); if (e) Console.WriteLine(File.ReadAllText(on, Encoding.UTF8)); return 0; }
+  File.AppendAllText(d + "\\llamadas.txt", string.Join(" ", a) + "\r\n", Encoding.UTF8);
+  if (a[0] == "-r") { File.Copy(a[1], a[4]); return 0; }
+  string rc = Environment.GetEnvironmentVariable("FAKE_" + a[0].ToUpper());
+  if (!string.IsNullOrEmpty(rc) && rc != "0") return int.Parse(rc);
+  if (a[0] == "suspend") { string v = Path.GetDirectoryName(a[1]);
+    File.WriteAllBytes(v + "\\Lab-77.vmss", new byte[4096]);
+    File.WriteAllBytes(v + "\\Lab-77.vmem", new byte[int.Parse(Environment.GetEnvironmentVariable("FAKE_MEM") ?? "1048576")]);
+    string t = File.ReadAllText(a[1], l1); File.WriteAllText(a[1], t.Replace("checkpoint.vmState = \"\"", "checkpoint.vmState = \"Lab-77.vmss\""), l1);
+    File.Delete(on); }
+  return 0; } }
+'@ -OutputAssembly (Join-Path $bin67 'vmrun.exe') -OutputType ConsoleApplication
+Copy-Item (Join-Path $bin67 'vmrun.exe') (Join-Path $bin67 'vdm.exe')
+$com67 = @(':MENU_VM_VMWARE', ':MENU_VM', ':HV_ENV_QUERYFAIL', ':HV_MENU_SHOW', ':HV_NO_ENV', 'echo [MENU]', 'exit 0', ':RESOLVE_VMWARE', ':VMWARE_TOOLS_REPORT', ':HASH3_WARN', ':ACQ_VER', ':TOOL_VER_ONCE', ':LOG_CTX', ':ROBOCOPY_MISSING', ':QEMU_CONVERT', ':CHECK_RAW_SPACE', ':TIMEDIFF', ':ASK_HASH_ALGO', ':HASH_SHA256', ':WAIT', ':TRIM_DEST_SLASH', 'exit /b 0',
+    ':VALIDATE_DEST_DIR', 'set "_VD_OK=1"', 'exit /b 0', ':DEST_VS_VM', 'set "_DVM_OK=1"', 'exit /b 0', ':UNIQUE_DIR', 'if not exist "!%~1!" mkdir "!%~1!"', 'exit /b 0', ':HASH3_CHECK', 'set "_H3_OK=1"', 'exit /b 0', ':UTCNOW', 'set "%~1=20261226_120000Z"', 'exit /b 0',
+    ':LOG_CMD', '>>"%~dp0harness_log.txt" echo [CMD] %~1 rc=%~3', 'exit /b 0', ':HASH_EVIDENCE', 'echo [HASH] %~5 modo=[%~6]', 'exit /b 0') + (Get-Routine 'MARK_PARTIAL' 3) + (Get-Routine 'NORM_SEL' 1) + $acq49
+$rut67 = @($BatLines[$i67..$k67]) + $com67
+$l1 = [Text.Encoding]::GetEncoding(1252); $n67 = 'M' + [char]0xE1 + 'quina ' + [char]0xF1
+function T67($p, [string[]]$t) { [IO.File]::WriteAllText($p, (($t -join "`r`n") + "`r`n"), $l1) }
+function D67($dir, $n, $cid, $padre, $pcid, $ext) { T67 "$dir\$n.vmdk" @('# Disk DescriptorFile', 'version=1', 'encoding="windows-1252"', "CID=$cid", "parentCID=$pcid", 'createType="twoGbMaxExtentSparse"', $(if ($padre) { "parentFileNameHint=`"$padre.vmdk`"" } else { '# sin padre' }), "RW 2048 SPARSE `"$n-$ext.vmdk`""); [IO.File]::WriteAllText("$dir\$n-$ext.vmdk", "datos de $n") }
+function Caso67([string]$n, [string]$modulo, [string]$estado, [string]$stdin, [string[]]$pre = @(), [string]$bloquea = '', [switch]$Fuera, [switch]$MemFuera) {
+    $d = Join-Path $OutDir ('vmw_' + $n); if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force }
+    $v = Join-Path $d $n67; $f = Join-Path $d 'fuera'; $ap = Join-Path $d 'app\VMware'; New-Item -ItemType Directory -Force -Path $v, $f, $ap, "$d\ev" | Out-Null
+    D67 $v $n67 'aaaa0001' '' 'ffffffff' 's001'; D67 $v "$n67-000001" 'bbbb0001' $n67 'aaaa0001' 's001'
+    $vs = ''; if ($estado -eq 'suspendida') { $vs = 'Lab-77.vmss'; [IO.File]::WriteAllBytes("$v\Lab-77.vmss", (New-Object byte[] 4096)) }
+    if ($estado -ne 'apagada') { [IO.File]::WriteAllBytes("$v\Lab-77.vmem", (New-Object byte[] 1048576)) }
+    foreach ($x in @('Lab-Snapshot1.vmsn', 4096), @('Lab-Snapshot1.vmem', 1048576)) { [IO.File]::WriteAllBytes("$v\" + $x[0], (New-Object byte[] $x[1])) }
+    $t = @('.encoding = "windows-1252"', 'memsize = "1"', "checkpoint.vmState = `"$vs`"", 'scsi0:0.present = "TRUE"', "scsi0:0.fileName = `"$n67-000001.vmdk`"")
+    if ($Fuera) { D67 $f 'datos' 'cccc0001' '' 'ffffffff' 'f001'; $t += "scsi0:1.fileName = `"$f\datos.vmdk`"" }
+    if ($MemFuera) { $t += "workingDir = `"$f`""; Get-ChildItem -LiteralPath $v | Where-Object { $_.Extension -match '^\.(vmem|vmss|vmsn)$' } | Move-Item -Destination $f }
+    T67 "$v\Lab.vmx" $t; [IO.File]::WriteAllText("$v\vmware.log", 'log')
+    T67 "$v\Lab.vmsd" @('.encoding = "windows-1252"', 'snapshot0.uid = "1"', 'snapshot0.filename = "Lab-Snapshot1.vmsn"', ('snapshot0.displayName = "Migraci' + [char]0xF3 + 'n"'), "snapshot0.disk0.fileName = `"$n67.vmdk`"", 'snapshot0.disk0.node = "scsi0:0"', 'snapshot.numSnapshots = "1"')
+    T67 "$ap\inventory.vmls" @('.encoding = "windows-1252"', "vmlist1.config = `"$v\Lab.vmx`"", 'vmlist1.DisplayName = "Lab"')
+    if ($estado -eq 'encendida') { [IO.File]::WriteAllText("$d\encendida.txt", "$v\Lab.vmx", (New-Object Text.UTF8Encoding($false))) }
+    if ($estado -eq 'encendida' -or $estado -eq 'huerfano') { New-Item -ItemType Directory -Force -Path "$v\$n67-000001.vmdk.lck", "$v\$n67.vmdk.lck" | Out-Null }
+    $b = @(('set "FAKE_VM=' + $d + '"'), ('set "APPDATA=' + $d + '\app"'), ('set "DEFAULT_DEST=' + $d + '\ev"'), ('set "VMMETA_PS1=' + $Root + '\Sistema\lib\vm_meta.ps1"'), 'set "PS_AVAILABLE=1"', 'set "HAS_ROBOCOPY=1"', 'set "_WAIT_MODE=PING"',
+           ('set "VMRUN_EXE=' + $bin67 + '\vmrun.exe"'), ('set "VMDK_EXE=' + $bin67 + '\vdm.exe"'), 'set "FAKE_SUSPEND="', 'set "FAKE_START="', 'set "FAKE_MEM="') + $pre + @("call :$modulo")
+    $log = Join-Path $OutDir 'harness_log.txt'; Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+    $lk = $null; if ($bloquea) { $lk = [IO.File]::Open("$v\$bloquea", 'Open', 'Read', 'None') }
+    try { $o = Invoke-Harness ('h_vmw_' + $n) $b $rut67 ($stdin + ("`r`n" * 12)) } finally { if ($lk) { $lk.Close() } }
+    $c = ''; if (Test-Path -LiteralPath "$d\llamadas.txt") { $c = [IO.File]::ReadAllText("$d\llamadas.txt") }
+    $g = ''; if (Test-Path -LiteralPath $log) { $g = [IO.File]::ReadAllText($log) }
+    $fs = @(Get-ChildItem -LiteralPath "$d\ev" -Recurse | Where-Object { -not $_.PSIsContainer } | ForEach-Object { $_.FullName.Substring("$d\ev\VMware\$n67\".Length) } | Sort-Object)
+    [IO.File]::WriteAllText("$d\salida.txt", "$o`r`n--- diario`r`n$g`r`n--- llamadas`r`n$c`r`n--- archivos`r`n" + ($fs -join "`r`n"))
+    return @{ o = $o; log = $g; vm = $c; f = $fs; m = (@($fs | Where-Object { $_ -like 'Memory\*' } | ForEach-Object { $_.Substring(7) }) -join ',') }
+}
+$m67 = @(); $nl = "`r`n"
+$c = Caso67 'encendida' 'VM_VMWARE_MEM' 'encendida' "1${nl}${nl}S${nl}N${nl}"
+if ($c.m -ne 'Lab-77.vmem,Lab-77.vmss' -or $c.vm -notmatch 'suspend' -or $c.vm -match 'start' -or $c.o -notmatch 'VMware_Memoria modo=\[\]' -or $c.log -notmatch 'queda SUSPENDIDA') { $m67 += 'encendida' }
+$c = Caso67 'denegada' 'VM_VMWARE_MEM' 'encendida' "1${nl}${nl}N${nl}"
+if ($c.m -or $c.vm -or $c.o -match 'ya estaba SUSPENDIDA|suspendida\^?\)' -or $c.o -notmatch 'de todas formas') { $m67 += 'denegada' }
+$c = Caso67 'caliente' 'VM_VMWARE_MEM' 'encendida' "1${nl}${nl}N${nl}S${nl}"
+if ($c.m -ne 'Lab-77.vmem' -or $c.o -notmatch 'modo=\[PARCIAL\]') { $m67 += 'caliente' }
+$c = Caso67 'suspendida' 'VM_VMWARE_MEM' 'suspendida' "1${nl}${nl}"
+if ($c.m -ne 'Lab-77.vmem,Lab-77.vmss' -or $c.vm -or $c.o -notmatch 'ya estaba SUSPENDIDA' -or $c.o -match 'Reanudar la|reanudar la' -or $c.o -notmatch 'modo=\[\]') { $m67 += 'suspendida_sin_candado' }
+$c = Caso67 'huerfano' 'VM_VMWARE_MEM' 'huerfano' "1${nl}${nl}"
+if ($c.m -or $c.o -match 'esta(ba)? SUSPENDIDA' -or $c.o -notmatch 'no queda acreditado') { $m67 += 'candado_huerfano' }
+$c = Caso67 'falla' 'VM_VMWARE_MEM' 'encendida' "1${nl}${nl}S${nl}" @('set "FAKE_SUSPEND=255"')
+if ($c.m -or $c.o -notmatch 'vmrun suspend devolvi.{1,3} 255' -or $c.vm -match 'start') { $m67 += 'suspend_falla' }
+$c = Caso67 'bloqueada' 'VM_VMWARE_MEM' 'suspendida' "1${nl}${nl}" @() 'Lab-77.vmem'
+if ($c.o -match 'No se encontraron archivos' -or $c.o -notmatch 'modo=\[PARCIAL\]' -or $c.m -ne 'Lab-77.vmss') { $m67 += 'vmem_bloqueado' }
+$c = Caso67 'corta' 'VM_VMWARE_MEM' 'encendida' "1${nl}${nl}S${nl}${nl}" @('set "FAKE_MEM=1000"', 'set "AMB_ESPERA=3"')
+if ($c.o -notmatch 'modo=\[PARCIAL\]' -or $c.o -notmatch 'PERDER esa RAM' -or $c.vm -match 'start') { $m67 += 'ram_corta' }
+$c = Caso67 'arranque' 'VM_VMWARE_MEM' 'encendida' "1${nl}${nl}S${nl}S${nl}" @('set "FAKE_START=255"')
+if ($c.vm -notmatch 'start' -or $c.o -match 'quina virtual iniciada' -or $c.o -notmatch 'NO se reanud') { $m67 += 'start_falla' }
+$c = Caso67 'apagada' 'VM_VMWARE_MEM' 'apagada' "1${nl}${nl}"
+if ($c.m -ne 'Lab-Snapshot1.vmem,Lab-Snapshot1.vmsn' -or $c.o -notmatch 'pertenecen a snapshots' -or $c.vm) { $m67 += 'apagada' }
+Report 'F-67' 'Memoria de VMware con vmrun simulado: estado medido, suspension denegada o fallida, .vmem retenido o corto, arranque fallido, candado huerfano y nombres con tilde' ($m67.Count -eq 0) ("10 casos; fallos: [{0}]" -f ($m67 -join ','))
+
+# ---- F-68 VMware: clon completo y selectivo, y reconstruccion de un snapshot -----------
+$m68 = @()
+$c = Caso67 'clon_todo' 'VM_VMWARE_CLONE_FULL' 'apagada' "1${nl}${nl}${nl}"
+if (@($c.f | Where-Object { $_ -like 'Clon_Completo_VMware\VM\*' }).Count -ne 9 -or $c.o -notmatch 'VM copiada a' -or $c.o -notmatch 'Copia_ClonCompleto modo=\[\]') { $m68 += 'clon_todo' }
+$c = Caso67 'clon_sel' 'VM_VMWARE_CLONE_FULL' 'apagada' "1${nl}2${nl}${nl}"
+$q = @($c.f | Where-Object { $_ -like 'Clon_Completo_VMware\VM\*' })
+if ($q.Count -ne 8 -or ($q -match 'vmware.log') -or -not ($q -match 'Snapshot1.vmem') -or $c.o -match 'INCOMPLETO') { $m68 += 'clon_selectivo' }
+$c = Caso67 'clon_fuera' 'VM_VMWARE_CLONE_FULL' 'apagada' "1${nl}${nl}${nl}" @() '' -Fuera
+if (@($c.f | Where-Object { $_ -like 'Clon_Completo_VMware\Discos_Externos\1\datos*' }).Count -ne 2 -or $c.o -notmatch 'sigue apuntando a los ORIGINALES') { $m68 += 'clon_disco_externo' }
+$c = Caso67 'clon_memfuera' 'VM_VMWARE_CLONE_FULL' 'suspendida' "1${nl}${nl}${nl}" @() '' -MemFuera
+if (@($c.f | Where-Object { $_ -match 'Discos_Externos\\1\\Lab-(77\.vmss|77\.vmem|Snapshot1\.vmsn|Snapshot1\.vmem)$' }).Count -ne 4 -or $c.o -match 'INCOMPLETO' -or $c.log -notmatch 'Clon completo VMware finalizado') { $m68 += 'clon_memoria_fuera' }
+$c = Caso67 'clon_memsel' 'VM_VMWARE_CLONE_FULL' 'suspendida' "1${nl}2${nl}${nl}" @() '' -MemFuera
+if (@($c.f | Where-Object { $_ -match 'Discos_Externos\\1\\Lab-' }).Count -ne 4 -or $c.o -match 'INCOMPLETO') { $m68 += 'clon_selectivo_memoria_fuera' }
+$c = Caso67 'clon_bloq' 'VM_VMWARE_CLONE_FULL' 'apagada' "1${nl}${nl}${nl}" @() 'Lab-Snapshot1.vmem'
+if ($c.o -match 'VM copiada a' -or -not ($c.f -match 'CLON_INCOMPLETO_PARCIAL')) { $m68 += 'clon_copia_falla' }
+$c = Caso67 'rec_snap' 'VM_VMWARE_RECONSTRUCT' 'apagada' "1${nl}2${nl}${nl}"
+if ($c.vm -notmatch "-r .*\\$n67\.vmdk -t 0 .*$n67`_reconstruido\.vmdk" -or $c.o -notmatch 'el estado del snapshot' -or -not ($c.f -match 'Memory\\Lab-Snapshot1\.vmem')) { $m68 += 'reconstruir_snapshot' }
+$c = Caso67 'rec_act' 'VM_VMWARE_RECONSTRUCT' 'apagada' "1${nl}1${nl}${nl}"
+if ($c.vm -notmatch '-000001_estado_actual\.vmdk' -or $c.o -notmatch 'el estado ACTUAL de la VM, no un snapshot' -or ($c.f -match 'Memory\\')) { $m68 += 'reconstruir_actual' }
+Report 'F-68' 'VMware con discos sinteticos: el clon copia en sus dos modos, dice si falta algo y separa los discos externos; reconstruir distingue el estado de un snapshot del estado actual' ($m68.Count -eq 0) ("6 casos; fallos: [{0}]" -f ($m68 -join ','))
+
+# ---- F-69 VirtualBox: disco elegido en un snapshot, discos externos y configuracion -------
+# Modulos de disco y de clon completo LITERALES, recorridos por sus menus, con un VBoxManage
+# simulado que responde lo que hay en unos .txt y "clona" escribiendo el UUID que recibio.
+$bin69 = Join-Path $OutDir 'bin69'; New-Item -ItemType Directory -Force -Path $bin69 | Out-Null
+Add-Type -TypeDefinition @'
+using System; using System.IO;
+public class V { public static int Main(string[] a) {
+  string d = Environment.GetEnvironmentVariable("FAKE_VB") + "\\"; string op = a.Length > 0 ? a[0] : ""; string f = "";
+  if (op == "list") f = a[1] + ".txt";
+  if (op == "showvminfo") f = a[1].StartsWith("ForensicTemp_") ? "info_tmp.txt" : "info.txt";
+  if (op == "snapshot") f = "snaps.txt";
+  if (op == "clonemedium") File.WriteAllText(a[2], "MEDIO " + a[1]);
+  if (f != "" && File.Exists(d + f)) Console.Write(File.ReadAllText(d + f));
+  return 0; } }
+'@ -OutputAssembly (Join-Path $bin69 'VBoxManage.exe') -OutputType ConsoleApplication
+function Tramo69([string]$de, [string]$a) { $x = [array]::IndexOf($BatLines, ":$de"); $y = [array]::IndexOf($BatLines, ":$a"); return $BatLines[$x..($y - 1)] }
+$rut69 = @(Tramo69 'VBOX_LIST_SNAPSHOTS' 'VBOX_ASK_WORKAREA') + @(Tramo69 'VBOX_LOAD_HDDS' 'VBOX_CLOSEMEDIUM') + @(Tramo69 'VBOX_HDD_PUSH' 'ASK_VMWARE_SNAPSHOT_MODE') + @(Tramo69 'VBOX_PROBE' 'RESOLVE_VMWARE') + @(Tramo69 'VBOX_GET_VMSTATE' 'VBOX_MEM') + @(Tramo69 'VBOX_HANDLE_VM_RUNNING' 'VM_VMWARE') +
+         (Get-Routine 'NORM_SEL' 1) + (Get-Routine 'MARK_PARTIAL' 3) + (Get-Routine 'HDRLEN' 1) + $acq49 +
+         @(':MENU_VM_VBOX', 'echo [MENU]', 'exit 0', ':RESOLVE_VBOX', ':LOG_CTX', ':VBOX_CFG_WATCH', ':VBOX_CLOSEMEDIUM', ':ACQ_VER', ':QEMU_CONVERT', ':ROBOCOPY_MISSING', ':HASH3_WARN', ':TRIM_DEST_SLASH', 'exit /b 0',
+           ':ASK_VBOX_SNAPSHOT_MODE', 'set /p VB_SNAP_MODE=', 'exit /b 0', ':VBOX_ASK_WORKAREA', 'set "_vbcs_wa_abort=0"', 'exit /b 0', ':VALIDATE_DEST_DIR', 'set "_VD_OK=1"', 'exit /b 0', ':DEST_VS_VM', 'set "_DVM_OK=1"', 'exit /b 0', ':SANITIZE_NAME', 'set "_SN_OUT=%~1"', 'exit /b 0', ':SANITIZE_NAME_IN', 'set "_SN_OUT=!_sn_in!"', 'exit /b 0',
+           ':ENSURE_DIR', 'if not exist "%~1" mkdir "%~1"', 'set "_ED_OK=1"', 'exit /b 0', ':UNIQUE_DIR', 'exit /b 0', ':UTCNOW', 'set "%~1=20261226_120000Z"', 'exit /b 0', ':HASH_EVIDENCE', 'echo [HASH] %~5 modo=[%~6]', 'exit /b 0')
+if ([array]::IndexOf($BatLines, ':VMW_META') -ge 0) { $rut69 += (Get-Routine 'VMW_META' 3) + (Get-Routine 'CLON_COPIAR_EXT' 2) + (Get-Routine 'CLON_TESTIGO' 1) }
+function Caso69([string]$n, [string]$modulo, [string]$stdin, [hashtable]$t, [string[]]$disk, [switch]$Bloquea) {
+    $d = Join-Path $OutDir ('vbx_' + $n); if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path "$d\ev", "$d\vm\Snapshots" | Out-Null
+    foreach ($x in $disk) { New-Item -ItemType Directory -Force -Path (Split-Path "$d\$x") | Out-Null; [IO.File]::WriteAllText("$d\$x", "contenido de $x") }
+    foreach ($k in $t.Keys) { [IO.File]::WriteAllText("$d\$k", $t[$k].Replace('@D', $d)) }
+    $b = @(('set "FAKE_VB=' + $d + '"'), ('set "DEFAULT_DEST=' + $d + '\ev"'), ('set "VBOX_EXE=' + $bin69 + '\VBoxManage.exe"'), 'set "VBOX_CLONE_SUBCMD=clonemedium"', 'set "QEMU_IMG="', 'set "HAS_ROBOCOPY=1"', 'set "PS_AVAILABLE=1"', ('set "VMMETA_PS1=' + $Root + '\Sistema\lib\vm_meta.ps1"'), "goto $modulo")
+    $log = Join-Path $OutDir 'harness_log.txt'; Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+    $lk = $null; if ($Bloquea) { $lk = [IO.File]::Open("$d\vm\Lab.vbox", 'Open', 'Read', 'None') }
+    try { $o = Invoke-Harness ('h_vbx_' + $n) $b $rut69 ($stdin + ("`r`n" * 12)) } finally { if ($lk) { $lk.Close() } }
+    $g = ''; if (Test-Path -LiteralPath $log) { $g = [IO.File]::ReadAllText($log) }
+    $fs = @{}; Get-ChildItem -LiteralPath "$d\ev" -Recurse | Where-Object { -not $_.PSIsContainer } | ForEach-Object { $fs[($_.FullName.Substring("$d\ev\VirtualBox\Lab\".Length) -replace '^Clon_Completo_VirtualBox\\', '')] = [IO.File]::ReadAllText($_.FullName) }
+    [IO.File]::WriteAllText("$d\salida.txt", "$o`r`n--- diario`r`n$g`r`n--- archivos`r`n" + (($fs.Keys | Sort-Object) -join "`r`n"))
+    return @{ o = $o; log = $g; f = $fs }
+}
+function Hdd69([string]$u, [string]$ruta, [string]$padre = 'base') { return "UUID:           $u`r`nParent UUID:    $padre`r`nLocation:       @D\$ruta`r`nStorage format: VDI`r`n`r`n" }
+$cab69 = "name=`"Lab`"`r`nVMState=`"poweroff`"`r`nCfgFile=`"@D\vm\Lab.vbox`"`r`nSnapshotFolder=`"@D\vm\Snapshots`"`r`n"
+$x69 = '<?xml version="1.0"?><VirtualBox xmlns="http://www.virtualbox.org/"><Machine><Snapshot><StorageControllers><StorageController><AttachedDevice type="HardDisk" port="3"><Image uuid="{S1}"/></AttachedDevice><AttachedDevice type="DVD"><Image uuid="{ISO}"/></AttachedDevice></StorageController></StorageControllers></Snapshot></Machine></VirtualBox>'
+$inv69 = (Hdd69 'd1' 'vm\uno.vdi') + (Hdd69 'd2' 'vm\dos.vdi') + (Hdd69 'c1' 'tmp\uno.vdi') + (Hdd69 'c2' 'tmp\dos.vdi')
+$b69 = @{ 'vms.txt' = "`"Lab`" {11111111-1111-1111-1111-111111111111}`r`n"; 'snaps.txt' = "SnapshotName=`"antes`"`r`nSnapshotUUID=`"s1`"`r`n"; 'hdds.txt' = $inv69
+          'info.txt' = $cab69 + "`"SATA-ImageUUID-0-0`"=`"iso`"`r`n`"SATA-ImageUUID-1-0`"=`"d1`"`r`n`"SATA-ImageUUID-2-0`"=`"d2`"`r`n"
+          'info_tmp.txt' = "`"SATA-ImageUUID-0-0`"=`"iso`"`r`n`"SATA-ImageUUID-1-0`"=`"c1`"`r`n`"SATA-ImageUUID-2-0`"=`"c2`"`r`n" }
+function Con69([hashtable]$cambios) { $h = $b69.Clone(); foreach ($k in $cambios.Keys) { $h[$k] = $cambios[$k] }; return $h }
+$m69 = @(); $nl = "`r`n"; $ds = @('vm\uno.vdi', 'vm\dos.vdi', 'vm\Lab.vbox', 'vm\Snapshots\{x}.vdi')
+$c = Caso69 'snap2' 'VBOX_DISK' "1${nl}3${nl}1${nl}2${nl}${nl}1${nl}" $b69 $ds
+if (@($c.f.Values | Where-Object { $_ -eq 'MEDIO c2' }).Count -ne 1 -or @($c.f.Values | Where-Object { $_ -match 'MEDIO (c1|iso)' }).Count) { $m69 += 'snapshot_disco2' }
+$c = Caso69 'snap_sin' 'VBOX_DISK' "1${nl}3${nl}1${nl}2${nl}${nl}1${nl}" (Con69 @{ 'info_tmp.txt' = "`"SATA-ImageUUID-1-0`"=`"c1`"`r`n" }) $ds
+if (@($c.f.Values | Where-Object { $_ -match '^MEDIO' }).Count -or $c.log -notmatch 'NO se extrae otro en su lugar') { $m69 += 'snapshot_sin_ese_disco' }
+$c = Caso69 'cfg' 'VBOX_DISK' "1${nl}1${nl}2${nl}${nl}1${nl}" $b69 $ds -Bloquea
+if (@($c.f.Values | Where-Object { $_ -eq 'MEDIO d2' }).Count -ne 1 -or $c.log -match 'Configuracion VirtualBox preservada' -or $c.log -notmatch 'SIN el \.vbox' -or $c.log -match 'Se incluyen .*\.sav' -or $c.log -notmatch 'Ningun estado guardado') { $m69 += 'vbox_bloqueado_y_sav' }
+$dx = @('vm\Lab.vbox', 'vm\uno.vdi', 'a\datos.vdi', 'b\datos.vdi', 'c\trozos-s001.vmdk', 'c\trozos-s002.vmdk', 'd\soloensnapshot.vdi')
+$hx = (Hdd69 'd1' 'a\datos.vdi') + (Hdd69 'd2' 'b\datos.vdi') + (Hdd69 'd3' 'c\trozos.vmdk') + (Hdd69 's1' 'd\soloensnapshot.vdi') + (Hdd69 'd4' 'vm\uno.vdi')
+$tx = Con69 @{ 'vm\Lab.vbox' = $x69; 'hdds.txt' = $hx; 'c_desc.txt' = ''; 'info.txt' = $cab69 + "`"S-ImageUUID-1-0`"=`"d1`"`r`n`"S-ImageUUID-2-0`"=`"d2`"`r`n`"S-ImageUUID-3-0`"=`"d3`"`r`n`"S-ImageUUID-4-0`"=`"d4`"`r`n" }
+$desc = "# Disk DescriptorFile`r`nversion=1`r`nCID=aaaa0001`r`nparentCID=ffffffff`r`ncreateType=`"twoGbMaxExtentSparse`"`r`nRW 2048 SPARSE `"trozos-s001.vmdk`"`r`nRW 2048 SPARSE `"trozos-s002.vmdk`"`r`n"
+$tx['c\trozos.vmdk'] = $desc
+$c = Caso69 'externos' 'VBOX_CLONE_FULL' "1${nl}${nl}" $tx $dx
+$ex = @($c.f.Keys | Where-Object { $_ -like 'Discos_Externos\*' })
+if ($ex.Count -ne 6 -or -not ($c.f.Values -contains 'contenido de a\datos.vdi') -or -not ($c.f.Values -contains 'contenido de b\datos.vdi') -or -not ($ex -match 'trozos-s002') -or -not ($ex -match 'soloensnapshot') -or ($c.f.Keys -match 'CLON_INCOMPLETO')) { $m69 += 'externos' }
+$c = Caso69 'falta_pieza' 'VBOX_CLONE_FULL' "1${nl}${nl}" $tx @($dx | Where-Object { $_ -notmatch 's002' })
+if (-not ($c.f.Keys -match 'CLON_INCOMPLETO') -or $c.o -notmatch 'Clon INCOMPLETO' -or $c.o -notmatch 'VirtualBox_Copia_ClonCompleto modo=\[PARCIAL\]' -or $c.log -match 'Clon completo VirtualBox finalizado') { $m69 += 'falta_una_pieza' }
+$c = Caso69 'sin_inventario' 'VBOX_CLONE_FULL' "1${nl}${nl}" (Con69 @{ 'hdds.txt' = '' }) $ds
+if ($c.log -match 'todos los medios|estan bajo su propia carpeta' -or -not ($c.f.Keys -match 'CLON_INCOMPLETO')) { $m69 += 'sin_inventario' }
+$c = Caso69 'dentro' 'VBOX_CLONE_FULL' "1${nl}${nl}" (Con69 @{ 'vm\Lab.vbox' = $x69; 'hdds.txt' = $inv69 + (Hdd69 's1' 'vm\Snapshots\{x}.vdi' 'd1') }) $ds
+if ($c.log -notmatch 'los 3 discos localizados' -or ($c.f.Keys -match 'CLON_INCOMPLETO|Discos_Externos') -or $c.o -notmatch 'VirtualBox_Copia_ClonCompleto modo=\[\]' -or $c.log -notmatch 'Clon completo VirtualBox finalizado') { $m69 += 'todo_dentro' }
+Report 'F-69' 'VirtualBox: "solo un snapshot" entrega el disco elegido o ninguno; el clon reune discos externos con el mismo nombre, por piezas o usados solo en un snapshot, y dice INCOMPLETO si no lo pudo comprobar; .vbox y .sav solo se dan por copiados si lo estan' ($m69.Count -eq 0) ("7 casos; fallos: [{0}]" -f ($m69 -join ','))
+
+# ---- F-70 volcado de RAM: abortado, con error o truncado no se da por completo ---------
+# Modulo LITERAL con una herramienta simulada: aqui nunca se lee la RAM del equipo.
+$i70 = [array]::IndexOf($BatLines, ':CONFIG_VOLCADO'); $j70 = [array]::IndexOf($BatLines, ':MENU_ADQUISICION')
+$ram70 = @(':MENU_VOLCADO', ':MENU_PRINCIPAL', ':RAM_TOOL_MISSING', 'echo [MENU]', 'exit 0', ':VALIDATE_DEST_DIR', 'set "_VD_OK=1"', 'exit /b 0', ':WARN_DEST_SAME_VOLUME', 'set "_WDS_OK=1"', 'exit /b 0', ':TRIM_DEST_SLASH', ':SANITIZE_FILENAME', 'exit /b 0',
+    ':CHECK_FREE_SPACE', 'set "_CFS_OK=1"', 'exit /b 0', ':GET_SYSTEM_RAM', 'set "_ram_installed=17120000000"', 'exit /b 0', ':NEWGUID', 'set "%~1=g70"', 'exit /b 0', ':UTCNOW', 'set "%~1=20261226_120000Z"', 'exit /b 0', ':HASH_EVIDENCE', 'echo [HASH] %~nx2 modo=[%~6]', 'exit /b 0',
+    ':ACQUIRE', 'if not "%AMB_T_BYTES%"=="0" fsutil file createnew "!DEST!\!MEM_NAME!" %AMB_T_BYTES% >nul', 'if not "%AMB_T_BYTES%"=="0" fsutil sparse setflag "!DEST!\!MEM_NAME!" >nul 2>&1', 'exit /b %AMB_T_RC%') + (Get-Routine 'MARK_PARTIAL' 3)
+function Caso70([string]$n, [string]$bytes, [int]$rc) {
+    $d = Join-Path $OutDir ('ram_' + $n); if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force }; New-Item -ItemType Directory -Force -Path "$d\Volcados\RAM\winpmem" | Out-Null
+    [IO.File]::WriteAllText("$d\Volcados\RAM\winpmem\winpmem_mini_x64_rc2.exe", 'simulada')
+    $log = Join-Path $OutDir 'harness_log.txt'; Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+    $env:AMB_T_BYTES = $bytes; $env:AMB_T_RC = "$rc"
+    $o = Invoke-Harness ('h_ram_' + $n) @(('set "BASE_PATH=' + $d + '"'), ('set "DEFAULT_DEST=' + $d + '\ev"'), 'set "RAM_TOOL=WinPmem64"', 'set "RAM_DUMP_DONE="', 'goto CONFIG_VOLCADO') (@($BatLines[$i70..($j70 - 1)]) + $ram70) ("`r`n" * 12)
+    $env:AMB_T_BYTES = $null; $env:AMB_T_RC = $null
+    $f = @(Get-ChildItem -LiteralPath "$d\ev" -Recurse | Where-Object { -not $_.PSIsContainer } | ForEach-Object { $_.Name })
+    Remove-Item -LiteralPath $d -Recurse -Force
+    return @{ o = $o; log = [IO.File]::ReadAllText($log); f = ($f -join ',') }
+}
+$m70 = @()
+$c = Caso70 'bien' '17179869184' 0; if ($c.f -ne 'memdump.raw' -or $c.log -notmatch 'Volcado de RAM completado' -or $c.o -notmatch 'memdump\.raw modo=\[\]') { $m70 += 'completo' }
+$c = Caso70 'corto' '4294967296' 0; if ($c.f -ne 'memdump_PARCIAL.raw' -or $c.log -match 'Volcado de RAM completado|esperable' -or $c.log -notmatch 'POSIBLEMENTE TRUNCADO' -or $c.o -notmatch 'modo=\[PARCIAL\]') { $m70 += 'truncado_con_codigo_0' }
+$c = Caso70 'error' '17179869184' 1; if ($c.f -ne 'memdump_PARCIAL.raw' -or $c.o -notmatch 'modo=\[PARCIAL\]' -or $c.log -match 'Volcado de RAM completado') { $m70 += 'codigo_de_error' }
+$c = Caso70 'aborto' '1048576' 2; if ($c.f -ne 'memdump_PARCIAL.raw' -or $c.log -notmatch 'hasta el aborto: 1048576' -or $c.o -match '\[HASH\]') { $m70 += 'abortado' }
+Report 'F-70' 'Volcado de RAM simulado: completo se registra; menor que la RAM del equipo, con codigo de error o abortado queda como _PARCIAL y su informe de hash lo dice' ($m70.Count -eq 0) ("4 casos; fallos: [{0}]" -f ($m70 -join ','))
+
+# ---- F-71 reloj del diario tras un salto hacia delante ------------------------------------
+# :UTCNOW LITERAL con el reloj local simulado (nunca se cambia la hora del equipo): salta una
+# hora, como al entrar el horario de verano. La marca Z tiene que seguir siendo la UTC real.
+$b71 = @('set "PS_AVAILABLE=1"', 'set "SEG=3600"', 'call :UTCNOW A', 'set "SEG=3660"', 'call :UTCNOW B', 'set "SEG=7260"', 'call :UTCNOW C', 'set "SEG=60"', 'call :UTCNOW D', 'echo A=!A! B=!B! C=!C! D=!D!',
+         'set "_TSB_KIND=Z"', 'set "_TSB_LOCAL=5000"', 'set "_TSB_DATE=!DATE!"', 'set "PS_AVAILABLE="', 'set "HAS_WMIC="', 'set "SEG=10"', 'call :UTCNOW E', 'echo E=!E!')
+$t71 = [DateTime]::UtcNow
+$o = Invoke-Harness 'h_reloj71' $b71 (@(Get-Routine 'UTCNOW' 1) + @($BatLines[([array]::IndexOf($BatLines, ':UTCNOW') + 1)..([array]::IndexOf($BatLines, ':UTCNOW_SEGS') - 1)] | Select-Object -Skip ((Get-Routine 'UTCNOW' 1).Count - 1)) + @(':UTCNOW_SEGS', 'set "%~1=!SEG!"', 'exit /b 0') + @(Get-Routine 'UTCNOW_BASE' 2))
+$h71 = @{}; foreach ($m in [regex]::Matches($o, '\b([ABCD])=(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)Z')) { $h71[$m.Groups[1].Value] = [DateTime]::ParseExact($m.Groups[2].Value, 'yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture) }
+$d71 = @('A', 'B', 'C', 'D' | ForEach-Object { if ($h71.ContainsKey($_)) { [int]($h71[$_] - $t71).TotalSeconds } else { 99999 } })
+$ok71 = ($d71[0] -ge -2 -and $d71[0] -lt 40) -and ([Math]::Abs($d71[1] - $d71[0] - 60) -le 1) -and ($d71[2] -ge -2 -and $d71[2] -lt 60) -and ($d71[3] -ge -2 -and $d71[3] -lt 60) -and ($o -match 'E=\S*_HORALOCAL_SIN_ZONA')
+Report 'F-71' 'Reloj del diario: tras un salto de una hora hacia delante o hacia atras la marca Z sigue siendo la UTC real; si no se puede volver a medir, la hora se etiqueta como local' $ok71 ("desfase en s tras: base {0}, +60 s {1}, salto adelante {2}, salto atras {3}" -f $d71)
+
+# ---- F-72 registros: orden larga, archivo retenido y target de KAPE con ! ------------------
+$l72 = Join-Path $OutDir 'logs72'; New-Item -ItemType Directory -Force -Path $l72 | Out-Null
+$lin72 = 'herramienta --origen "' + ('x' * 1500) + '" --fin MARCA_FINAL'; $cf72 = Join-Path $OutDir 'orden72.tmp'; [IO.File]::WriteAllText($cf72, $lin72 + "`r`n")
+$c72 = Join-Path $OutDir 'corta72.tmp'; [IO.File]::WriteAllText($c72, "herramienta corta`r`n")
+$m72 = @()
+if ([array]::IndexOf($BatLines, ':ACQ_CMD_LARGO') -lt 0) { $m72 += 'orden_larga' } else {
+    $o = Invoke-Harness 'h_larga72' @(('set "LOG_DIR=' + $l72 + '"'), ('set "F=' + $cf72 + '"'), ('set "G=' + $c72 + '"'), '<"!F!" set /p "_acq_cmd_str="', 'call :ACQ_CMD_LARGO "!F!"', 'echo L=!_acq_cmd_str!', '<"!G!" set /p "_acq_cmd_str="', 'call :ACQ_CMD_LARGO "!G!"', 'echo C=!_acq_cmd_str!') ((Get-Routine 'ACQ_CMD_LARGO' 5) + @(':UTCNOW', 'set "%~1=20261226_120000Z"', 'exit /b 0'))
+    $g72 = @(Get-ChildItem -LiteralPath $l72 -Filter 'Comando_*.txt')
+    if ($g72.Count -ne 1 -or [IO.File]::ReadAllText($g72[0].FullName).Trim() -ne $lin72 -or $o -notmatch 'L=\[orden de 15\d\d bytes, entera en ' -or $o -notmatch 'C=herramienta corta' -or -not [IO.File]::ReadAllText("$l72\Forensic_Seal_Files.lst").Contains($g72[0].Name)) { $m72 += 'orden_larga' }
+}
+$log = Join-Path $OutDir 'harness_log.txt'; Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+$cl72 = "$l72\Forensic_Commands.log"; [IO.File]::WriteAllText($cl72, "previo`r`n")
+$rt72 = @($BatLines[([array]::IndexOf($BatLines, ':LOG_CMD'))..([array]::IndexOf($BatLines, ':TOOL_VERSION') - 1)]) + @(':TOOL_INVENTORY_ONCE', ':JOURNAL_SEAL', ':TIMEDIFF', 'exit /b 0', ':LOG_EVENT', '>>"%~dp0harness_log.txt" echo !LE_MSG!', 'set "LE_MSG="', 'exit /b 0')
+$lk = [IO.File]::Open($cl72, 'Open', 'Read', 'Read')
+try { $null = Invoke-Harness 'h_retenido72' @(('set "LOG_DIR=' + $l72 + '"'), 'call :LOG_CMD "Modulo72" "orden72" "0" "T1" "T2"') $rt72 } finally { $lk.Close() }
+$null = Invoke-Harness 'h_libre72' @(('set "LOG_DIR=' + $l72 + '"'), 'call :LOG_CMD "Modulo73" "orden73" "0" "T1" "T2"') $rt72
+$t72 = ''; if (Test-Path -LiteralPath $log) { $t72 = [IO.File]::ReadAllText($log) }; $w72 = [IO.File]::ReadAllText($cl72)
+if ($t72 -notmatch 'NO consta alli.*Comando=orden72' -or $t72 -match 'orden73' -or $w72 -notmatch 'orden73') { $m72 += 'registro_retenido' }
+if (@($BatLines | Where-Object { $_ -match 'call :LOG_EVENT "[^"]*!TARGET!' }).Count) { $m72 += 'target_kape' }
+$le72 = @($BatLines | Where-Object { $_ -match '^set "LE_MSG=Triaje KAPE sobre SISTEMA' }); Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+if ($le72.Count -eq 1) {
+    [IO.File]::WriteAllText("$OutDir\t72.txt", '!SANS_Triage')
+    $null = Invoke-Harness 'h_target72' @('goto INI72') @(':INI72', ('<"' + $OutDir + '\t72.txt" set /p TARGET='), 'set "K_VSS_TXT=SI"', $le72[0], 'call :LOG_EVENT "*"', 'exit /b 0', ':LOG_EVENT', '>>"%~dp0harness_log.txt" echo !LE_MSG!', 'exit /b 0')
+    if ([IO.File]::ReadAllText($log) -notmatch 'Target=!SANS_Triage VSS=SI') { $m72 += 'target_kape' }
+}
+Report 'F-72' 'Registros: una orden de mas de 1023 caracteres se guarda entera y se sella; si Forensic_Commands.log esta retenido la orden pasa al diario; el target !SANS_Triage consta completo' ($m72.Count -eq 0) ("fallos: [{0}]" -f ($m72 -join ','))
+
+# ---- F-73 dos casos que se recortan a la misma carpeta --------------------------------------
+$e73 = Join-Path $OutDir 'evid73'; New-Item -ItemType Directory -Force -Path $e73 | Out-Null
+$rt73 = (Get-Routine 'CASE_REPO' 2) + (Get-Routine 'SANITIZE_SEG' 1) + $snr + @(':UTCNOW', 'set "%~1=T"', 'exit /b 0', ':LOG_WRITE_TEST', 'exit /b 0')
+if ([array]::IndexOf($BatLines, ':CASE_FOLDER_NUM') -ge 0) { $rt73 += Get-Routine 'CASE_FOLDER_NUM' 2 }
+$b73 = @(('set "EVID_ROOT=' + $e73 + '"'), 'set "PS_AVAILABLE=1"', ('set "CASEFOLDER_PS1=' + $Root + '\Sistema\lib\case_folder.ps1"')); $k = 0
+$p73 = @(@('Homicidio Santo Domingo 2026-001', 'Disco duro del sospechoso A'), @('Homicidio Santo Domingo 2026-002', 'Disco duro del sospechoso B'), @('Homicidio Santo Domingo 2026-001', 'Disco duro del sospechoso A'), @('Homicidio Santo Domingo 2026-001', 'Disco duro del sospechoso C'), @(('Caso ' + [char]0xF1 + ' & uno'), 'E1'), @(('Caso ' + [char]0xF1 + ' & uno'), 'E1'))
+foreach ($x in $p73) { $k++; $b73 += @("set `"FORENSIC_CASE=$($x[0])`"", "set `"FORENSIC_EVID=$($x[1])`"", 'call :CASE_REPO', "echo R$k=!DEFAULT_DEST!") }
+$o = Invoke-Harness 'h_caso73' (@('chcp 65001 >nul') + $b73) $rt73
+$r73 = @{}; foreach ($m in [regex]::Matches($o, '(?m)^R(\d)=(.*?)\r?$')) { $r73[$m.Groups[1].Value] = $m.Groups[2].Value }
+$ok73 = ($r73.Count -eq 6) -and ($r73['1'] -ne $r73['2']) -and ((Split-Path $r73['1']) -ne (Split-Path $r73['2'])) -and ($r73['3'] -eq $r73['1']) -and ((Split-Path $r73['4']) -eq (Split-Path $r73['1'])) -and ($r73['4'] -ne $r73['1']) -and ($r73['5'] -eq $r73['6'])
+Report 'F-73' 'Casos y evidencias cuyo nombre coincide tras el recorte a 24 caracteres: carpetas distintas; al reabrir el mismo caso se vuelve a la suya' $ok73 ((1..6 | ForEach-Object { "R$_=" + ([string]$r73["$_"]).Replace($e73, '') }) -join ' ')
+
+# ---- F-74 desbloqueo sin acreditar, disco de sistema y barra final del origen ----------------
+$m74 = @()
+$un74 = @($BatLines[([array]::IndexOf($BatLines, ':WB_LOCK'))..([array]::IndexOf($BatLines, ':WB_READ_STATE') - 1)]) | ForEach-Object { if ($_ -match '^powershell .*Set-Disk') { 'cmd /c exit 0 & echo [SETDISK]' } else { $_ } }
+foreach ($x in @('DESCONOCIDO', 'True', 'False')) {
+    Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+    $o = Invoke-Harness 'h_desbloqueo74' @('set "wb_num=99"', "set `"RO=$x`"", 'goto WB_UNLOCK') ($un74 + @(':MENU_WRITEBLOCK', 'exit 0', ':WB_READ_STATE', 'set "wb_ro=!RO!"', 'exit /b 0')) "S`r`n`r`n"
+    $g = [IO.File]::ReadAllText($log); if (($g -match 'COMPROBADO') -ne ($x -eq 'False')) { $m74 += "desbloqueo_$x" }
+}
+$o = Invoke-Harness 'h_sistema74' @('set "wb_num=99"', 'set "wb_sis=1"', 'goto WB_LOCK') ($un74 + @(':MENU_WRITEBLOCK', 'exit 0', ':WB_READ_STATE', 'set "wb_ro=True"', 'exit /b 0')) "S`r`n`r`n"
+if ($o -match 'SETDISK') { $m74 += 'disco_de_sistema' }
+$o74 = @($BatLines[([array]::IndexOf($BatLines, ':ADQ_LOG_DRIVES'))..([array]::IndexOf($BatLines, ':ADQ_LOG_NAV') - 1)]); $a74 = 0; while ($o74[$a74] -notmatch '^set "log_drv="') { $a74++ }
+$d74 = Join-Path $OutDir 'origen 74'; New-Item -ItemType Directory -Force -Path "$d74\sub" | Out-Null
+$k = 0; foreach ($x in @("$d74\", "$d74\\sub\", $d74, ($env:SystemDrive + '\'), $env:SystemDrive)) {
+    $k++; $o = Invoke-Harness "h_barra74_$k" @('goto :INI') (@(':INI') + $o74[$a74..($o74.Count - 1)] + @(':ADQ_LOG_NAV', 'echo SRC=[!LOG_SRC!]', 'exit 0', ':ADQ_LOG_DRIVES', ':MENU_ADQUISICION', 'echo SRC=[]', 'exit 0', ':WAIT', 'exit /b 0')) "$x`r`n"
+    $q = @("$d74\", "$d74\sub\", "$d74\", ($env:SystemDrive + '\'), ($env:SystemDrive + '\'))[$k - 1]
+    if ($o -notmatch [regex]::Escape("SRC=[$q]")) { $m74 += "barra_$k" }
+}
+Report 'F-74' 'Desbloqueo solo COMPROBADO si se relee IsReadOnly=False; el disco de sistema no se bloquea; el origen de la copia logica admite barras de mas' ($m74.Count -eq 0) ("fallos: [{0}]" -f ($m74 -join ','))
+
+# ---- F-75 Docker y ADB: carpetas repetidas, enlaces, listados fallidos y copias incompletas ----
+# Modulos LITERALES recorridos por sus menus, con docker, adb y 7zr simulados: responden con lo que
+# hay en unos .txt y "copian" de una carpeta. No se consulta el Docker ni ningun telefono reales.
+$bin75 = Join-Path $OutDir 'bin75'; New-Item -ItemType Directory -Force -Path $bin75 | Out-Null
+$cs75 = @'
+using System; using System.IO; using System.Collections.Generic;
+public class P { static string d = Environment.GetEnvironmentVariable("FAKE_DK") + "\\";
+  static string N(string p) { p = p.Trim('\'').TrimEnd('/'); return p == "" ? "raiz" : p.Trim('/').Replace('/', '_'); }
+  static bool En(string f, string p) { return File.Exists(d + f) && Array.IndexOf(File.ReadAllLines(d + f), p.Trim('\'').TrimEnd('/')) >= 0; }
+  static int Sal(string f) { if (File.Exists(d + f + ".err")) Console.Error.Write(File.ReadAllText(d + f + ".err")); if (File.Exists(d + f)) Console.Write(File.ReadAllText(d + f)); return File.Exists(d + f + ".rc") ? int.Parse(File.ReadAllText(d + f + ".rc")) : 0; }
+  static void Copia(string a, string b) { Directory.CreateDirectory(b); foreach (string f in Directory.GetFiles(a)) File.Copy(f, Path.Combine(b, Path.GetFileName(f)), true); foreach (string s in Directory.GetDirectories(a)) Copia(s, Path.Combine(b, Path.GetFileName(s))); }
+  static int Trae(string p, string b) { string a = d + "cont\\" + p.TrimStart('/').Replace('/', '\\'); if (Directory.Exists(a)) { Copia(a, b); return 0; } if (!File.Exists(a)) return 1; if (Directory.Exists(b)) b = Path.Combine(b, Path.GetFileName(a)); File.Copy(a, b, true); return 0; }
+  public static int Main(string[] a) { string yo = Path.GetFileNameWithoutExtension(Environment.GetCommandLineArgs()[0]).ToLower(); File.AppendAllText(d + "llamadas.txt", yo + " " + string.Join(" ", a) + "\r\n");
+    if (yo == "7zr") { if (a[0] == "a") File.AppendAllText(a[2], "+ " + Path.GetFileName(a[3]) + ";"); return 0; }
+    if (yo == "adb") { List<string> l = new List<string>(a); if (l[0] == "-s") l.RemoveRange(0, 2); string o = l[0];
+      if (o == "get-state") { Console.WriteLine("device"); return 0; }
+      if (o == "pull") return Trae(l[2], l[3]);
+      if (l[1] == "getprop") return Sal("prop_" + l[2] + ".txt"); if (l[1] == "ls") return Sal("ls_" + N(l[3]) + ".txt");
+      if (l[1].StartsWith("find")) { int q = Sal(l.Count > 2 ? "find_l.txt" : "find_f.txt"); if (l.Count == 2 && !File.Exists(d + "cortado.txt")) Console.WriteLine("AMB_FIN"); return q; } if (l[1] == "test") return En("dirs.txt", l[3]) ? 0 : 1; return 0; }
+    if (a[0] == "inspect") { if (a[1] == "--format") { Console.WriteLine("true"); return 0; } return Sal("inspect.txt"); }
+    if (a[0] == "export") { File.WriteAllText(a[3], "tar " + DateTime.UtcNow.Ticks); return 0; }
+    if (a[0] == "cp") { bool L = a[1] == "-L"; string s = a[L ? 2 : 1], b = a[L ? 3 : 2]; s = s.Substring(s.IndexOf(':') + 1); bool todo = s.EndsWith("/."); if (todo) s = s.Substring(0, s.Length - 2); if (todo && File.Exists(d + "cont\\" + s.TrimStart('/').Replace('/', '\\'))) return 1; if (En("enlaces.txt", s)) { if (!L) { File.WriteAllText(b, ""); return 0; } s = "/usr" + s; } return Trae(s, b); }
+    if (a[0] == "exec") { if (a[2] == "ls") return Sal("ls_" + N(a[5]) + ".txt"); if (a[2] == "readlink") { if (!En("enlaces.txt", a[3])) return 1; Console.WriteLine("usr" + a[3]); return 0; } if (a[2] == "test") return En("dirs.txt", a[4]) ? 0 : 1; }
+    return 0; } }
+'@
+Add-Type -TypeDefinition $cs75 -OutputAssembly (Join-Path $bin75 'docker.exe') -OutputType ConsoleApplication
+foreach ($x in 'adb', '7zr') { Copy-Item -LiteralPath (Join-Path $bin75 'docker.exe') -Destination (Join-Path $bin75 "$x.exe") -Force }
+$rut75 = @($BatLines[([array]::IndexOf($BatLines, ':DOCKER_FS'))..([array]::IndexOf($BatLines, ':MENU_ADB') - 1)]) + @($BatLines[([array]::IndexOf($BatLines, ':ADB_LOGICAL'))..([array]::IndexOf($BatLines, ':MENU_QEMU') - 1)]) + (Get-Routine 'MARK_PARTIAL' 3) +
+         @(':DK_MENU_SHOW', ':MENU_ADB', 'echo [MENU]', 'exit 0', ':DK_SELECT_CONTAINER', 'set "DK_SEL_ID=abc123"', 'set "DK_SEL_NAME=web01"', 'set "DK_FOLDER=web01"', 'exit /b 0', ':ADB_SELECT_DEVICE', 'set "ADB_SERIAL=192.168.1.50:5555"', 'exit /b 0', ':VALIDATE_DEST_DIR', 'set "_VD_OK=1"', 'exit /b 0',
+           ':TRIM_DEST_SLASH', ':LOG_CTX', ':HDR', ':WAIT', ':ACQ_VER', ':TOOL_VER_ONCE', ':LOG_CMD', ':ROBOCOPY_MISSING', 'exit /b 0', ':NEWGUID', 'set "%~1=!RANDOM!!RANDOM!"', 'exit /b 0', ':UTCNOW', 'set /a _t75+=1', 'set "%~1=20261226_1200!_t75!Z"', 'exit /b 0', ':SANITIZE_NAME_IN', 'set "_SN_OUT=!_sn_in:/=_!"', 'exit /b 0',
+           ':HASH_EVIDENCE', 'echo [HASH] %~1 %~nx2 %~5 modo=[%~6]', '>>"%~4" echo hash', 'exit /b 0', ':ACQUIRE', 'copy /y "%~2" "%~2.bat" >nul', 'cmd /d /c "%~2.bat" >nul 2>&1', 'set "ACQ_LAST_RAWRC=!errorlevel!"', 'del "%~2" "%~2.bat" >nul 2>&1', 'exit /b !ACQ_LAST_RAWRC!')
+function Caso75([string]$n, [string]$modulo, [string]$stdin, [hashtable]$t, [string[]]$cont, [switch]$Sigue, [string]$zip = '7zr.exe') {
+    $d = Join-Path $OutDir ('dk_' + $n); if (-not $Sigue -and (Test-Path -LiteralPath $d)) { Remove-Item -LiteralPath $d -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path "$d\ev", "$d\cont" | Out-Null; $u8 = New-Object Text.UTF8Encoding($false)
+    foreach ($x in $cont) { New-Item -ItemType Directory -Force -Path (Split-Path "$d\$x") | Out-Null; [IO.File]::WriteAllText("$d\$x", "contenido de $x") }
+    foreach ($k in $t.Keys) { [IO.File]::WriteAllText("$d\$k", $t[$k].Replace('@J', $d.Replace('\', '\\')), $u8) }
+    $log = Join-Path $OutDir 'harness_log.txt'; Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+    $b = @(('set "PATH=' + $bin75 + ';%PATH%"'), ('set "FAKE_DK=' + $d + '"'), ('set "DEFAULT_DEST=' + $d + '\ev"'), ('set "DOCKER_EXE=' + $bin75 + '\docker.exe"'), ('set "ADB_EXE=' + $bin75 + '\adb.exe"'), ('set "SEVENZIP=' + $bin75 + '\' + $zip + '"'), 'set "_WFIND=%SystemRoot%\System32\find.exe"', 'set "HAS_ROBOCOPY=1"', 'set "PS_AVAILABLE=1"', "goto $modulo")
+    $o = Invoke-Harness ('h_dk_' + $n) $b $rut75 ($stdin + ("`r`n" * 6))
+    $g = ''; if (Test-Path -LiteralPath $log) { $g = [IO.File]::ReadAllText($log) }
+    $fs = @{}; Get-ChildItem -LiteralPath "$d\ev" -Recurse | Where-Object { -not $_.PSIsContainer } | ForEach-Object { $fs[$_.FullName.Substring("$d\ev\".Length)] = [IO.File]::ReadAllText($_.FullName) }
+    [IO.File]::WriteAllText("$d\salida.txt", "$o`r`n--- diario`r`n$g`r`n--- archivos`r`n" + (($fs.Keys | Sort-Object) -join "`r`n"))
+    return @{ o = $o; log = $g; f = $fs }
+}
+$m75 = @(); $nl = "`r`n"
+$a = Caso75 'export' 'DOCKER_FS' '' @{ 'inspect.txt' = '[{"Id":"abc"}]' } @(); $c = Caso75 'export' 'DOCKER_FS' '' @{ 'inspect.txt' = '[{"Id":"otro"}]' } @() -Sigue
+$k = 'Docker\web01\ContainerExport\'; if (@($c.f.Keys | Where-Object { $_ -like '*.tar' }).Count -ne 2 -or $c.f[$k + 'web01_filesystem.tar'] -ne $a.f[$k + 'web01_filesystem.tar'] -or $c.f[$k + 'docker_inspect.json'] -notmatch 'abc') { $m75 += 'export_repetido' }
+$ij = '[{"Id":"abc","Mounts":[{"Type":"bind","Source":"@J\\host\\uno","Destination":"/etc/app/conf"},{"Type":"bind","Source":"@J\\host\\dos","Destination":"/etc/app_conf"},{"Type":"bind","Source":"@J\\host\\suelto\\nginx.conf","Destination":"/etc/nginx.conf"},{"Type":"bind","Source":"/home/u/otro.conf","Destination":"/etc/otro.conf"}]}]'
+$c = Caso75 'montajes' 'DOCKER_VOLUMES' '' @{ 'inspect.txt' = $ij } @('host\uno\settings.ini', 'host\dos\settings.ini', 'host\suelto\nginx.conf', 'host\suelto\ajeno.key', 'cont\etc\otro.conf')
+$v = @($c.f.Keys | Where-Object { $_ -like 'Docker\web01\Volumes\*' }); $w = @($v | ForEach-Object { $c.f[$_] })
+if ($v.Count -ne 4 -or -not ($w -contains 'contenido de host\uno\settings.ini') -or -not ($w -contains 'contenido de host\dos\settings.ini') -or -not ($w -contains 'contenido de host\suelto\nginx.conf') -or -not ($w -contains 'contenido de cont\etc\otro.conf') -or $c.o -notmatch 'Docker_Volumenes modo=\[\]') { $m75 += 'montajes' }
+$c = Caso75 'tmpfs' 'DOCKER_VOLUMES' '' @{ 'inspect.txt' = '[{"Id":"abc","Mounts":[{"Type":"tmpfs","Source":"","Destination":"/run/x"},{"Type":"volume","Name":"datos","Source":"/var/lib/docker/volumes/datos/_data","Destination":"/datos"}]}]' } @('cont\datos\a.txt')
+if ($c.o -notmatch 'Docker_Volumenes modo=\[PARCIAL\]' -or $c.f['Docker\web01\Volumes\datos\a.txt'] -ne 'contenido de cont\datos\a.txt' -or $c.log -notmatch 'tmpfs') { $m75 += 'tmpfs' }
+$c = Caso75 'sininspect' 'DOCKER_VOLUMES' '' @{ 'inspect.txt' = '[]'; 'inspect.txt.rc' = '1' } @()
+if ($c.log -match 'no tiene mounts' -or $c.log -notmatch 'NO se pudieron enumerar los montajes') { $m75 += 'inspect_fallido' }
+$c = Caso75 'nada' 'DOCKER_ARTIFACTS' "${nl}0${nl}" @{ 'ls_raiz.txt' = "bin/`n" } @(); if ($c.log -notmatch 'SIN adquirir nada' -or $c.log -match 'adquisicion finalizada') { $m75 += 'nada_adquirido' }
+$c = Caso75 'sinls' 'DOCKER_ARTIFACTS' "${nl}0${nl}" @{ 'ls_raiz.txt' = "OCI runtime exec failed: exec: ls: not found`n"; 'ls_raiz.txt.rc' = '127' } @(); if ($c.o -match 'sin archivos|\[FILE\]' -or $c.log -notmatch 'NO se pudo listar / \(codigo 127\)') { $m75 += 'sin_ls' }
+$c = Caso75 'enlace' 'DOCKER_ARTIFACTS' "${nl}bin${nl}S${nl}S${nl}S${nl}S${nl}N${nl}N${nl}" @{ 'ls_raiz.txt' = "bin/`n"; 'ls_bin.txt' = "sh`n"; 'dirs.txt' = "/bin`n"; 'enlaces.txt' = "/bin`n" } @('cont\usr\bin\sh')
+$k = 'Docker\web01\Artifacts\'; if ($c.f[$k + 'bin.7z'] -ne '+ bin;' -or $c.f[$k + 'bin__2.7z'] -ne '+ bin__2;' -or $c.f[$k + 'bin__2\sh'] -ne 'contenido de cont\usr\bin\sh' -or $c.log -notmatch 'enlace simbolico a usr/bin' -or $c.log -notmatch '2 adquiridos, 0 incompletos') { $m75 += 'enlace_y_7z_repetido' }
+$ta = @{ 'prop_ro.serialno.txt' = "SAMSUNG1`n"; 'prop_ro.product.model.txt' = "SM-A`n"; 'ls_sdcard.txt' = "DCIM/`n"; 'dirs.txt' = "/sdcard/DCIM`n"; 'ls_sdcard_DCIM.txt' = "a.jpg`n"; 'find_f.txt' = "/sdcard/DCIM/a.jpg`n"; 'find_l.txt' = '' }
+$ent = "${nl}xDCIM${nl}S${nl}S${nl}N${nl}"
+$a = Caso75 'telefonos' 'ADB_LOGICAL' $ent $ta @('cont\sdcard\DCIM\a.jpg'); $tb = $ta.Clone(); $tb['prop_ro.serialno.txt'] = "XIAOMI2`n"; $tb['prop_ro.product.model.txt'] = "Mi 9`n"
+$c = Caso75 'telefonos' 'ADB_LOGICAL' $ent $tb @() -Sigue; $e = Caso75 'telefonos' 'ADB_LOGICAL' $ent $ta @() -Sigue
+$p1 = 'ADB\192_168_1_50_5555\'; $p2 = 'ADB\192_168_1_50_5555_2\'
+if ($e.f[$p1 + 'dispositivo_identificacion.txt'] -ne $a.f[$p1 + 'dispositivo_identificacion.txt'] -or $c.f[$p2 + 'dispositivo_identificacion.txt'] -notmatch 'XIAOMI2' -or @($e.f.Keys | Where-Object { $_ -like ($p1 + 'dispositivo_identificacion_*') }).Count -ne 1 -or $e.f[$p1 + 'Artifacts\sdcard_DCIM.7z'] -ne '+ sdcard_DCIM;' -or $e.f[$p1 + 'Artifacts\sdcard_DCIM__2.7z'] -ne '+ sdcard_DCIM__2;') { $m75 += 'dos_telefonos' }
+$tc = $ta.Clone(); $tc['find_f.txt'] = "/sdcard/DCIM/a.jpg`n/sdcard/DCIM/p/b.jpg`n"; $tc['find_f.txt.err'] = "find: /sdcard/DCIM/q: Permission denied`n"; $tc['find_l.txt'] = "/sdcard/DCIM/l`n"
+$c = Caso75 'incompleta' 'ADB_LOGICAL' "${nl}xDCIM${nl}S${nl}x0${nl}" $tc @('cont\sdcard\DCIM\a.jpg')
+if ($c.log -match 'Artefacto ADB adquirido' -or $c.o -notmatch 'ADB_Logico_PARCIAL modo=\[PARCIAL\]' -or $c.log -notmatch 'lista 2 archivos, copiados 1, rutas sin permiso 1, enlaces simbolicos 1' -or $c.log -notmatch '0 adquiridos, 0 sin verificar, 1 incompletos') { $m75 += 'adb_codigo_0_incompleto' }
+# Lista cortada, telefono sin "find" y mas archivos que en la lista: la copia no se da por comprobada.
+foreach ($q in @('cortado', "/sdcard/DCIM/a.jpg`n", 'no llego a terminar'), @('sinfind', '', 'no pudo listar'), @('sigue', "/sdcard/DCIM/a.jpg`n", 'mas archivos copiados')) {
+    $tc = $ta.Clone(); $tc['find_f.txt'] = $q[1]; if ($q[0] -eq 'cortado') { $tc['cortado.txt'] = '1' }; $fd = @('cont\sdcard\DCIM\a.jpg'); if ($q[0] -eq 'sigue') { $fd += 'cont\sdcard\DCIM\b.jpg' }
+    $c = Caso75 ('duda_' + $q[0]) 'ADB_LOGICAL' "${nl}xDCIM${nl}S${nl}N${nl}N${nl}" $tc $fd
+    if ($c.log -match 'Artefacto ADB adquirido' -or $c.o -notmatch 'ADB_Logico modo=\[NOVERIF\]' -or $c.log -notmatch ('SIN VERIFICAR.*' + $q[2]) -or $c.log -notmatch '0 adquiridos, 1 sin verificar, 0 incompletos') { $m75 += ('adb_' + $q[0]) }
+}
+$tc = $ta.Clone(); $tc['ls_sdcard.txt'] = ''; $tc['ls_sdcard.txt.err'] = "ls: /sdcard/: Permission denied`n"; $tc['ls_sdcard.txt.rc'] = '1'
+$c = Caso75 'sinpermiso' 'ADB_LOGICAL' "${nl}x0${nl}" $tc @(); if ($c.o -match 'sin archivos' -or $c.log -notmatch 'NO se pudo listar /sdcard/ \(codigo 1\): ls: /sdcard/: Permission denied') { $m75 += 'adb_sin_permiso' }
+$c = Caso75 'sin7z' 'ADB_LOGICAL' "${nl}xDCIM${nl}S${nl}N${nl}" $ta @('cont\sdcard\DCIM\a.jpg') -zip 'no_esta.exe'
+if ($c.o -notmatch '\[HASH\] FOLDER sdcard_DCIM ADB_Artefacto_Arbol' -or $c.log -notmatch 'ESTADO=NO_VERIFICADO') { $m75 += 'sin_7zr_sin_hash' }
+$c = Caso75 'sin7zd' 'DOCKER_ARTIFACTS' "${nl}bin${nl}S${nl}N${nl}" @{ 'ls_raiz.txt' = "bin/`n"; 'ls_bin.txt' = "sh`n"; 'dirs.txt' = "/bin`n" } @('cont\bin\sh') -zip 'no_esta.exe'
+if ($c.o -notmatch '\[HASH\] FOLDER bin Docker_Artefacto_Arbol') { $m75 += 'sin_7zr_docker' }
+# Docker Desktop da la ruta de Windows de un bind como /run/desktop/mnt/host/c/...
+$dd = (Join-Path $OutDir 'dk_desktop\host\web'); $dd = '/run/desktop/mnt/host/' + $dd.Substring(0, 1).ToLower() + $dd.Substring(2).Replace('\', '/')
+$c = Caso75 'desktop' 'DOCKER_VOLUMES' '' @{ 'inspect.txt' = ('[{"Id":"abc","Mounts":[{"Type":"bind","Source":"' + $dd + '","Destination":"/web"}]}]') } @('host\web\i.html', 'cont\web\otro.html')
+if (@($c.f.Values) -notcontains 'contenido de host\web\i.html' -or $c.log -notmatch 'robocopy \(ruta del host\)') { $m75 += 'bind_desktop' }
+$ma = [array]::IndexOf($BatLines, ':MENU_ADB'); if (@($BatLines[$ma..($ma + 5)] -eq 'set "DEST="').Count -ne 1) { $m75 += 'menu_adb_diario_ajeno' }
+Report 'F-75' 'Docker y ADB simulados: una segunda exportacion, montaje, .7z o telefono no pisa lo anterior; archivos montados y enlaces se copian de verdad; un listado o un inspect fallido no se muestra vacio; adb con codigo 0 y archivos sin copiar queda PARCIAL; sin 7zr.exe se calcula el hash del arbol' ($m75.Count -eq 0) ("18 casos; fallos: [{0}]" -f ($m75 -join ','))
+
+# ---- F-76 Conversion QEMU con el qemu-img real y discos sinteticos ------------------------------
+$qi76 = Join-Path $Root 'Sistema\herramientas\Virtualizacion\QEMU\qemu-img.exe'
+if (-not (Test-Path -LiteralPath $qi76)) { Report 'F-76' 'Conversion QEMU: VHD de VirtualBox, VHD diferencial, instantanea VMDK y nombres repetidos' $null 'NO EJECUTADA: qemu-img no viene en el repositorio' } else {
+$d76 = Join-Path $OutDir 'qemu 76, coma'; New-Item -ItemType Directory -Force -Path "$d76\sal" | Out-Null
+function Q76 { $ErrorActionPreference = "Continue"; $null = & $qi76 @args 2>&1 }
+[IO.File]::WriteAllBytes("$d76\s.raw", (New-Object byte[] 5242880)); $fs = [IO.File]::OpenWrite("$d76\s.raw"); $bb = New-Object byte[] 5242880; (New-Object Random(76)).NextBytes($bb); $fs.Write($bb, 0, $bb.Length); $fs.Close()
+Q76 convert -f raw -O vpc -o 'subformat=fixed,force_size=on' "$d76\s.raw" "$d76\vbox.vhd"
+function Pie76([string]$f, [scriptblock]$cambia) { $b = [IO.File]::ReadAllBytes($f); foreach ($o in @(0, ($b.Length - 512))) { if ([Text.Encoding]::ASCII.GetString($b, $o, 8) -ne 'conectix') { continue }; & $cambia $b $o; $s = 0; for ($i = 0; $i -lt 512; $i++) { if ($i -lt 64 -or $i -gt 67) { $s += $b[$o + $i] } }; $s = 4294967295 - $s; for ($i = 0; $i -lt 4; $i++) { $b[$o + 67 - $i] = [byte](($s -shr (8 * $i)) -band 255) } }; [IO.File]::WriteAllBytes($f, $b) }
+Pie76 "$d76\vbox.vhd" { param($b, $o) [Text.Encoding]::ASCII.GetBytes('vbox').CopyTo($b, $o + 28); ([byte[]](0, 150, 4, 17)).CopyTo($b, $o + 56) }
+Q76 convert -f raw -O vpc "$d76\s.raw" "$d76\dif.vhd"; Pie76 "$d76\dif.vhd" { param($b, $o) $b[$o + 63] = 4 }
+Q76 convert -f raw -O vmdk "$d76\s.raw" "$d76\base.vmdk"; Push-Location $d76; Q76 create -f vmdk -b base.vmdk -F vmdk base-000001.vmdk; Pop-Location
+Q76 convert -f raw -O vmdk -o subformat=twoGbMaxExtentFlat "$d76\s.raw" "$d76\plano.vmdk"
+$i76 = [array]::IndexOf($BatLines, ':QEMU_CONVERT'); $j76 = [array]::IndexOf($BatLines, ':ACQUIRE'); $h76 = { param($f) (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLower() }
+$rut76 = @($BatLines[$i76..($j76 - 1)]) + (Get-Routine 'MARK_PARTIAL' 3) + @(':ACQUIRE', 'copy /y "%~2" "%~2.bat" >nul', 'cmd /d /c "%~2.bat" >nul 2>&1', 'exit /b !errorlevel!', ':CHECK_RAW_SPACE', 'set "_CRS_OK=1"', 'exit /b 0', ':NEWGUID', 'set "%~1=!RANDOM!!RANDOM!"', 'exit /b 0', ':UTCNOW', 'set /a _t76+=1', 'set "%~1=20261226_1200!_t76!Z"', 'exit /b 0', ':ACQ_VER', ':LOG_CMD', 'exit /b 0', ':IS_SHA256', 'set "_IS_SHA_OK=0"', 'if defined %~1 set "_IS_SHA_OK=1"', 'exit /b 0',
+          ':HASH_SHA256', 'for /f "skip=1 delims=" %%H in (''certutil -hashfile "%~1" SHA256'') do if not defined %~2 set "%~2=%%H"', 'exit /b 0', ':HASH_EVIDENCE', '>>"%~4" echo hash', 'set "HE_REPORT=%~4"', 'exit /b 0')
+if ([array]::IndexOf($BatLines, ':VMW_META') -ge 0) { $rut76 += Get-Routine 'VMW_META' 3 }
+function Caso76([string]$f, [string]$ent) { $log = Join-Path $OutDir 'harness_log.txt'; Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue; $nb = [IO.Path]::GetFileNameWithoutExtension($f)
+    $o = Invoke-Harness ('h_qemu76_' + $nb) @(('set "QEMU_IMG=' + $qi76 + '"'), 'set "PS_AVAILABLE=1"', ('set "VMMETA_PS1=' + $Root + '\Sistema\lib\vm_meta.ps1"'), ('call :QEMU_CONVERT "' + "$d76\$f" + '" "' + "$d76\sal" + '" "' + $nb + '"'), 'echo RC=!errorlevel!') $rut76 "$ent`r`n`r`n"
+    $g = ''; if (Test-Path -LiteralPath $log) { $g = [IO.File]::ReadAllText($log) }; return @{ o = $o; log = $g } }
+$m76 = @(); $hs = & $h76 "$d76\s.raw"
+$c = Caso76 'vbox.vhd' '1'; $f = "$d76\sal\vbox.raw"; if ($c.o -notmatch 'RC=0' -or -not (Test-Path -LiteralPath $f) -or (& $h76 $f) -ne $hs) { $m76 += 'vhd_de_virtualbox' }
+$c = Caso76 'dif.vhd' '1'; if ($c.o -match 'RC=0' -or (Test-Path -LiteralPath "$d76\sal\dif.raw") -or $c.log -notmatch 'RECHAZADA') { $m76 += 'vhd_diferencial' }
+$c = Caso76 'base-000001.vmdk' '1'; $r = ''; $f = "$d76\sal\base-000001_conversion_report.txt"; if (Test-Path -LiteralPath $f) { $r = [IO.File]::ReadAllText($f) }
+if ($c.o -notmatch 'RC=0' -or $r -notmatch 'INSTANTANEA con disco padre' -or $r -notmatch ((& $h76 "$d76\base.vmdk") + '\s+\S.*base\.vmdk') -or (& $h76 "$d76\sal\base-000001.raw") -ne $hs) { $m76 += 'instantanea' }
+$c = Caso76 'plano.vmdk' '1'; $r = [IO.File]::ReadAllText("$d76\sal\plano_conversion_report.txt"); if ($r -notmatch 'DESCRIPTOR' -or $r -notmatch ((& $h76 "$d76\plano-f001.vmdk") + '\s+\S.*plano-f001\.vmdk')) { $m76 += 'extents' }
+$c = Caso76 'plano.vmdk' '2'; if ([IO.File]::ReadAllText("$d76\sal\plano_conversion_report.txt") -ne $r -or @(Get-ChildItem -LiteralPath "$d76\sal" -Filter 'plano*_conversion_report.txt').Count -ne 2) { $m76 += 'segunda_conversion' }
+Report 'F-76' 'Conversion QEMU con qemu-img real: un VHD de VirtualBox sale con su tamano y contenido exactos; un VHD diferencial se rechaza; el informe nombra y hashea el disco padre y los extents; una segunda conversion no pisa el informe de la primera' ($m76.Count -eq 0) ("5 casos; fallos: [{0}]" -f ($m76 -join ','))
+Remove-Item -LiteralPath $d76 -Recurse -Force -ErrorAction SilentlyContinue }
+
+# ---- F-77 Hyper-V: nombres repetidos, configuracion ajena, pausa, carpetas compartidas y consolidacion ----
+# Segundo modulo Hyper-V FALSO, ampliado: varias VM, cada una con sus discos; Merge-VHD de mentira
+# escribe "raiz+hoja". Ninguna prueba consulta la Hyper-V de este equipo.
+$mod77 = Join-Path $OutDir 'modfalso77'; New-Item -ItemType Directory -Force -Path (Join-Path $mod77 'Hyper-V') | Out-Null
+[IO.File]::WriteAllText((Join-Path $mod77 'Hyper-V\Hyper-V.psm1'), @'
+function Apunta($t) { [IO.File]::AppendAllText((Join-Path $env:FAKE_HV 'llamadas.txt'), $t + "`r`n") }
+function Lee($n) { $f = Join-Path $env:FAKE_HV $n; if (Test-Path -LiteralPath $f) { [IO.File]::ReadAllLines($f) | Where-Object { $_ } } }
+function Get-VM { [CmdletBinding()] param($Name) foreach ($l in @(Lee 'vm.txt')) { $c = $l.Split('|'); if (-not $Name -or $c[0] -like $Name) { New-Object PSObject -Property @{ Name = $c[0]; Id = [guid]$c[1]; Path = $c[2]; ConfigurationLocation = $c[2]; SnapshotFileLocation = $c[2]; CheckpointFileLocation = $c[2]; State = 'Running'; Version = '9.0'; Discos = $c[3] } } } }
+function Get-VMHardDiskDrive { [CmdletBinding()] param($VM) foreach ($p in $VM.Discos.Split(';')) { if ($p) { New-Object PSObject -Property @{ Path = $p } } } }
+function Get-VHD { [CmdletBinding()] param($Path) $h = [IO.Path]::GetFileName($Path); foreach ($l in @(Lee 'padres.txt')) { $c = $l.Split('|'); if ($c[0] -eq $h -and [IO.File]::ReadAllText($Path) -notmatch 'FUNDIDO') { if ($c[1] -eq 'ERROR') { throw "Get-VHD: $Path" }; return (New-Object PSObject -Property @{ Path = $Path; ParentPath = $c[1] }) } }; New-Object PSObject -Property @{ Path = $Path; ParentPath = $null } }
+function Set-VHD { [CmdletBinding()] param($Path, $ParentPath, [switch]$IgnoreIdMismatch) Apunta "Set-VHD $([IO.Path]::GetFileName($Path))" }
+function Merge-VHD { [CmdletBinding(SupportsShouldProcess = $true)] param($Path, $DestinationPath, [switch]$Force) Apunta "Merge-VHD $([IO.Path]::GetFileName($Path))"; [IO.File]::AppendAllText($DestinationPath, ' FUNDIDO ' + [IO.File]::ReadAllText($Path)); [IO.File]::Delete($Path) }
+function Save-VM { [CmdletBinding()] param($Name) Apunta "Save-VM $Name" }
+function Start-VM { [CmdletBinding()] param($Name) Apunta "Start-VM $Name" }
+function Suspend-VM { [CmdletBinding()] param($Name) Apunta "Suspend-VM $Name"; if (Test-Path -LiteralPath (Join-Path $env:FAKE_HV 'sinpausa')) { throw 'no' } }
+'@, (New-Object Text.UTF8Encoding($true)))
+$com77 = @(':HASH_EVIDENCE', 'echo [HASH] %~5 modo=[%~6]', 'exit /b 0', ':NEWGUID', 'set "%~1=!RANDOM!!RANDOM!"', 'exit /b 0', ':UTCNOW', 'set /a _t77+=1', 'set "%~1=20261226_1200!_t77!Z"', 'exit /b 0', ':LOG_CMD', ':HVC_SHOW_CONS', ':HVM_AVISO_SAVED', 'exit /b 0', ':HV_MENU_SHOW', ':HV_CONS_FROM_DISK', 'echo [MENU]', 'exit 0',
+           ':ACQUIRE', 'copy /y "%~2" "%~2.bat" >nul', 'cmd /d /c "%~2.bat" >nul 2>&1', 'exit /b !errorlevel!')
+function Tramo77([string]$de, [string]$a) { $x = [array]::IndexOf($BatLines, $de); $y = $x; while ($BatLines[$y] -notmatch $a) { $y++ }; return $BatLines[$x..($y - 1)] }
+function Caso77([string]$n, [string[]]$vm, [string[]]$arch, [string[]]$body, [string[]]$rut, [string]$stdin = '', [string[]]$padres = @()) {
+    $d = Join-Path $OutDir ('hv77 ' + $n); if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force }; New-Item -ItemType Directory -Force -Path "$d\ev" | Out-Null; $u8 = New-Object Text.UTF8Encoding($false)
+    foreach ($x in $arch) { New-Item -ItemType Directory -Force -Path ([IO.Path]::GetDirectoryName("$d\$x")) | Out-Null; [IO.File]::WriteAllText("$d\$x", $x) }
+    [IO.File]::WriteAllLines("$d\vm.txt", [string[]]@($vm | ForEach-Object { $_.Replace('@D', $d) }), $u8); [IO.File]::WriteAllLines("$d\padres.txt", [string[]]$padres, $u8)
+    $log = Join-Path $OutDir 'harness_log.txt'; Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
+    $o = Invoke-Harness ('h_hv77_' + ($n -replace '[^a-z]', '')) (@($(if ($stdin) { 'rem' } else { 'chcp 65001 >nul' }), ('set "PSModulePath=' + $mod77 + ';%PSModulePath%"'), ('set "D=' + $d + '"'), 'set "FAKE_HV=!D!"') + $body + @('exit 0')) ($rut + $com77) $stdin
+    $g = ''; if (Test-Path -LiteralPath $log) { $g = [IO.File]::ReadAllText($log) }; $ll = ''; if (Test-Path -LiteralPath "$d\llamadas.txt") { $ll = [IO.File]::ReadAllText("$d\llamadas.txt") }
+    $fs = @{}; Get-ChildItem -LiteralPath "$d\ev" -Recurse | Where-Object { -not $_.PSIsContainer } | ForEach-Object { $fs[$_.FullName.Substring("$d\ev\".Length)] = [IO.File]::ReadAllText($_.FullName) }
+    [IO.File]::WriteAllText("$d\salida.txt", "$o`r`n--- diario`r`n$g`r`n--- llamadas`r`n$ll`r`n--- archivos`r`n" + (($fs.Keys | Sort-Object) -join "`r`n"))
+    return @{ o = $o; log = $g; hv = $ll; f = $fs }
+}
+$m77 = @(); $i1 = '11111111-2222-3333-4444-555555555555'; $i2 = '99999999-2222-3333-4444-555555555555'; $i3 = '77777777-2222-3333-4444-555555555555'
+$c = Caso77 'nombres' @("SRV01|$i1|@D\h|", "srv01|$i2|@D\h|", "Otra|$i3|@D\h|", "Web [1]|$i3|@D\h|", "Mal!|$i3|@D\h|") @() @('call :HV_ENUM_VMS', 'echo F=!HV_FLAG_1!,!HV_FLAG_2!,!HV_FLAG_3!,!HV_FLAG_4!,!HV_FLAG_5! N=!HV_NAME_3! E=!HV_STATE_3! V=!HV_VER_3!') (Get-Routine 'HV_ENUM_VMS' 1)
+if ($c.o -notmatch 'F=DUP,DUP,OK,DUP,BANG N=Otra E=Running V=9\.0' -or @($BatLines -match '"=="DUP" goto HV_SEL_DUP').Count -ne 3) { $m77 += 'nombres_repetidos' }
+$a = @("h\Virtual Machines\$i1.vmcx", "h\Virtual Machines\$i1.vmrs", "h\Virtual Machines\$i1\x.bin", "h\Virtual Machines\$i2.vmcx", "h\Virtual Machines\$i2.vmrs")
+$c = Caso77 'config' @("SRV Ñ|$i1|@D\h|", "Ajena|$i2|@D\h|") $a @('set "HV_VMNAME=SRV Ñ"', 'set "HV_VMNAME_PS=SRV Ñ"', 'set "HV_EVIDENCE=!D!\ev"', 'goto INI77') (@(':INI77') + (Tramo77 'set "hv_cfgfolder="' '^set "hv_cons_ask="'))
+if ((($c.f.Keys | Sort-Object) -join ',') -ne "Config\$i1.vmcx,Config\$i1.vmrs,Config\$i1\x.bin" -or $c.log -notmatch 'Configuracion Hyper-V preservada') { $m77 += 'config_ajena' }
+$rp = Tramo77 ':HVM_RESUME_VM' '^:: HVM_CONVERT_RAW'; $bp = @('set "HVM_VMNAME=SRV"', 'set "HVM_VMNAME_PS=SRV"', 'set "hvm_has_ram=1"', 'set /p HVM_STATE=', 'call :HVM_RESUME_VM'); $pq = @{}
+foreach ($x in @('pausa', "Paused`r`nS`r`n"), @('enter', "Paused`r`n`r`n"), @('marcha', "Running`r`nS`r`n")) { $pq[$x[0]] = Caso77 $x[0] @("SRV|$i1|@D\h|") @() $bp $rp $x[1] }
+if ($pq.pausa.hv -notmatch '(?s)Start-VM SRV.*Suspend-VM SRV' -or $pq.pausa.log -notmatch 'devuelta a PAUSA' -or $pq.enter.hv -match 'Start-VM' -or $pq.marcha.hv -notmatch 'Start-VM' -or $pq.marcha.hv -match 'Suspend') { $m77 += 'pausa' }
+$vm = @("SRV|$i1|@D\propia|@D\comun\srv_1.avhdx", "Ajena|$i2|@D\otra|@D\comun\ajena.vhdx"); $a = @("propia\Virtual Machines\$i1.vmcx", 'comun\srv.vhdx', 'comun\srv_1.avhdx', 'comun\ajena.vhdx')
+$rc = @(':INI77') + (Tramo77 ':HVC_EXPORT_FAILED' '^:HVC_AFTER_COPY') + @(':HVC_AFTER_COPY', 'exit 0') + (Tramo77 ':HVC_FALLBACK_COPY' '^:DOCKER_ENGINE_PROBE'); if ([array]::IndexOf($BatLines, ':HVC_FALLBACK_FILE') -ge 0) { $rc += Tramo77 ':HVC_FALLBACK_FILE' '^:HVC_FALLBACK_COPY' }
+$c = Caso77 'compartida' $vm $a @('set "HVC_VMNAME=SRV"', 'set "HVC_EVIDENCE=!D!\ev"', 'goto INI77') $rc "S`r`n" @("srv_1.avhdx|$OutDir\hv77 compartida\comun\srv.vhdx")
+$w = @($c.f.Values); if ($w.Count -ne 3 -or $w -contains 'comun\ajena.vhdx' -or -not ($w -contains 'comun\srv.vhdx') -or -not ($w -contains 'comun\srv_1.avhdx')) { $m77 += 'discos_ajenos' }
+$rm = @(':INI77') + (Tramo77 ':HV_CONS_CMDLET_OK' '^set "hvc_hash_path=') + @('exit 0'); $bm = @('set "HV_VMNAME=SRV"', 'set "HV_FOLDER=SRV"', 'set "HV_EVIDENCE=!D!\ev"', 'goto INI77')
+$c = Caso77 'consolida [2026] Ñandú' @() @('ev\Disks\base.vhdx', 'ev\Disks\base_AB12.avhdx') $bm $rm '' @('base_AB12.avhdx|C:\vm\base.vhdx')
+if ($c.f['Consolidation\SRV_consolidated.vhdx'] -notmatch 'base\.vhdx FUNDIDO ev\\Disks\\base_AB12' -or $c.f['Disks\base.vhdx'] -ne 'ev\Disks\base.vhdx' -or $c.log -notmatch 'Consolidacion completada') { $m77 += 'consolidar_con_corchetes' }
+$c = Caso77 'ilegible' @() @('ev\Disks\base.vhdx', 'ev\Disks\base_AB12.avhdx') $bm $rm '' @('base_AB12.avhdx|ERROR')
+if ($c.log -match 'Consolidacion completada|No hay discos diferenciales' -or $c.log -notmatch 'consolidacion fallida' -or $c.f.ContainsKey('Consolidation\SRV_consolidated.vhdx')) { $m77 += 'padre_ilegible' }
+Report 'F-77' 'Hyper-V con un modulo falso: dos VM con el mismo nombre se rechazan; no se copian configuracion ni discos de otras VM; una VM en pausa vuelve a pausa; la consolidacion admite corchetes y tildes, y un diferencial ilegible no se da por consolidado' ($m77.Count -eq 0) ("8 casos; fallos: [{0}]" -f ($m77 -join ','))
+
+# ---- F-78 Destino en el disco de origen, se llegue como se llegue --------------
+# Rutas a carpetas de esta prueba, dentro de $OutDir. Solo se consulta en que volumen y disco
+# estan (acceso 0): no se escribe en ningun disco fuera de $OutDir.
+$dv = Join-Path $OutDir 'dv78'; $dvR = Join-Path $dv 'maquina ñ'; New-Item -ItemType Directory -Force -Path $dvR, (Join-Path $dv 'otra') | Out-Null
+$dvU = Join-Path $dv 'union'; if (Test-Path -LiteralPath $dvU) { [IO.Directory]::Delete($dvU) }; cmd /c mklink /J "$dvU" "$dvR" | Out-Null
+$dvL = $dvR.Substring(0, 1); $dvUnc = $dvL + '$' + $dvR.Substring(2); $dvDisco = (Get-Partition -DriveLetter $dvL -ErrorAction SilentlyContinue).DiskNumber
+$dvIp = @([Net.Dns]::GetHostAddresses($env:COMPUTERNAME) | Where-Object { $_.AddressFamily -eq 'InterNetwork' } | ForEach-Object { $_.ToString() }) + '127.0.0.3'
+$dvS = ''; foreach ($x in 'Z', 'Y', 'X', 'W', 'V', 'U', 'T', 'Q', 'P') { if (-not $dvS -and -not (Test-Path ($x + ':\'))) { [void](cmd /c "subst ${x}: `"$dvR`" 2>&1"); if ($LASTEXITCODE -eq 0) { $dvS = $x } } }
+$rut78 = @($BatLines[([array]::IndexOf($BatLines, ':ADQ_CHECK_DEST_NOT_SOURCE'))..([array]::IndexOf($BatLines, ':UNIQUE_DIR') - 1)]) + (Get-Routine 'DEST_INSIDE_SRC' 5) + (Get-Routine 'LEN' 2)
+$ini78 = @('chcp 65001 >nul', 'set "PS_AVAILABLE=1"', ('set "DESTVOL_PS1=' + $Root + '\Sistema\lib\dest_volume.ps1"'), ('set "R=' + $dvR + '"'), 'set "DRV_PATH=origen"', ('set "real_idx=' + $dvDisco + '"'))
+$cas78 = @(@('ip', ('\\' + $dvIp[0] + '\' + $dvUnc + '\ev')), @('lo3', ('\\127.0.0.3\' + $dvUnc)), @('punto', ('\\localhost.\' + $dvUnc)), @('v6', ('\\0--1.ipv6-literal.net\' + $dvUnc)), @('subst', ($dvS + ':\ev')), @('union', ($dvU + '\ev')))
+$log78 = Join-Path $OutDir 'harness_log.txt'; Remove-Item -LiteralPath $log78 -Force -ErrorAction SilentlyContinue
+$b78 = @(); foreach ($c in $cas78) { $b78 += @(('set "DEST=' + $c[1] + '"'), 'call :ADQ_CHECK_DEST_NOT_SOURCE', ('echo F_' + $c[0] + '=[!_ADQ_DVS_OK!]')) }
+$b78 += @('set "real_idx=99"', 'call :ADQ_CHECK_DEST_NOT_SOURCE', 'echo F_otro=[!_ADQ_DVS_OK!]', ('set "DRV_LETTER=' + $dvL + '"'), ('set "DEST=' + $dvS + ':\ev"'), 'call :ADQ_CHECK_DEST_NOT_SOURCE', 'echo L_subst=[!_ADQ_DVS_OK!]')
+$c78 = @(('call :DEST_INSIDE_SRC "' + $dvU + '\ev" "!R!"'), 'echo I_union=[!_DIS_IN!]', ('call :DEST_INSIDE_SRC "' + $dv + '\otra" "!R!"'), 'echo I_fuera=[!_DIS_IN!]',
+          ('set "V=' + $dvU + '\ev"'), 'call :DEST_VS_VM V R "Prueba"', 'echo V_dentro=[!_DVM_OK!]', ('set "V=' + $dv + '\otra"'), 'call :DEST_VS_VM V R "Prueba"', 'echo V_fuera=[!_DVM_OK!]')
+$d78 = @(('call :WARN_DEST_SAME_VOLUME "' + $dvS + ':\ev" "' + $dvL + ':" "Prueba"'), 'echo W_subst=[!_WDS_OK!]')
+try {
+    $o78 = (Invoke-Harness 'h_dv78a' ($ini78 + $b78) $rut78) + (Invoke-Harness 'h_dv78b' ($ini78 + $c78) $rut78) + (Invoke-Harness 'h_dv78c' (@($ini78 | Where-Object { $_ -notmatch 'chcp' }) + $d78) $rut78 "N`r`n")
+} finally { if ($dvS) { subst ($dvS + ':') /d }; [IO.Directory]::Delete($dvU) }
+$g78 = ''; if (Test-Path -LiteralPath $log78) { $g78 = [IO.File]::ReadAllText($log78) }
+$m78 = @(); foreach ($x in 'F_ip=0', 'F_lo3=0', 'F_punto=0', 'F_v6=0', 'F_subst=0', 'F_union=0', 'F_otro=1', 'L_subst=0', 'I_union=1', 'I_fuera=', 'V_dentro=0', 'V_fuera=1', 'W_subst=0') { $k, $v = $x.Split('='); if (-not $o78.Contains("$k=[$v]")) { $m78 += $k } }
+if ($g78 -notmatch 'mismo volumen que la VM') { $m78 += 'aviso_volumen_VM' }
+Report 'F-78' 'Destino en el disco de origen: se detecta por la IP propia, 127.0.0.3, "localhost.", ::1, "subst" y union NTFS; tambien dentro de la carpeta de origen o de la VM; otro disco se acepta' ($m78.Count -eq 0) ("14 comprobaciones; fallos: [{0}]" -f ($m78 -join ','))
+
+# ---- F-80 Destino en un disco virtual montado cuyo archivo esta en el disco de origen --
+# No se monta nada (haria falta ser administrador): al lector REAL se le cambia solo la consulta a
+# Windows que dice de que tipo es el disco y donde esta el archivo.
+$p80 = Join-Path $OutDir 'dest_volume_80.ps1'; $t80 = [IO.File]::ReadAllText((Join-Path $Root 'Sistema\lib\dest_volume.ps1'))
+$q80 = "Get-WmiObject -Namespace 'root\Microsoft\Windows\Storage' -Class MSFT_Disk -Filter `"Number=`$n`" -ErrorAction Stop"
+$m80 = @(); if (-not $t80.Contains($q80)) { $m80 += 'sin_consulta' }
+[IO.File]::WriteAllText($p80, $t80.Replace('$cola = @($d.vol)', '$cola = @("FALSO")').Replace('[AmbVol]::Discos($v)', '$(if ($v -eq "FALSO") { 77 } else { [AmbVol]::Discos($v) })').Replace($q80, '$(if ($n -eq 77) { New-Object PSObject -Property @{ BusType = 15; Location = $env:AMB_T_LOC } })'))
+$dv80 = Join-Path $OutDir 'dv80'; New-Item -ItemType Directory -Force -Path $dv80 | Out-Null; $env:AMB_T_LOC = "$dv80\caja.vhdx"; [IO.File]::WriteAllText("$dv80\caja.vhdx", 'x')
+$ini80 = @('set "PS_AVAILABLE=1"', ('set "DESTVOL_PS1=' + $p80 + '"'), 'set "DRV_PATH=origen"', ('set "DEST=' + $dv80 + '\ev"')); $lin80 = @('call :ADQ_CHECK_DEST_NOT_SOURCE', 'echo V=[!_ADQ_DVS_OK!]')
+$log80 = Join-Path $OutDir 'harness_log.txt'; Remove-Item -LiteralPath $log80 -Force -ErrorAction SilentlyContinue
+$o80 = Invoke-Harness 'h_dv80a' ($ini80 + @('set "real_idx=' + $dvDisco + '"') + $lin80) $rut78
+if (-not $o80.Contains('V=[0]') -or $o80 -notmatch 'caja\.vhdx') { $m80 += 'mismo_disco' }
+$o80 = Invoke-Harness 'h_dv80b' ($ini80 + @('set "real_idx=99"') + $lin80) $rut78
+if (-not $o80.Contains('V=[1]')) { $m80 += 'otro_disco' }
+$env:AMB_T_LOC = ''
+$o80 = Invoke-Harness 'h_dv80c' ($ini80 + @('set "real_idx=' + $dvDisco + '"') + $lin80) $rut78 "N`r`n"
+if (-not $o80.Contains('V=[0]') -or $o80 -notmatch 'disco virtual') { $m80 += 'sin_ruta_no' }
+$o80 = Invoke-Harness 'h_dv80d' ($ini80 + @('set "real_idx=' + $dvDisco + '"') + $lin80) $rut78 "S`r`n"
+$g80 = ''; if (Test-Path -LiteralPath $log80) { $g80 = [IO.File]::ReadAllText($log80) }; $env:AMB_T_LOC = $null
+if (-not $o80.Contains('V=[1]') -or $g80 -notmatch 'LIMITACION DE COMPROBACION: el destino') { $m80 += 'sin_ruta_si' }
+Report 'F-80' 'Destino en un VHD montado: bloqueado si su archivo esta en el disco de origen, aceptado si esta en otro, y si Windows no dice donde esta lo confirma el operador' ($m80.Count -eq 0) ("5 comprobaciones; fallos: [{0}]" -f ($m80 -join ','))
+
+# ---- F-79 CTRL+BREAK no acaba en "completada" y lo no sellado se dice ----------
+# El wrapper REAL se lanza en su propia consola oculta con un robocopy lento; un segundo proceso
+# se une a ESA consola y envia el CTRL+BREAK. La consola de quien prueba no recibe nada.
+$w79 = Join-Path $OutDir 'w79'; if (Test-Path -LiteralPath $w79) { Remove-Item -LiteralPath $w79 -Recurse -Force }; New-Item -ItemType Directory -Force -Path $w79 | Out-Null; $m79 = @()
+[IO.File]::WriteAllText("$w79\rompe.ps1", @'
+param([int]$Id)
+Add-Type -Name K -Namespace A -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool FreeConsole(); [DllImport("kernel32.dll")] public static extern bool AttachConsole(uint p); [DllImport("kernel32.dll")] public static extern bool GenerateConsoleCtrlEvent(uint e, uint g);'
+[void][A.K]::FreeConsole(); if (-not [A.K]::AttachConsole([uint32]$Id)) { exit 5 }; [void][A.K]::GenerateConsoleCtrlEvent(1, 0); Start-Sleep -Seconds 2
+'@)
+New-Item -ItemType Directory -Force -Path "$w79\origen" | Out-Null; 1..40 | ForEach-Object { [IO.File]::WriteAllBytes("$w79\origen\$_.bin", (New-Object byte[] 262144)) }
+[IO.File]::WriteAllText("$w79\orden.tmp", "robocopy `"$w79\origen`" `"$w79\copia`" /E /IPG:120 >`"$w79\rbc.txt`" & if errorlevel 8 (exit 1) else (exit 0)`r`n")
+$p79 = Start-Process powershell.exe -PassThru -WindowStyle Hidden -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $Root + '\Sistema\lib\forensic_wrapper.ps1" -CmdFile "' + $w79 + '\orden.tmp" -Description Prueba'); [void]$p79.Handle
+$t79 = 0; while (-not (Test-Path -LiteralPath "$w79\copia\2.bin") -and $t79 -lt 60) { Start-Sleep -Milliseconds 250; $t79++ }; Start-Sleep -Milliseconds 700
+$q79 = Start-Process powershell.exe -PassThru -WindowStyle Hidden -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $w79 + '\rompe.ps1" -Id ' + $p79.Id); [void]$q79.WaitForExit(20000)
+if (-not $p79.WaitForExit(15000)) { [void](taskkill.exe /T /F /PID $p79.Id 2>&1); $m79 += 'no_termina' } elseif ($p79.ExitCode -ne 2) { $m79 += "codigo_$($p79.ExitCode)" }
+$rc79 = ''; if (Test-Path -LiteralPath "$w79\orden.tmp.rc") { $rc79 = [IO.File]::ReadAllText("$w79\orden.tmp.rc") }; if ($rc79 -ne 'INTERRUMPIDO_POR_CTRL_BREAK') { $m79 += "rc_[$rc79]" }; if (@(Get-ChildItem -LiteralPath "$w79\copia" -ErrorAction SilentlyContinue).Count -ge 40) { $m79 += 'copia_entera' }
+# Verificacion de sellos: sesion sin cerrar y lineas posteriores al ultimo sello.
+$l79 = Join-Path $w79 'Logs'; New-Item -ItemType Directory -Force -Path $l79 | Out-Null; $j79 = Join-Path $l79 'Forensic_Journal_Global.log'
+[IO.File]::WriteAllText($j79, "uno`r`n"); $env:AMB_SEAL_FILES = $j79; $js79 = Join-Path $Root 'Sistema\lib\journal_seal.ps1'
+[void](& powershell -NoProfile -ExecutionPolicy Bypass -File $js79 -Mode Seal -LogDir $l79 -Reason 'Adquisicion'); [IO.File]::AppendAllText($j79, "Sello encadenado n.1 emitido`r`ndos`r`ntres`r`n")
+$a79 = Seal-Verify $l79
+[void](& powershell -NoProfile -ExecutionPolicy Bypass -File $js79 -Mode Seal -LogDir $l79 -Reason 'Cierre de sesion (opcion Salir)'); [IO.File]::AppendAllText($j79, "Sello encadenado n.2 emitido`r`n")
+$b79 = Seal-Verify $l79; $env:AMB_SEAL_FILES = $null
+if ($a79.out -notmatch 'no es de cierre' -or $a79.out -notmatch '2 linea\(s\) posteriores' -or $a79.out -notmatch 'CORRECTO') { $m79 += 'sesion_sin_cerrar' }
+if ($b79.out -match '\[NOTA\]' -or $b79.out -notmatch 'CORRECTO') { $m79 += 'sesion_cerrada' }
+Report 'F-79' 'CTRL+BREAK durante una adquisicion real del wrapper: consta como interrumpida, no como completada; Verificar-Sellos avisa de una sesion sin sello de cierre y de las lineas sin sellar' ($m79.Count -eq 0) ("fallos: [{0}]" -f ($m79 -join ','))
+
+# ---- F-81 CTRL+C repetido con la pregunta abierta, y un envoltorio que muere a medias ----------
+# El wrapper REAL en su propia consola oculta; otro proceso se une a ESA consola, manda un CTRL+C,
+# espera a la pregunta, teclea otros dos CTRL+C y contesta. La herramienta escribe un numero cada 0,3 s.
+$w81 = Join-Path $OutDir 'w81'; if (Test-Path -LiteralPath $w81) { Remove-Item -LiteralPath $w81 -Recurse -Force }; New-Item -ItemType Directory -Force -Path $w81 | Out-Null; $m81 = @()
+[IO.File]::WriteAllText("$w81\tic.ps1", "for (`$i = 1; `$i -le 30; `$i++) { [IO.File]::AppendAllText('$w81\tic.log', `"`$i``r``n`"); Start-Sleep -Milliseconds 300 }; exit 3")
+[IO.File]::WriteAllText("$w81\teclas.ps1", @'
+param([int]$Id, [string]$Resp, [string]$Log)
+Add-Type -TypeDefinition @"
+using System; using System.Runtime.InteropServices;
+public static class K81 {
+  [DllImport("kernel32.dll")] public static extern bool FreeConsole();
+  [DllImport("kernel32.dll")] public static extern bool AttachConsole(uint p);
+  [DllImport("kernel32.dll")] public static extern bool SetConsoleCtrlHandler(IntPtr h, bool a);
+  [DllImport("kernel32.dll")] public static extern bool GenerateConsoleCtrlEvent(uint e, uint g);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr CreateFileW(string n, uint a, uint s, IntPtr p, uint d, uint f, IntPtr t);
+  [StructLayout(LayoutKind.Explicit)] public struct REC { [FieldOffset(0)] public ushort t; [FieldOffset(4)] public int down; [FieldOffset(8)] public ushort rep; [FieldOffset(10)] public ushort vk; [FieldOffset(12)] public ushort sc; [FieldOffset(14)] public ushort ch; [FieldOffset(16)] public uint ctl; }
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] public static extern bool WriteConsoleInputW(IntPtr h, REC[] r, uint n, out uint w);
+  public static void Tecla(ushort vk, ushort ch, uint ctl) { IntPtr h = CreateFileW("CONIN$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero); REC[] r = new REC[2]; for (int i = 0; i < 2; i++) { r[i].t = 1; r[i].down = 1 - i; r[i].rep = 1; r[i].vk = vk; r[i].ch = ch; r[i].ctl = ctl; } uint w; WriteConsoleInputW(h, r, 2, out w); }
+}
+"@
+function Tics { if (Test-Path -LiteralPath $Log) { @([IO.File]::ReadAllLines($Log)).Count } else { 0 } }
+[void][K81]::FreeConsole(); if (-not [K81]::AttachConsole([uint32]$Id)) { exit 5 }; [void][K81]::SetConsoleCtrlHandler([IntPtr]::Zero, $true)
+[void][K81]::GenerateConsoleCtrlEvent(0, 0); Start-Sleep -Milliseconds 2000; $a = Tics
+[K81]::Tecla(67, 3, 8); [void][K81]::GenerateConsoleCtrlEvent(0, 0); Start-Sleep -Milliseconds 700; [K81]::Tecla(67, 3, 8); Start-Sleep -Milliseconds 1200; $b = Tics
+[IO.File]::WriteAllText("$Log.parada", "$a $b"); if ($Resp) { [K81]::Tecla([uint16][char]$Resp, [uint16][char]$Resp, 0) }; [K81]::Tecla(13, 13, 0)
+'@)
+foreach ($c in @('continuar', '', 1, '3', 30), @('abortar', 'A', 2, 'ABORTADO_POR_OPERADOR', 0)) {
+    Remove-Item -Path "$w81\tic.log*", "$w81\orden.tmp*" -Force -ErrorAction SilentlyContinue
+    [IO.File]::WriteAllText("$w81\orden.tmp", "powershell -NoProfile -ExecutionPolicy Bypass -File `"$w81\tic.ps1`"`r`n")
+    $p81 = Start-Process powershell.exe -PassThru -WindowStyle Hidden -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $Root + '\Sistema\lib\forensic_wrapper.ps1" -CmdFile "' + $w81 + '\orden.tmp" -Description Prueba'); [void]$p81.Handle
+    $t81 = 0; while (-not (Test-Path -LiteralPath "$w81\tic.log") -and $t81 -lt 80) { Start-Sleep -Milliseconds 250; $t81++ }
+    $q81 = Start-Process powershell.exe -PassThru -WindowStyle Hidden -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $w81 + '\teclas.ps1" -Id ' + $p81.Id + ' -Log "' + $w81 + '\tic.log"' + $(if ($c[1]) { ' -Resp ' + $c[1] })); [void]$q81.WaitForExit(30000)
+    if (-not $p81.WaitForExit(25000)) { [void](taskkill.exe /T /F /PID $p81.Id 2>&1); $m81 += "$($c[0])_no_termina" } elseif ($p81.ExitCode -ne $c[2]) { $m81 += "$($c[0])_codigo_$($p81.ExitCode)" }
+    $rc81 = ''; if (Test-Path -LiteralPath "$w81\orden.tmp.rc") { $rc81 = [IO.File]::ReadAllText("$w81\orden.tmp.rc") }; if ($rc81 -ne $c[3]) { $m81 += "$($c[0])_rc_[$rc81]" }
+    $pa81 = @('x', 'y'); if (Test-Path -LiteralPath "$w81\tic.log.parada") { $pa81 = [IO.File]::ReadAllText("$w81\tic.log.parada").Split(' ') }; if ($pa81[0] -ne $pa81[1]) { $m81 += "$($c[0])_no_se_para_$($pa81 -join '_')" }
+    $n81 = @([IO.File]::ReadAllLines("$w81\tic.log")).Count; Start-Sleep -Milliseconds 1200; $d81 = @([IO.File]::ReadAllLines("$w81\tic.log")).Count
+    if ($d81 -ne $n81) { $m81 += "$($c[0])_herramienta_suelta" }; if ($c[4] -and $d81 -ne $c[4]) { $m81 += "$($c[0])_tics_$d81" }
+}
+# :ACQUIRE LITERAL con un envoltorio que acaba en 0 sin dejar resultado: no puede constar como exito.
+[IO.File]::WriteAllText("$w81\muere.ps1", 'param($CmdFile, $Description, $CmdCodePage, $Lang) exit 0')
+$st81 = @(':TOOL_INVENTORY_ONCE', 'exit /b 0', ':UTCNOW', 'set "%~1=2026-01-01T00:00:00Z"', 'exit /b 0', ':UTCNOW_SEGS', 'set "%~1=0"', 'exit /b 0', ':LOG_CMD', 'echo LC=[%~3] RAW=[!LOG_CMD_RAWRC!]', 'exit /b 0', ':ACQ_JOURNAL', 'echo AJ=[!ACQ_EL!] LR=[!ACQ_LAST_RAWRC!]', 'exit /b 0', ':JOURNAL_SEAL', 'exit /b 0')
+$o81 = Invoke-Harness 'h_muere81' @('set "PS_AVAILABLE=1"', 'set "PS_VER=5"', ('set "WRAPPER_PS1=' + $w81 + '\muere.ps1"'), 'set "CP_ACTIVE="', ('set "ACQ_CMD=' + $w81 + '\orden81.tmp"'), '>"!ACQ_CMD!" echo cmd /d /c exit 0', 'call :ACQUIRE "Prueba" "!ACQ_CMD!"', 'echo RET=[!errorlevel!]') ((Get-Routine 'ACQUIRE' 1) + (Get-Routine 'ACQ_CMD_LARGO' 5) + (Get-Routine 'ACQUIRE_NO_PS' 1) + (Get-Routine 'ACQ_RBC_PREP' 1) + (Get-Routine 'ACQ_RC_MAP' 1) + $st81)
+if (-not $o81.Contains('LC=[1] RAW=[SIN_RESULTADO]') -or -not $o81.Contains('AJ=[1] LR=[SIN_RESULTADO]') -or -not $o81.Contains('RET=[1]')) { $m81 += 'sin_resultado_como_exito' }
+Report 'F-81' 'CTRL+C repetido con la pregunta abierta: la herramienta sigue parada hasta que se contesta, y continuar o abortar acaban con su codigo real; un envoltorio que muere sin dejar resultado no consta como exito' ($m81.Count -eq 0) ("3 casos; fallos: [{0}]" -f ($m81 -join ','))
+
 # ---- F-17 el proyecto no fue modificado por las pruebas ----------------------
 $after = (Get-FileHash $Bat -Algorithm SHA256).Hash
 Report 'F-17' 'Las pruebas no modifican el orquestador del proyecto (hash al inicio = hash al final)' ($after -eq $BatHashInicial) ("inicio={0} fin={1}" -f $BatHashInicial.Substring(0,16), $after.Substring(0,16))

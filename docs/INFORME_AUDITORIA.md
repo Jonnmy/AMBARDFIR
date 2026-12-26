@@ -126,6 +126,14 @@ El 22/12/2026 repasé ese código y encontré fallos que las pruebas no veían (
 [CHANGELOG.md](../CHANGELOG.md)). El más serio: al copiar un solo archivo con `!` en el nombre no se
 copiaba nada y la copia salía COMPLETA. Arreglados y con prueba propia (F-57, F-58, F-60…F-62).
 
+El 26/12/2026 revisé las dos versiones enteras (v3.1.2). En Windows salieron más de cincuenta defectos y
+en Linux unos veinte. Los más serios eran evidencias que se pisaban entre sí, copias incompletas dadas por
+buenas y un destino en el disco de origen que no se detectaba. Después, otra revisión independiente
+de esos arreglos encontró otros diez fallos, y al repetir las pruebas salieron dos más: el CTRL+C repetido
+y una copia de ADB que constaba como buena sin haberse comparado. Todos están arreglados. La lista resumida está en el
+[CHANGELOG.md](../CHANGELOG.md) y las pruebas, F-63…F-81 en Windows y F-56…F-69 en Linux, en
+[INFORME_PRUEBAS.md](INFORME_PRUEBAS.md).
+
 ## Pendiente (está en LIMITACIONES.md)
 Todo esto cambia la forma de adquirir, así que no se toca sin que yo lo autorice:
 - ~~S-04 (hash antes y después del origen en los flujos de un solo disco)~~: corregido el 20/12/2026 para discos (relectura del origen);

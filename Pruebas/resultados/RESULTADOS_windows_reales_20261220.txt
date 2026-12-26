@@ -87,3 +87,21 @@ RW-06e | Clon completo de "VM Ñandú & test" (apagada) | debian12.vdi en Discos
 # Sellos: 10 en la sesion de VirtualBox; journal_seal.ps1 -Mode Verify da CORRECTO en las dos.
 # Observacion: al acabar RW-06d la pantalla sigue explicando como registrar el clon en VirtualBox, aunque antes dice INCOMPLETO.
 # Limpieza: VM "AMB cadena rota" dada de baja y borrada, unidad Q: retirada. "VM Ñandú & test" sigue apagada y con su snapshot.
+
+# ======================================================================================================================
+# Discos virtuales y CTRL+C repetido, 26/12/2026 (v3.1.2)
+# ======================================================================================================================
+# AMBARDFIR.bat SHA-256 25AB94A1B6EBC04D0A957ACC136C5A770DCEFFFE0A0F5E68064D569E05FAD45E. Mismo arnes ConPTY, consola elevada. Origen: VHD de prueba de 64 MiB montado en solo
+#   lectura. Antes de cada imagen se comprobo tipo de bus, tamano y ruta del disco elegido; ningun disco fisico se toco.
+#   SHA-256 del contenido, calculado aparte: 4a3e953ff1a003a39bcccad8f103176681fb7fc571bef21a2832860214030536
+#
+# ID | Objetivo | Resultado medido | Veredicto
+RW-07a | Imagen con dc3dd | 67108864 bytes, 0 sectores ilegibles; relectura ESTADO=COINCIDE; SHA-256 = el calculado aparte | APROBADO
+RW-07b | Imagen con dd | Mismo tamano y SHA-256; relectura ESTADO=COINCIDE | APROBADO
+RW-07c | E01 con ewfacquire | SHA-256 de ewfacquire y de ewfverify = el calculado aparte; relectura ESTADO=COINCIDE | APROBADO
+RW-07d | E01 con FTK Imager | Relectura ESTADO=COINCIDE; ewfverify lanzado aparte: SUCCESS y el mismo SHA-256 | APROBADO
+RW-07e | Nombre de imagen que ya existe | Rechazado; el SHA-256 de la imagen anterior no cambia | APROBADO
+RW-07f | Destino en un VHD montado cuyo archivo esta dentro del disco de origen (VHD dentro de otro VHD) | "BLOQUEADO", nombra el archivo y no crea nada. Con el codigo anterior a los arreglos de ADB y CTRL+C, que no tocan esta parte | APROBADO
+RW-07g | Sellos de las sesiones | journal_seal.ps1 -Mode Verify y verificar_sellos.sh: CORRECTO | APROBADO
+RW-07h (antes) | Copia logica de 6 archivos (7,2 GB decimales) y tres CTRL+C seguidos | El envoltorio murio con codigo 0 a los 2 s, el registro decia "Exito" y robocopy siguio solo 53 s. La comparacion SHA-256 dio 5 discrepancias y la copia quedo PARCIAL | FALLIDO
+RW-07h (despues) | Lo mismo con el arreglo | Tras 8 s sin contestar, robocopy seguia parado en el primer archivo. "Continuar": 6 de 6 COINCIDEN, copia COMPLETA | APROBADO

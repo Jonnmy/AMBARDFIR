@@ -72,6 +72,19 @@ duracion() {
     printf '%02d:%02d:%02d' $((s / 3600)) $((s % 3600 / 60)) $((s % 60))
 }
 
+# es_sha256 <texto> -> 0 si son 64 hex en minusculas.
+es_sha256() { [[ "${1:-}" =~ ^[0-9a-f]{64}$ ]]; }
+# sha256_de <archivo|dispositivo> -> su SHA-256, o NADA (codigo 1) si el calculo no termino: ilegible,
+# error de lectura o cortado con CTRL+C. Quien compare debe tratar "nada" como SIN VERIFICAR, nunca
+# como distinto. Lee por la entrada estandar porque, si el nombre lleva "\" o un salto de linea,
+# sha256sum antepone "\" al hash y la comparacion daria distinto sin serlo.
+sha256_de() {
+    local h
+    h="$({ sha256sum < "$1"; } 2>/dev/null)" || return 1
+    h="${h%% *}"
+    es_sha256 "$h" && printf '%s' "$h"
+}
+
 # ---------------------------------------------------------------------------
 # Identidad del equipo y del operador (cabecera de cada asiento del diario)
 # ---------------------------------------------------------------------------
@@ -218,7 +231,8 @@ validate_dest_dir() {
 # dispositivo. Vacio si no se puede resolver (overlay, 9p, drvfs, red...).
 disk_of_path() {
     local src
-    src="$(findmnt -n -o SOURCE -T "$1" 2>/dev/null | head -n1)"
+    # Con varios montajes en la misma carpeta findmnt los lista todos: el que se ve es el ULTIMO.
+    src="$(findmnt -n -o SOURCE -T "$1" 2>/dev/null | tail -n1)"
     src="${src%%\[*}"
     case "$src" in /dev/*) disk_of_dev "$src" ;; *) printf '' ;; esac
 }
@@ -294,18 +308,31 @@ check_dest_not_source() {
     return 1
 }
 
+# ruta_en_fs <ruta absoluta> -> "mayor:menor:/ruta dentro de su sistema de archivos" (vacio sin findmnt).
+# Una carpeta vista por dos rutas (montaje "bind", o el mismo volumen montado dos veces) da lo mismo.
+ruta_en_fs() {
+    local p="$1" e t r d
+    command -v findmnt >/dev/null 2>&1 || return 0
+    e="$(padre_existente "$p")"
+    t="$(findmnt -n -o TARGET -T "$e" 2>/dev/null | tail -n1)"; r="$(findmnt -n -o FSROOT -T "$e" 2>/dev/null | tail -n1)"
+    d="$(findmnt -n -o MAJ:MIN -T "$e" 2>/dev/null | tail -n1 | tr -d ' ')"
+    [ -n "$t" ] && [ -n "$d" ] && case "$r" in /*) printf '%s:%s%s' "$d" "${r%/}" "${p#"${t%/}"}" ;; esac
+    return 0
+}
 # dest_inside_source <destino> <origen>: 0 si el destino es el origen o esta dentro.
 # Si no se pueden resolver las rutas (sin "realpath -m") se FALLA CERRADO: se trata como dentro.
 dest_inside_source() {
-    local d s
+    local d s fd fs
     d="$(realpath -m -- "$1" 2>/dev/null)"; s="$(realpath -m -- "$2" 2>/dev/null)"
     if [ -z "$d" ] || [ -z "$s" ]; then
         msg_err "No se pudo resolver la ruta real del destino o del origen (realpath -m): se rechaza el destino." "Could not resolve the real path of the destination or source (realpath -m): the destination is rejected."
         log_event "No se pudo resolver con realpath -m el destino $1 o el origen $2: se rechaza el destino por precaucion."
         return 0
     fi
-    [ "$d" = "$s" ] && return 0
+    { [ "$d" = "$s" ] || [ "$s" = / ]; } && return 0
     case "$d/" in "$s"/*) return 0 ;; esac
+    fd="$(ruta_en_fs "$d")"; fs="$(ruta_en_fs "$s")"
+    if [ -n "$fd" ] && [ -n "$fs" ]; then case "${fd%/}/" in "${fs%/}"/*) return 0 ;; esac; fi
     return 1
 }
 
@@ -336,16 +363,24 @@ check_free_space() {
     return 1
 }
 
+# hay_con_prefijo <carpeta> <texto>: 0 si en la carpeta hay algo cuyo nombre empieza por ese texto.
+# Todo va entre comillas menos el * final. "compgen -G" trataba como comodin los [ ] de la ruta, y
+# en un destino como /mnt/caso[1] no se veia la evidencia anterior.
+hay_con_prefijo() {
+    local f
+    for f in "$1/$2"*; do { [ -e "$f" ] || [ -L "$f" ]; } && return 0; done
+    return 1
+}
 # nombre_unico <carpeta> <nombre>: si existe algo con ese nombre (o mismo nombre base),
-# devuelve el nombre con sufijo UTC. NUNCA se sobrescribe una evidencia anterior.
+# devuelve el nombre con sufijo UTC y, si aun coincide (dos en el mismo segundo), un contador.
+# NUNCA se sobrescribe una evidencia anterior.
 nombre_unico() {
-    local dir="$1" n="$2" base ext
+    local dir="$1" n="$2" base ext u i=1
     base="${n%.*}"; ext=''; [ "$base" != "$n" ] && ext=".${n##*.}"
-    if [ -e "$dir/$n" ] || compgen -G "$dir/$base.*" >/dev/null 2>&1; then
-        printf '%s_%s%s' "$base" "$(utcnow COMPACT)" "$ext"
-    else
-        printf '%s' "$n"
-    fi
+    if [ ! -e "$dir/$n" ] && [ ! -L "$dir/$n" ] && ! hay_con_prefijo "$dir" "$base."; then printf '%s' "$n"; return 0; fi
+    u="${base}_$(utcnow COMPACT)"
+    while [ -e "$dir/$u$ext" ] || [ -L "$dir/$u$ext" ]; do i=$((i + 1)); u="${base}_$(utcnow COMPACT)_$i"; done
+    printf '%s%s' "$u" "$ext"
 }
 
 # prefijo_unico <dir> <prefijo>: prefijo libre para un GRUPO de archivos (<prefijo>_x.txt...).
@@ -353,7 +388,7 @@ nombre_unico() {
 # UTC y, si aun coincide, un contador: nunca se sobrescribe evidencia ya sellada.
 prefijo_unico() {
     local dir="$1" p="$2" c i=1
-    _pu_usado() { compgen -G "$dir/${1}_*" >/dev/null 2>&1 || compgen -G "$dir/$1.*" >/dev/null 2>&1 || [ -e "$dir/$1" ]; }
+    _pu_usado() { hay_con_prefijo "$dir" "${1}_" || hay_con_prefijo "$dir" "$1." || [ -e "$dir/$1" ] || [ -L "$dir/$1" ]; }
     _pu_usado "$p" || { printf '%s' "$p"; return 0; }
     c="${p}_$(utcnow COMPACT)"
     while _pu_usado "$c"; do i=$((i + 1)); c="${p}_$(utcnow COMPACT)_$i"; done
@@ -361,4 +396,4 @@ prefijo_unico() {
 }
 
 # Bytes de un dispositivo de bloque (exacto, desde el kernel).
-dev_bytes() { blockdev --getsize64 "$1" 2>/dev/null || cat "/sys/class/block/$(basename "$1")/size" 2>/dev/null | awk '{print $1*512}'; }
+dev_bytes() { blockdev --getsize64 "$1" 2>/dev/null || cat "/sys/class/block/$(basename "$1")/size" 2>/dev/null | awk '{printf "%.0f\n", $1*512}'; }

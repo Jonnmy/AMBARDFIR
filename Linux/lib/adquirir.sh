@@ -145,7 +145,8 @@ acquire_salida() {
 # hash_evidence <objetivo> <FILE|DIR|SEGMENTOS> <informe> <etiqueta> [PARCIAL|NOVERIF]
 # SEGMENTOS: <objetivo> es la ruta base de una imagen EnCase; se hashean todos sus segmentos
 # (<base>.E01 ... .E99, .EAA ...). DIR sobre la carpeta de evidencia excluye su
-# Forensic_Journal.log, que sigue creciendo (lo cubren los sellos).
+# Forensic_Journal.log, que sigue creciendo (lo cubren los sellos). El propio informe se excluye por
+# inodo (-samefile), no por nombre: un archivo de la evidencia que se llame igual se hashea.
 # SHA-256 SIEMPRE (F-09): el operador solo elige si ANADE MD5 y/o SHA-1 (interoperabilidad);
 # no existe la opcion "sin hash". La eleccion (HE_MODO, lista de algoritmos) se reutiliza
 # dentro de la misma operacion; el llamador lo vacia al empezar. Un HE_MODO sin SHA256
@@ -193,7 +194,7 @@ hash_evidence() {
             printf '# Excluido: Forensic_Journal.log (diario que sigue creciendo; lo cubren los sellos).\n' >> "$rep"
         fi
         # Se cuentan los NUL de -print0: un nombre con salto de linea es UN archivo.
-        n_f="$(cd -- "$tgt" 2>/dev/null && find . -type f ! -name "$(basename "$rep")" ! -path "${exj:-/}" -print0 2>/dev/null | tr -cd '\000' | wc -c)"
+        n_f="$(cd -- "$tgt" 2>/dev/null && find . -type f ! -samefile "$rep" ! -path "${exj:-/}" -print0 2>/dev/null | tr -cd '\000' | wc -c)"
     elif [ "$modo" = SEGMENTOS ]; then
         for r in "$tgt".[E-Z][0-9A-Z][0-9A-Z]; do [ -f "$r" ] && segs+=("$r"); done
         n_f="${#segs[@]}"; [ "$n_f" -gt 0 ] || n_f=1
@@ -220,7 +221,7 @@ hash_evidence() {
         printf '# Algoritmo: %s - motor: %s (%s)\n' "$an" "$tool" "$(tool_origin "$tool")" >> "$rep"
         antes="$(hash_contar "$rep")"
         if [ "$modo" = DIR ]; then
-            ( cd -- "$tgt" && find . -type f ! -name "$(basename "$rep")" ! -path "${exj:-/}" -print0 | sort -z | xargs -0 -r "$tool" -- ) >> "$rep" 2>/dev/null
+            ( cd -- "$tgt" && find . -type f ! -samefile "$rep" ! -path "${exj:-/}" -print0 | sort -z | xargs -0 -r "$tool" -- ) >> "$rep" 2>/dev/null
         elif [ "$modo" = SEGMENTOS ]; then
             [ "${#segs[@]}" -gt 0 ] && "$tool" -- "${segs[@]}" >> "$rep" 2>/dev/null
         else

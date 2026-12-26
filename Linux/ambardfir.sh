@@ -150,19 +150,26 @@ verificacion_arranque() {
 }
 
 # ---------------------------------------------------------------------------
-# pedir_destino <var> <por_defecto> <modulo> <BLOQUEAR|AVISAR|-> <origen>
+# pedir_destino <var> <por_defecto> <modulo> <BLOQUEAR|AVISAR|-> <origen> [NO_DENTRO]
 # Bucle unico de destino: 0 cancela (devuelve 1), se valida, se recorta la barra final y
-# se comprueba que no esta en el disco de origen.
+# se comprueba que no esta en el disco de origen. Con NO_DENTRO (el origen es una carpeta que se
+# va a copiar) tampoco puede ser esa carpeta ni estar dentro de ella.
 # ---------------------------------------------------------------------------
 pedir_destino() {
-    local __var="$1" def="$2" mod="$3" modo="$4" src="$5" d
+    local __var="$1" def="$2" mod="$3" modo="$4" src="$5" dentro="${6:-}" d
     while :; do
         preguntar d "Ruta de destino [Enter = $def] (0=cancelar): " "Destination path [Enter = $def] (0=cancel): " "$def"
         [ "$d" = "0" ] || [ -n "${AMB_EOF:-}" ] && return 1
-        # Primero la forma de la ruta y el disco de origen; solo despues se crea la carpeta:
-        # un destino bloqueado no deja ninguna carpeta ni archivo en ese disco.
+        # Primero la forma de la ruta, el origen y su disco; solo despues se crea la carpeta: un
+        # destino rechazado no deja ninguna carpeta ni archivo en la evidencia.
         if ! validate_dest_dir "$d" SIN_CREAR; then msg_err "$VD_WHY" "$VD_WHY"; continue; fi
         trim_dest_slash d
+        if [ "$dentro" = NO_DENTRO ] && dest_inside_source "$d" "$src"; then
+            msg_err "El destino está dentro del origen: la copia se copiaría a sí misma." "The destination is inside the source: the copy would copy itself."
+            [ "$src" = / ] && msg_info "Con / como origen cualquier destino queda dentro: copie por separado las carpetas que necesite (/etc, /home, /var...)." "With / as the source any destination is inside it: copy the folders you need separately (/etc, /home, /var...)."
+            log_event "$mod: destino $d dentro del origen $src. Rechazado sin crear nada; se vuelve a pedir el destino."
+            continue
+        fi
         if [ "$modo" != "-" ] && [ -n "$src" ] && ! check_dest_not_source "$d" "$src" "$mod" "$modo"; then continue; fi
         if ! validate_dest_dir "$d"; then msg_err "$VD_WHY" "$VD_WHY"; continue; fi
         printf -v "$__var" '%s' "$d"
@@ -222,6 +229,8 @@ amb_cierre_senal() {
         seal_track "$LOG_DIR/Forensic_Commands.log"
         ACQ_CPID=''
     fi
+    # Un contenedor en pausa por docker_exportar no puede quedarse congelado en el sistema analizado.
+    [ -n "${DK_PAUSA_ID:-}" ] && docker_reanudar
     if [ -n "${HE_REP:-}" ] && [ -f "$HE_REP" ]; then
         printf '# INCOMPLETO: calculo de hash interrumpido por la senal %s.\n' "$s" >> "$HE_REP"
         seal_track "$HE_REP"

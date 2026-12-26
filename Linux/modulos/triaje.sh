@@ -45,6 +45,7 @@ modulo_triaje() {
     ulog="${out%.tar.gz}.log"
     if [ "$rc" -eq 2 ] && [ "${ACQ_ABORTED:-0}" = 1 ]; then
         msg_warn "Triaje abortado por el operador." "Triage aborted by the operator."
+        [ -n "$out" ] && mark_partial "$EVID_DIR" "$(basename "${out%.tar.gz}")" UAC "$rc" "sistema en ejecucion (perfil $prof)" "?"
         pausa; cerrar_evidencia "Triaje abortado"; return 0
     fi
     if [ -z "$out" ] || [ ! -s "$out" ]; then
@@ -58,6 +59,7 @@ modulo_triaje() {
     if [ "$rc" -ne 0 ]; then
         msg_err "UAC terminó con el código $rc." "UAC exited with code $rc."
         log_event "Triaje UAC PARCIAL: codigo $rc. Contenedor $out." "Triaje_UAC" "PARCIAL"
+        mark_partial "$EVID_DIR" "$(basename "${out%.tar.gz}")" UAC "$rc" "sistema en ejecucion (perfil $prof)" "?"
         hash_evidence "$out" FILE "$out.sha256.txt" "Triaje_UAC" PARCIAL
     elif [ ! -f "$ulog" ]; then
         log_event "Triaje UAC: no se encontro el log de UAC ($ulog); completitud NO verificada." "Triaje_UAC" "NO_VERIFICADO"

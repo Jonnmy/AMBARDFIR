@@ -258,6 +258,12 @@ set "SEAL_PS1=!SYS_DIR!\lib\journal_seal.ps1"
 :: --- [v3.1 - AUD F-05/F-06/F-11/S-04] SHA-256 del ORIGEN: lista previa a la copia
 :: logica, comparacion origen-copia y relectura del disco tras la imagen ---
 set "HASH_PS1=!SYS_DIR!\lib\source_hash.ps1"
+:: --- [v3.1.2] Carpeta de cada caso y evidencia ---
+set "CASEFOLDER_PS1=!SYS_DIR!\lib\case_folder.ps1"
+:: --- [v3.1.2] Volumen y disco reales de una ruta de destino ---
+set "DESTVOL_PS1=!SYS_DIR!\lib\dest_volume.ps1"
+:: --- [v3.1.2] Metadatos de VMware (.vmx, .vmsd, inventario, .vmdk) y del .vbox ---
+set "VMMETA_PS1=!SYS_DIR!\lib\vm_meta.ps1"
 :: Ruta del propio orquestador, para inventariarlo (dentro de una subrutina %~f0
 :: ya no es este archivo sino la etiqueta llamada).
 set "SCRIPT_SELF=%~f0"
@@ -296,6 +302,8 @@ if not defined FORENSIC_IN_CONSOLE if exist "!OPENCONSOLE!" (
 ::    sin aislamiento, el CTRL+C funcionara pero podrá pedir terminar el batch).
 set "PS_FOUND="
 for %%P in (powershell.exe) do if not "%%~$PATH:P"=="" set "PS_FOUND=1"
+set "_NOCTRLC_FALTA="
+if defined PS_FOUND if not exist "!SYS_DIR!\lib\launch_noctrlc.ps1" set "_NOCTRLC_FALTA=1"
 if defined PS_FOUND if exist "!SYS_DIR!\lib\launch_noctrlc.ps1" (
     set "FORENSIC_READY=1"
     powershell -NoProfile -ExecutionPolicy Bypass -File "!SYS_DIR!\lib\launch_noctrlc.ps1" -Bat "%~f0"
@@ -308,6 +316,14 @@ set "FORENSIC_READY=1"
 :AFTER_RELAUNCH
 if not defined FORENSIC_LANG call :ASK_LANG
 call :STARTUP_SCREEN
+
+:: [v3.1.2] Falta un archivo del framework: antes se seguia sin decirlo.
+if defined _NOCTRLC_FALTA (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Sistema\lib\launch_noctrlc.ps1 is missing: CTRL+C may end the framework. Incomplete copy?!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Falta Sistema\lib\launch_noctrlc.ps1: CTRL+C puede cerrar el framework. ¿Copia incompleta?!C_RESET!
+    call :LOG_EVENT "LIMITACION: falta Sistema\lib\launch_noctrlc.ps1. CTRL+C no queda aislado y puede terminar el framework. La copia de la herramienta puede estar incompleta."
+    call :WAIT 4
+)
 
 :MENU_PRINCIPAL
 set "HE_MODO="
@@ -698,9 +714,10 @@ for /f "delims=0123456789" %%a in ("!wb_num!") do goto WB_BADNUM
 :: bloqueo/desbloqueo (bug real detectado en auditoría dinamica).
 call :NEWGUID _wb_guid
 set "_wb_state_file=!TEMP!\forensic_wbstate_!_wb_guid!.tmp"
-powershell -NoProfile -Command "$d=Get-Disk -Number !wb_num! -ErrorAction SilentlyContinue; if($d){Write-Host ('  Disco !wb_num!: '+$d.FriendlyName+'   ReadOnly actual = '+$d.IsReadOnly)}else{Write-Host '  __NOEXISTE__'}" > "!_wb_state_file!" 2>nul
+powershell -NoProfile -Command "$d=Get-Disk -Number !wb_num! -ErrorAction SilentlyContinue; if($d){Write-Host ('  Disco !wb_num!: '+$d.FriendlyName+'   ReadOnly actual = '+$d.IsReadOnly); if($d.IsSystem -or $d.IsBoot){Write-Host '  __SISTEMA__'}}else{Write-Host '  __NOEXISTE__'}" > "!_wb_state_file!" 2>nul
 set "wb_state="
-for /f "usebackq delims=" %%S in ("!_wb_state_file!") do set "wb_state=%%S"
+set "wb_sis="
+for /f "usebackq delims=" %%S in ("!_wb_state_file!") do if "%%S"=="  __SISTEMA__" (set "wb_sis=1") else (set "wb_state=%%S")
 del "!_wb_state_file!" >nul 2>&1
 echo !wb_state! | findstr "__NOEXISTE__" >nul 2>&1
 if not errorlevel 1 goto WB_BADNUM
@@ -741,6 +758,15 @@ goto MENU_PRINCIPAL
 
 :WB_LOCK
 echo.
+:: [v3.1.2] El disco desde el que corre este Windows no se bloquea: dejaria el equipo sin
+:: poder escribir, y no es un medio que se este protegiendo.
+if defined wb_sis (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Disk !wb_num! is the system or boot disk of THIS computer: it is not blocked.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] El disco !wb_num! es el de sistema o arranque de ESTE equipo: no se bloquea.!C_RESET!
+    call :LOG_EVENT "WriteBlocker: peticion de bloquear el disco !wb_num! RECHAZADA: es el disco de sistema o de arranque de este equipo."
+    pause
+    goto MENU_WRITEBLOCK
+)
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Disk !wb_num! will be marked as READ-ONLY.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Se marcara el disco !wb_num! como SOLO LECTURA.!C_RESET!
 set "wb_cf="
@@ -813,7 +839,7 @@ goto MENU_WRITEBLOCK
 :: anuncia sin comprobar deja al operador creyendo que puede escribir donde no
 :: puede, y la entrada de cadena de custodia afirmaria un cambio que no ocurrio.
 call :WB_READ_STATE
-if /I "!wb_ro!"=="True" goto WB_UNLOCK_UNCONFIRMED
+if /I not "!wb_ro!"=="False" goto WB_UNLOCK_UNCONFIRMED
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Disk !wb_num! read-only flag removed - checked: IsReadOnly=!wb_ro!.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Disco !wb_num! sin marca de solo lectura - comprobado: IsReadOnly=!wb_ro!.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Identity: !wb_id!!C_RESET!
@@ -823,11 +849,11 @@ pause
 goto MENU_WRITEBLOCK
 
 :WB_UNLOCK_UNCONFIRMED
-if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Set-Disk reported success but IsReadOnly is still True: the change!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Set-Disk devolvió éxito pero IsReadOnly sigue en True: el cambio!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] did NOT take effect. The disk stays flagged read-only.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] NO surtió efecto. El disco sigue marcado como solo lectura.!C_RESET!
-call :LOG_EVENT "WriteBlocker: disco !wb_num! [!wb_id!] - Set-Disk devolvio exito pero la relectura da IsReadOnly=True: el desbloqueo NO surtio efecto."
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Set-Disk returned success but re-reading gives IsReadOnly=!wb_ro!: the unlock is!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Set-Disk devolvió éxito pero la relectura da IsReadOnly=!wb_ro!: el desbloqueo!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] NOT confirmed. Do not assume the disk accepts writes.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] NO está acreditado. No dé por hecho que el disco admite escrituras.!C_RESET!
+call :LOG_EVENT "WriteBlocker: disco !wb_num! [!wb_id!] - Set-Disk devolvio exito pero la relectura da IsReadOnly=!wb_ro!: desbloqueo NO acreditado."
 pause
 goto MENU_WRITEBLOCK
 
@@ -1143,7 +1169,10 @@ if "!RAM_TOOL!"=="WinPmem86" (
 if "!RAM_EL!"=="2" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Dump aborted by the user. Returning to the Main Menu.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Volcado abortado por el usuario. Volviendo al Menú Principal.!C_RESET!
-    call :LOG_EVENT "Volcado de RAM abortado por el usuario (CTRL+C)."
+    set "_ram_filesize=0"
+    if exist "!DEST!\!MEM_NAME!" for %%F in ("!DEST!\!MEM_NAME!") do set "_ram_filesize=%%~zF"
+    call :LOG_EVENT "Volcado de RAM abortado por el usuario (CTRL+C). Bytes escritos hasta el aborto: !_ram_filesize!."
+    call :MARK_PARTIAL "!DEST!\!MEM_NAME!" "Volcado de RAM"
     pause
     goto MENU_PRINCIPAL
 )
@@ -1159,6 +1188,7 @@ if not exist "!DEST!\!MEM_NAME!" (
 
 :: Verificar que el volcado no es un archivo vacio (WinPmem/DumpIt pueden crear archivo y salir con 0 al fallar)
 set "_ram_filesize=0"
+set "_ram_hm="
 for %%F in ("!DEST!\!MEM_NAME!") do set "_ram_filesize=%%~zF"
 if "!_ram_filesize!"=="0" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The dump is an empty file: the tool created the file but wrote no data.!C_RESET!
@@ -1189,7 +1219,20 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] A gap is normal (reserved MMIO ra
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Una diferencia es normal (rangos reservados de MMIO). Una diferencia!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] truncated dump: compare both figures before relying on it.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] GRANDE puede indicar un volcado truncado: contraste ambas cifras.!C_RESET!
-call :LOG_EVENT "Volcado de RAM: !_ram_filesize! bytes capturados / !_ram_installed! bytes de RAM declarada por el sistema. La diferencia es esperable por rangos reservados de MMIO; se registra la cifra y la interpretacion queda para el analisis."
+call :LOG_EVENT "Volcado de RAM: !_ram_filesize! bytes capturados / !_ram_installed! bytes de RAM declarada por el sistema."
+:: [v3.1.2] Un volcado RAW recorre el espacio fisico y no baja de la RAM visible. Con menos del
+:: 95% se trata como truncado, aunque la herramienta termine con codigo 0. En millones de
+:: bytes, porque las cuentas de cmd son de 32 bits.
+set "_ram_a=!_ram_filesize:~0,-6!"
+set "_ram_b=!_ram_installed:~0,-6!"
+if not defined _ram_a set "_ram_a=0"
+if not defined _ram_b set "_ram_b=0"
+set /a "_ram_min=_ram_b/100*95"
+if !_ram_a! GEQ !_ram_min! goto RAMCHK_END
+set "_ram_hm=PARCIAL"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The dump is clearly SMALLER than the RAM of this system: it is probably TRUNCATED.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] El volcado es claramente MENOR que la RAM de este equipo: probablemente está TRUNCADO.!C_RESET!
+call :LOG_EVENT "VOLCADO DE RAM POSIBLEMENTE TRUNCADO: !_ram_filesize! bytes son menos del 95% de los !_ram_installed! que declara el sistema. No se declara completo."
 goto RAMCHK_END
 :RAMCHK_UNKNOWN
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Installed RAM could not be read: dump completeness NOT contrasted.!C_RESET!
@@ -1203,12 +1246,14 @@ call :LOG_EVENT "LIMITACION: no se pudo obtener la RAM declarada por el sistema 
 :: (y se ofrece su hash) porque es lo unico capturado de una memoria volatil,
 :: pero el diario dice lo que es.
 if not "!RAM_EL!"=="0" goto RAMCHK_TOOLERR
+if defined _ram_hm goto RAMCHK_HASH
 :: Marca de sesion para el guardian de orden de volatilidad de :ADQ_SRC_STATE: si
 :: hay volcado de RAM, imagenar el disco despues ya sigue el orden de RFC 3227.
 set "RAM_DUMP_DONE=1"
 call :LOG_EVENT "Volcado de RAM completado: !DEST!\!MEM_NAME!"
 goto RAMCHK_HASH
 :RAMCHK_TOOLERR
+set "_ram_hm=PARCIAL"
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The tool returned an ERROR ^(code !RAM_EL!^): the dump may be INCOMPLETE.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] La herramienta devolvio ERROR ^(codigo !RAM_EL!^): el volcado puede estar INCOMPLETO.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] It is kept and can be hashed, but it must NOT be reported as a complete dump.!C_RESET!
@@ -1217,7 +1262,10 @@ call :LOG_EVENT "VOLCADO DE RAM CON ERROR: la herramienta termino con codigo !RA
 :RAMCHK_HASH
 
 :: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
-call :HASH_EVIDENCE FILE "!DEST!\!MEM_NAME!" "" "!DEST!\!MEM_NAME!_hashes.txt" "VolcadoRAM"
+set "_ram_out=!DEST!\!MEM_NAME!"
+if defined _ram_hm call :MARK_PARTIAL "!_ram_out!" "Volcado de RAM"
+if defined _ram_hm if defined _MP_NEW set "_ram_out=!_MP_NEW!"
+call :HASH_EVIDENCE FILE "!_ram_out!" "" "!DEST!\!MEM_NAME!_hashes.txt" "VolcadoRAM" "!_ram_hm!"
 pause
 goto MENU_VOLCADO
 
@@ -1359,6 +1407,10 @@ if /i not "!FORENSIC_LANG!"=="EN" set /p log_drv="!C_PROMPT!Unidad o ruta: !C_RE
 if defined log_drv set "log_drv=!log_drv:"=!"
 if "!log_drv!"=="0" goto MENU_ADQUISICION
 if "!log_drv!"=="" goto ADQ_LOG_DRIVES
+:: [v3.1.2] "C:\carpeta\" acababa en doble barra y robocopy o la verificacion fallaban.
+for /L %%i in (1,1,4) do if defined log_drv set "log_drv=!log_drv:\\=\!"
+if "!log_drv:~-1!"=="\" set "log_drv=!log_drv:~0,-1!"
+if not defined log_drv goto ADQ_LOG_DRIVES
 
 :: Si es ruta completa: carácter en posición 2 es \ (Ej: C:\algo)
 if "!log_drv:~2,1!"=="\" goto ADQ_LOG_FULLPATH
@@ -1523,7 +1575,7 @@ if "!LOG_SRC_TYPE!"=="FOLDER" if defined _DIS_IN (
     call :LOG_EVENT "*"
     goto ADQ_LOG_DEST_ASK
 )
-call :WARN_DEST_SAME_VOLUME "!LOG_DEST!" "!LOG_SRC:~0,2!" "Copia logica"
+call :WARN_DEST_SAME_VOLUME "!LOG_DEST!" "!LOG_SRC:~0,2!" "Copia logica" LOG_SRC
 if not "!_WDS_OK!"=="1" goto ADQ_LOG_DEST_ASK
 set "LOG_DEST=!LOG_DEST!\Windows\AdquisicionLogica"
 if not exist "!LOG_DEST!" mkdir "!LOG_DEST!" 2>nul
@@ -1731,7 +1783,9 @@ if "!RBC_ERR!"=="0" set "_rbc_causa=robocopy termino sin error, pero la comparac
 >"!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt" echo COPIA LOGICA PARCIAL - !_rbc_causa!.
 >>"!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt" echo Origen : !LOG_SRC_Q!
 >>"!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt" echo Destino: !LOG_COPY_DEST!
->>"!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt" echo Los archivos que NO se copiaron figuran como FAILED/ERROR en: !RBC_LOG!
+if "!RBC_ERR!"=="2" >>"!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt" echo El archivo que se copiaba al cortar puede tener su longitud completa y el contenido a medias: robocopy reserva el tamano antes de escribir.
+if "!RBC_ERR!"=="2" >>"!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt" echo Ese archivo y los que faltan constan en la comparacion SHA-256, no en el log de robocopy: !RBC_LOG!
+if not "!RBC_ERR!"=="2" >>"!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt" echo Los archivos que NO se copiaron figuran como ERROR en: !RBC_LOG!
 >>"!LOG_DEST!\!LOG_NAME!_COPIA_PARCIAL.txt" echo Comparacion SHA-256 origen-copia: !RBC_STATE! - discrepancias: !RBC_NDISC! - detalle: !RBC_CMP!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The copy is PARTIAL. Files already copied remain in the destination and!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La copia es PARCIAL. Lo ya copiado permanece en el destino y!C_RESET!
@@ -2651,10 +2705,12 @@ goto MENU_ADQUISICION
 :CHECK_ADQ
 :: errorlevel se conserva tras 'goto'; 2 = adquisición ABORTADA por el usuario.
 set "ADQ_EL=!errorlevel!"
+set "_AMP_WHY="
 if "!ADQ_EL!"=="2" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Acquisition aborted by the user. Returning to Main Menu.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Adquisición abortada por el usuario. Volviendo al Menú Principal.!C_RESET!
     call :LOG_EVENT "Adquisicion de disco abortada por el usuario (CTRL+C)."
+    set "_AMP_WHY= Abortada por el operador."
     call :ADQ_MARK_PARTIAL
     pause
     goto MENU_PRINCIPAL
@@ -2667,26 +2723,23 @@ if not "!ADQ_EL!"=="0" goto CHECK_ADQ_ERROR
 :: de RAM si comprobaba el tamano; el de disco, no.
 call :CHECK_ADQ_COMPLETENESS
 call :LOG_EVENT "Adquisicion de disco finalizada con codigo 0. Estado del origen: !ADQ_SRC_STATE_TXT!"
-:: [v3.1 - AUD F-11/S-04] Relectura del origen y comparacion ANTES del hash: un DISTINTO
-:: (o una transferencia dd no verificable) llega a :HASH_EVIDENCE por _CAC_HMODE.
+:: [v3.1.2] Todo lo que puede desmentir la imagen se mira ANTES del hash: sectores
+:: ilegibles, relectura del origen y verificacion propia de cada herramienta. Cada paso
+:: deja su veredicto en _CAC_HMODE, que viaja como sexto argumento de :HASH_EVIDENCE:
+:: PARCIAL (no es una copia completa) manda siempre sobre NOVERIF (no se pudo comprobar).
+:: Antes ewfverify, el log de ewfacquire y el contraste de dc3dd se miraban cuando la
+:: pantalla ya habia dicho "La adquisicion ha finalizado correctamente".
+call :ADQ_SECTORES
 call :ADQ_SRC_REREAD
-:: [v3.1 - AUD N4] Con la imagen vacia, ausente o de tamano distinto al del origen, el
-:: hash se presentaba igualmente con "La adquisicion ha finalizado correctamente".
-:: :CHECK_ADQ_COMPLETENESS deja el estado en _CAC_HMODE (PARCIAL / NOVERIF / vacio)
-:: y viaja como sexto argumento de :HASH_EVIDENCE.
-if defined _CAC_HMODE call :LOG_EVENT "Adquisicion de disco NO declarada completa: la comprobacion de completitud la clasifica como !_CAC_HMODE! (ver el asiento anterior). El hash que sigue acredita estos archivos, no una imagen completa del origen."
+if "!ADQ_TOOL!"=="dc3dd" call :VERIFY_DC3DD
+if "!ADQ_TOOL!"=="ewf" call :EWF_VERIFY
+if "!ADQ_TOOL!"=="ftk" call :FTK_POSTLOG
+if "!_CAC_HMODE!"=="PARCIAL" call :ADQ_MARK_PARTIAL
+if "!_CAC_HMODE!"=="PARCIAL" call :LOG_EVENT "Adquisicion de disco NO completa (PARCIAL).!_AMP_WHY! El hash que sigue acredita estos archivos, no una copia completa del origen."
+if "!_CAC_HMODE!"=="NOVERIF" call :LOG_EVENT "Adquisicion de disco SIN VERIFICAR: no se pudo comprobar que la imagen este completa o sea fiel al origen (ver los asientos anteriores). El hash que sigue acredita estos archivos tal cual quedaron."
 echo.
 call :HASH_EVIDENCE FOLDER "!DEST!" "!IMG_NAME!.*" "!DEST!\!IMG_NAME!_Hashes.txt" "Adquisicion_Disco" "!_CAC_HMODE!"
-if "!ADQ_TOOL!"=="dc3dd" call :VERIFY_DC3DD
-:: ftkimager deja un informe propio junto a la imagen (<imagen>.txt) con los MD5 y SHA1
-:: que calculo durante la adquisicion y el resultado de --verify. Es un artefacto de la
-:: herramienta y forma parte del expediente: se referencia en el diario para que quede
-:: localizable, en vez de quedar suelto y sin mencion en ninguna parte.
-if "!ADQ_TOOL!"=="ftk" if exist "!DEST!\!IMG_NAME!!ext_real!.txt" call :LOG_EVENT "Informe propio de ftkimager disponible en !DEST!\!IMG_NAME!!ext_real!.txt: contiene los MD5/SHA1 que la herramienta calculo durante la adquisicion y el resultado de --verify, tal como los declara ella misma."
-if "!ADQ_TOOL!"=="ewf" call :EWF_POSTLOG
-if "!ADQ_TOOL!"=="ewf" call :EWF_VERIFY
-:: [v3.1 - AUD N3] El informe de verificacion se escribe DESPUES del sello de la
-:: adquisicion: se emite un sello que ya lo cubre.
+:: [v3.1 - AUD N3] El informe de verificacion no entra en el patron del hash: lleva su sello.
 if exist "!DEST!\!IMG_NAME!_VERIFICACION.txt" call :JOURNAL_SEAL "Tras la verificacion de la imagen de disco" "!DEST!\!IMG_NAME!_VERIFICACION.txt"
 pause
 goto MENU_PRINCIPAL
@@ -2695,11 +2748,84 @@ goto MENU_PRINCIPAL
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] There was an error or the process was interrupted. Code: !ADQ_EL!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Hubo un error o el proceso fue interrumpido. Código: !ADQ_EL!!C_RESET!
 call :LOG_EVENT "Error: Fallo o interrupcion durante la adquisicion de disco. Codigo: !ADQ_EL!"
+call :ADQ_SECTORES
 call :ADQ_MARK_PARTIAL
 call :ADQ_RETRY_NEWNAME
 pause
 if not "!_ARN_OK!"=="1" goto MENU_ADQUISICION
 goto ADQ_HERRAMIENTAS
+
+:: ---------------------------------------------------------------------------
+:: [v3.1.2] ADQ_SECTORES - sectores del origen que la herramienta no pudo leer.
+:: dc3dd, ewfacquire y ftkimager siguen adelante, escriben CEROS en su lugar y pueden
+:: terminar con codigo 0 y con el tamano correcto: solo lo dice su log. Una imagen asi
+:: no es una copia completa, coincidan o no los hashes. Deja el detalle en _ADQ_BAD
+:: (vacio = ninguno) y _CAC_HMODE=PARCIAL. dd no los rellena: se para, y lo delata el
+:: tamano. Subrutina PLANA.
+:: ---------------------------------------------------------------------------
+:ADQ_SECTORES
+set "_ADQ_BAD="
+if "!ADQ_TOOL!"=="dc3dd" call :DC3DD_SECTORES
+if "!ADQ_TOOL!"=="ewf" call :EWF_POSTLOG
+if "!ADQ_TOOL!"=="ftk" call :FTK_SECTORES
+if not defined _ADQ_BAD exit /b 0
+set "_CAC_HMODE=PARCIAL"
+set "_AMP_WHY=!_AMP_WHY! Sectores del origen ilegibles, a cero en la imagen: !_ADQ_BAD!."
+exit /b 0
+
+:: Los hashes de dc3dd coinciden POR CONSTRUCCION en este caso (el flujo que hasheo ya
+:: llevaba los ceros). Lo anota como "   N bad sectors replaced by zeros" (literal de la
+:: tabla de cadenas del binario 7.2.646, y medido); la linea solo aparece si los hubo.
+:DC3DD_SECTORES
+set "_vd_bad="
+if exist "!DEST!\!IMG_NAME!.log" for /f "usebackq tokens=1" %%B in (`findstr /c:"bad sectors replaced by zeros" ^<"!DEST!\!IMG_NAME!.log"`) do if not defined _vd_bad set "_vd_bad=%%B"
+if "!_vd_bad!"=="0" set "_vd_bad="
+if defined _vd_bad set "_ADQ_BAD=!_vd_bad! sectores"
+exit /b 0
+
+:: ftkimager los lista en su informe: "The following sector(s) on the source drive could
+:: not be read" (literal de la tabla de cadenas del binario 3.1.1).
+:FTK_SECTORES
+if not exist "!DEST!\!IMG_NAME!!ext_real!.txt" exit /b 0
+<"!DEST!\!IMG_NAME!!ext_real!.txt" findstr /i /c:"could not be read" >nul 2>&1
+if errorlevel 1 exit /b 0
+set "_ADQ_BAD=lista en !IMG_NAME!!ext_real!.txt"
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] ftkimager could NOT read some source sectors and replaced them with ZEROS.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] ftkimager NO pudo leer algunos sectores del origen y los sustituyó por CEROS.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The image does NOT reproduce the source there. List: !DEST!\!IMG_NAME!!ext_real!.txt!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La imagen NO reproduce el origen en esas zonas. Lista: !DEST!\!IMG_NAME!!ext_real!.txt!C_RESET!
+call :LOG_EVENT "SECTORES ILEGIBLES: ftkimager declara en !DEST!\!IMG_NAME!!ext_real!.txt sectores del origen que no pudo leer y que sustituyo por ceros. La imagen NO reproduce el origen en esos sectores."
+exit /b 0
+
+:: ---------------------------------------------------------------------------
+:: [v3.1.2] FTK_POSTLOG - resultado de "--verify" en el informe propio de ftkimager
+:: (<imagen>.txt). Antes solo se citaba: una verificacion FALLIDA no cambiaba nada.
+:: Medido con 3.1.1: "MD5 checksum: ... : verified"; con la imagen alterada, ": FAILED".
+:: Sin ninguna de las dos la imagen queda SIN VERIFICAR. Subrutina PLANA.
+:: ---------------------------------------------------------------------------
+:FTK_POSTLOG
+set "_fp_rep=!DEST!\!IMG_NAME!!ext_real!.txt"
+if not exist "!_fp_rep!" goto FP_NOVER
+<"!_fp_rep!" findstr /i /c:"image is incomplete" /c:": FAILED" >nul 2>&1
+if not errorlevel 1 goto FP_FAIL
+<"!_fp_rep!" findstr /c:": verified" >nul 2>&1
+if errorlevel 1 goto FP_NOVER
+call :LOG_EVENT "ftkimager --verify: la imagen releida coincide con lo que la herramienta leyo del origen (MD5 y SHA1 'verified'). Informe propio: !_fp_rep!"
+exit /b 0
+:FP_FAIL
+set "_CAC_HMODE=PARCIAL"
+set "_AMP_WHY=!_AMP_WHY! El informe de ftkimager declara la imagen incompleta o con la verificacion FALLIDA."
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The ftkimager report says the image is incomplete or does NOT verify. See !_fp_rep!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] El informe de ftkimager dice que la imagen está incompleta o NO verifica. Vea !_fp_rep!!C_RESET!
+call :LOG_EVENT "ftkimager: su informe !_fp_rep! declara la imagen incompleta o con la verificacion FALLIDA. NO debe presentarse como imagen integra."
+exit /b 0
+:FP_NOVER
+if not defined _CAC_HMODE set "_CAC_HMODE=NOVERIF"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The ftkimager report has no --verify result: the image has NOT been verified.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] El informe de ftkimager no trae el resultado de --verify: la imagen NO se ha verificado.!C_RESET!
+call :LOG_EVENT "ftkimager: sin resultado de --verify en !_fp_rep!. La imagen queda SIN VERIFICAR."
+exit /b 0
 
 :: ---------------------------------------------------------------------------
 :: [v3.1 - AUD F-11 / S-04] ADQ_SRC_REREAD - relectura del ORIGEN tras la imagen.
@@ -2712,8 +2838,8 @@ goto ADQ_HERRAMIENTAS
 :: dc3dd, ewfacquire y ftkimager se ofrece con S por defecto.
 :: Con el origen VIVO releer no reproduce lo leido: en dd la transferencia queda NO
 :: VERIFICABLE (NOVERIF); en las demas rige la verificacion propia de la herramienta.
-:: DISTINTO -> _CAC_HMODE=PARCIAL y testigo :ADQ_MARK_PARTIAL; dd no verificado ->
-:: NOVERIF; nunca rebaja un PARCIAL ya fijado. Resultado en _ASR_RES (COINCIDE,
+:: DISTINTO -> _CAC_HMODE=PARCIAL (el testigo lo deja :CHECK_ADQ); dd no verificado ->
+:: NOVERIF; nunca rebaja un PARCIAL ya fijado. Con sectores ilegibles no se relee. Resultado en _ASR_RES (COINCIDE,
 :: DISTINTO, NOVERIF, VIVO, OMITIDA). Informe !IMG_NAME!_RELECTURA_ORIGEN.txt, sellado
 :: via ACQ_TOOL_LOG. La ruta del origen viaja por entorno (P-04). Subrutina PLANA.
 :: ---------------------------------------------------------------------------
@@ -2724,6 +2850,7 @@ set "_asr_img="
 set "_asr_ref="
 set "_asr_kind="
 set "_asr_estado="
+if defined _ADQ_BAD goto ASR_BADSEC
 if "!ADQ_TOOL!"=="dd" goto ASR_DD
 :: Sin estado declarado (ADQ_SRC_LIVE vacio) se trata como VIVO: nunca se presume estatico.
 if not "!ADQ_SRC_LIVE!"=="0" goto ASR_LIVE_TOOL
@@ -2786,6 +2913,8 @@ if "!_asr_estado!"=="DISTINTO" goto ASR_DIFF
 goto ASR_NOVER
 :ASR_EQ
 set "_ASR_RES=COINCIDE"
+:: Con el tamano del origen desconocido, haberlo releido entero e igual lo suple.
+if defined _CAC_NOSRC if "!_CAC_HMODE!"=="NOVERIF" set "_CAC_HMODE="
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] SOURCE RE-READ MATCHES: SHA-256 !_asr_so!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] LA RELECTURA DEL ORIGEN COINCIDE: SHA-256 !_asr_so!!C_RESET!
 call :LOG_EVENT "RELECTURA DEL ORIGEN COINCIDENTE (!ADQ_TOOL!): el origen !DRV_PATH! releido completo da SHA-256 !_asr_so!, igual a la imagen (!_asr_si!) y/o al hash de la herramienta (!_asr_rf!). Estado del origen: !ADQ_SRC_STATE_TXT!. Informe: !_asr_rep!"
@@ -2793,10 +2922,10 @@ goto ASR_END
 :ASR_DIFF
 set "_ASR_RES=DISTINTO"
 set "_CAC_HMODE=PARCIAL"
+set "_AMP_WHY=!_AMP_WHY! La relectura del origen no coincide con la imagen o con el hash de la herramienta."
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] SOURCE RE-READ DOES NOT MATCH the image/tool hash. NOT a faithful copy. See !_asr_rep!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] LA RELECTURA DEL ORIGEN NO COINCIDE con la imagen o el hash de la herramienta. NO es copia fiel. Vea !_asr_rep!!C_RESET!
 call :LOG_EVENT "RELECTURA DEL ORIGEN DISTINTA (!ADQ_TOOL!): SHA-256 del origen releido=!_asr_so!, imagen=!_asr_si!, herramienta=!_asr_rf!. La imagen NO se presenta como copia fiel del origen: se marca PARCIAL. Estado del origen: !ADQ_SRC_STATE_TXT!. Informe: !_asr_rep!"
-call :ADQ_MARK_PARTIAL
 goto ASR_END
 :ASR_NOVER
 set "_ASR_RES=NOVERIF"
@@ -2824,6 +2953,10 @@ goto ASR_END
 set "_ASR_RES=NOVERIF"
 if "!ADQ_TOOL!"=="dd" if not defined _CAC_HMODE set "_CAC_HMODE=NOVERIF"
 call :LOG_EVENT "LIMITACION: sin PowerShell (o sin !HASH_PS1!) no se puede releer el origen !DRV_PATH! para compararlo con la imagen (!ADQ_TOOL!)."
+goto ASR_END
+:ASR_BADSEC
+set "_ASR_RES=OMITIDA"
+call :LOG_EVENT "Relectura del origen no realizada (!ADQ_TOOL!): el origen tiene sectores ilegibles (!_ADQ_BAD!) y la lectura se pararia en el primero. La imagen ya queda como PARCIAL."
 goto ASR_END
 :ASR_DECLINED
 set "_ASR_RES=OMITIDA"
@@ -2891,13 +3024,15 @@ set "_amp_t=!DEST!\!IMG_NAME!_PARCIAL_!_amp_ts!.txt"
 >"!_amp_t!" echo ADQUISICION INCOMPLETA - estos archivos NO son una imagen completa del origen.
 >>"!_amp_t!" echo Herramienta: !ADQ_TOOL! - codigo de salida: !ADQ_EL! - testigo creado: !_amp_ts! !_amp_tz!
 >>"!_amp_t!" echo Origen: !DRV_PATH! - tamano del origen informado: !SRC_SIZE! bytes
+if defined _AMP_WHY >>"!_amp_t!" echo Motivo:!_AMP_WHY!
 >>"!_amp_t!" echo Archivos que dejo la herramienta en ese momento, sin renombrar ni modificar:
 for %%F in ("!DEST!\!IMG_NAME!.*") do >>"!_amp_t!" echo   %%~nxF - %%~zF bytes
 >>"!_amp_t!" echo Si despues se repitio la adquisicion en esta carpeta, el diario Forensic_Journal.log
->>"!_amp_t!" echo indica que intento termino bien. El motivo del fallo esta en el log de la herramienta.
+>>"!_amp_t!" echo indica que intento termino bien. El detalle del fallo esta en el log de la herramienta.
+if defined LOG_DIR if exist "!LOG_DIR!\" >>"!LOG_DIR!\Forensic_Seal_Files.lst" echo(!_amp_t!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The files left by the tool were marked INCOMPLETE: !_amp_t!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Los archivos que dejo la herramienta quedan marcados como INCOMPLETOS: !_amp_t!!C_RESET!
-call :LOG_EVENT "Imagen de disco INCOMPLETA: la herramienta !ADQ_TOOL! termino con codigo !ADQ_EL! y dejo archivos !IMG_NAME!.* en !DEST!. No se renombran ni se tocan; testigo: !_amp_t!"
+call :LOG_EVENT "Imagen de disco INCOMPLETA: la herramienta !ADQ_TOOL! termino con codigo !ADQ_EL! y dejo archivos !IMG_NAME!.* en !DEST!.!_AMP_WHY! No se renombran ni se tocan; testigo: !_amp_t!"
 exit /b 0
 
 :: ---------------------------------------------------------------------------
@@ -2915,8 +3050,11 @@ exit /b 0
 :: etiqueta del formato elegido y no el nombre en disco (ver :DO_FTK).
 set "_cac_img="
 :: [v3.1 - AUD N4] _CAC_HMODE = sexto argumento de :HASH_EVIDENCE: PARCIAL (vacia o
-:: tamano distinto), NOVERIF (imagen no localizada) o vacio (sin incidencias).
+:: tamano distinto), NOVERIF (imagen no localizada o tamano del origen desconocido) o
+:: vacio (sin incidencias). _CAC_TXT = la misma conclusion en una linea, para informes.
 set "_CAC_HMODE="
+set "_CAC_NOSRC="
+set "_CAC_TXT="
 if exist "!DEST!\!IMG_NAME!.dd" set "_cac_img=!DEST!\!IMG_NAME!.dd"
 if not defined _cac_img if defined ext_real if exist "!DEST!\!IMG_NAME!!ext_real!" set "_cac_img=!DEST!\!IMG_NAME!!ext_real!"
 if not defined _cac_img if defined ext_out if exist "!DEST!\!IMG_NAME!!ext_out!" set "_cac_img=!DEST!\!IMG_NAME!!ext_out!"
@@ -2926,10 +3064,8 @@ set "_cac_size=0"
 for %%F in ("!_cac_img!") do set "_cac_size=%%~zF"
 if "!_cac_size!"=="0" goto CAC_EMPTY
 :: Los segmentos numerados de ftkimager en crudo (.001, .002...) son datos CRUDOS: no
-:: pueden describirse como "contenedor comprimido" sin faltar a la verdad, pero solo
-:: admiten comparacion byte a byte si hay UN unico segmento. Se cuentan antes de
-:: afirmar nada. No se suman tamanos: "set /a" es de 32 bits con signo y desbordaria
-:: con cualquier imagen de mas de 2 GB, produciendo una cifra falsa.
+:: pueden describirse como "contenedor comprimido" sin faltar a la verdad. Lo que se
+:: compara con el origen es su suma (ver :CAC_RAWSEG).
 if /I "!_cac_img:~-4!"==".001" goto CAC_RAWSEG
 :: Solo los formatos crudos permiten comparar byte a byte contra el origen.
 if /I not "!_cac_img:~-3!"==".dd" goto CAC_CONTAINER
@@ -2942,6 +3078,8 @@ if "!_cac_size!"=="!SRC_SIZE!" goto CAC_EXACT
 if not "!SRC_SIZE_EXACT!"=="1" powershell -NoProfile -Command "if ([long]!_cac_size! -gt [long]!SRC_SIZE!) { exit 0 } else { exit 1 }"
 if not "!SRC_SIZE_EXACT!"=="1" if not errorlevel 1 goto CAC_APPROX
 set "_CAC_HMODE=PARCIAL"
+set "_CAC_TXT=la imagen (!_cac_size! bytes) NO tiene el tamano del origen (!SRC_SIZE! bytes)"
+set "_AMP_WHY=!_AMP_WHY! La imagen (!_cac_size! bytes) no tiene el tamano del origen (!SRC_SIZE! bytes)."
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] SIZE MISMATCH: image !_cac_size! bytes vs source !SRC_SIZE! bytes.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] TAMAÑO DISTINTO: imagen !_cac_size! bytes vs origen !SRC_SIZE! bytes.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] A raw image must match the source exactly. It may be TRUNCATED.!C_RESET!
@@ -2949,11 +3087,13 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Una imagen cruda debe coincidi
 call :LOG_EVENT "ADVERTENCIA DE COMPLETITUD: la herramienta devolvio 0 pero el tamano de la imagen cruda (!_cac_size! bytes) NO coincide con el del origen (!SRC_SIZE! bytes). La imagen puede estar truncada. Se registra la discrepancia; la conclusion es del analista."
 exit /b 0
 :CAC_EXACT
+set "_CAC_TXT=tamano identico al del origen (!_cac_size! bytes)"
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Acquisition finished. Size matches the source exactly: !_cac_size! bytes.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Adquisición finalizada. Tamaño idéntico al origen: !_cac_size! bytes.!C_RESET!
 call :LOG_EVENT "Completitud: el tamano de la imagen cruda coincide EXACTAMENTE con el del origen (!_cac_size! bytes)."
 exit /b 0
 :CAC_APPROX
+set "_CAC_TXT=la imagen (!_cac_size! bytes) cubre el tamano APROXIMADO que informa el sistema (!SRC_SIZE! bytes)"
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Acquisition finished. Image !_cac_size! bytes, LARGER than the source size!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Adquisición finalizada. Imagen de !_cac_size! bytes, MAYOR que el tamaño de origen!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] reported by the system ^(!SRC_SIZE! bytes, an APPROXIMATE figure^). A truncation!C_RESET!
@@ -2963,38 +3103,48 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] siempre la imagen MENOR; el t
 call :LOG_EVENT "Completitud: la imagen cruda (!_cac_size! bytes) es MAYOR que el tamano de origen informado por el sistema (!SRC_SIZE! bytes). Esa cifra es APROXIMADA: Win32_DiskDrive calcula por geometria CHS redondeando a cilindros completos y, para un volumen, se obtiene el tamano del sistema de archivos. Un truncado deja siempre la imagen MENOR, asi que esta diferencia NO indica truncado. El tamano exacto es el recuento de sectores que registra la herramienta de imagen. No se afirma coincidencia exacta de tamano."
 exit /b 0
 :CAC_NOSRC
-if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![+] Acquisition finished (!_cac_size! bytes). Source size unknown: size!C_RESET!
+set "_CAC_NOSRC=1"
+set "_CAC_HMODE=NOVERIF"
+set "_CAC_TXT=NO contrastada: no se obtuvo el tamano del origen (imagen de !_cac_size! bytes)"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![+] Acquisition finished (!_cac_size! bytes). Source size unknown:!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![+] Adquisición finalizada (!_cac_size! bytes). Tamaño del origen desconocido:!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] completeness could NOT be contrasted.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] la completitud NO se ha podido contrastar.!C_RESET!
 call :LOG_EVENT "LIMITACION: no se obtuvo el tamano del origen, asi que la completitud de la imagen (!_cac_size! bytes) NO queda contrastada."
 exit /b 0
 :CAC_RAWSEG
-:: Cuenta de segmentos: ftkimager numera .001, .002... consecutivamente.
+:: ftkimager numera .001, .002... consecutivamente. Con varios segmentos lo que se compara
+:: con el origen es la SUMA (de 64 bits, en PowerShell: "set /a" es de 32 y desbordaria).
 set "_cac_nseg=0"
 for %%F in ("!DEST!\!IMG_NAME!.0??") do set /a _cac_nseg+=1
-if not "!_cac_nseg!"=="1" goto CAC_RAWSEG_MULTI
+if not "!_cac_nseg!"=="1" call :CAC_SUMSEG
+if not defined _cac_size goto CAC_RAWSEG_NOSUM
 if "!SRC_SIZE!"=="0" goto CAC_NOSRC
 if "!_cac_size!"=="!SRC_SIZE!" goto CAC_EXACT
 if not "!SRC_SIZE_EXACT!"=="1" powershell -NoProfile -Command "if ([long]!_cac_size! -gt [long]!SRC_SIZE!) { exit 0 } else { exit 1 }"
 if not "!SRC_SIZE_EXACT!"=="1" if not errorlevel 1 goto CAC_APPROX
 set "_CAC_HMODE=PARCIAL"
-if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] SIZE MISMATCH: raw segment !_cac_size! bytes vs source !SRC_SIZE! bytes.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] TAMAÑO DISTINTO: segmento crudo !_cac_size! bytes vs origen !SRC_SIZE! bytes.!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] A single-segment raw image must match exactly. It may be TRUNCATED.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Un crudo de un solo segmento debe coincidir exactamente. Puede estar TRUNCADO.!C_RESET!
-call :LOG_EVENT "ADVERTENCIA DE COMPLETITUD: la herramienta devolvio 0 y produjo UN solo segmento crudo (!_cac_img!, !_cac_size! bytes) cuyo tamano NO coincide con el del origen (!SRC_SIZE! bytes). La imagen puede estar truncada. Se registra la discrepancia; la conclusion es del analista."
+set "_CAC_TXT=el conjunto crudo (!_cac_nseg! segmentos, !_cac_size! bytes) NO tiene el tamano del origen (!SRC_SIZE! bytes)"
+set "_AMP_WHY=!_AMP_WHY! El conjunto crudo (!_cac_nseg! segmentos, !_cac_size! bytes) no tiene el tamano del origen (!SRC_SIZE! bytes)."
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] SIZE MISMATCH: raw set of !_cac_nseg! segments, !_cac_size! bytes vs source !SRC_SIZE! bytes.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] TAMAÑO DISTINTO: conjunto crudo de !_cac_nseg! segmentos, !_cac_size! bytes vs origen !SRC_SIZE! bytes.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] A raw image must match the source exactly. It may be TRUNCATED.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Una imagen cruda debe coincidir exactamente. Puede estar TRUNCADA.!C_RESET!
+call :LOG_EVENT "ADVERTENCIA DE COMPLETITUD: la herramienta devolvio 0 y produjo un conjunto crudo de !_cac_nseg! segmentos (!IMG_NAME!.001...) que suma !_cac_size! bytes y NO coincide con el origen (!SRC_SIZE! bytes). La imagen puede estar truncada. Se registra la discrepancia; la conclusion es del analista."
 exit /b 0
-:CAC_RAWSEG_MULTI
-if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Acquisition finished. Raw set of !_cac_nseg! segments (!IMG_NAME!.001...).!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Adquisición finalizada. Conjunto crudo de !_cac_nseg! segmentos (!IMG_NAME!.001...).!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Segmented: the total was NOT summed (batch arithmetic is 32-bit and would!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Segmentado: el total NO se ha sumado (la aritmética de batch es de 32 bits!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] overflow). Contrast the set against the source (!SRC_SIZE! bytes) by hand.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] y desbordaría). Contraste el conjunto con el origen (!SRC_SIZE! bytes) a mano.!C_RESET!
-call :LOG_EVENT "Completitud: ftkimager produjo un conjunto CRUDO SEGMENTADO de !_cac_nseg! segmentos con base !IMG_NAME! frente a un origen de !SRC_SIZE! bytes. NO se declara coincidencia de tamano: la suma de los segmentos no se puede calcular con la aritmetica de 32 bits del interprete de lotes sin desbordar, asi que el contraste queda pendiente de verificacion manual."
+:CAC_RAWSEG_NOSUM
+set "_CAC_HMODE=NOVERIF"
+set "_CAC_TXT=NO contrastada: !_cac_nseg! segmentos crudos cuya suma no se pudo calcular"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![+] Acquisition finished. Raw set of !_cac_nseg! segments (!IMG_NAME!.001...).!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![+] Adquisición finalizada. Conjunto crudo de !_cac_nseg! segmentos (!IMG_NAME!.001...).!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The segments could not be added up ^(PowerShell is required^):!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No se han podido sumar los segmentos ^(hace falta PowerShell^):!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] contrast the set by hand against the source (!SRC_SIZE! bytes).!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] contraste el conjunto a mano con el origen (!SRC_SIZE! bytes).!C_RESET!
+call :LOG_EVENT "Completitud: ftkimager produjo un conjunto CRUDO SEGMENTADO de !_cac_nseg! segmentos con base !IMG_NAME! frente a un origen de !SRC_SIZE! bytes. NO se declara coincidencia de tamano: sin PowerShell no se puede sumar en 64 bits. Queda pendiente la verificacion manual del analista."
 exit /b 0
 :CAC_CONTAINER
+set "_CAC_TXT=contenedor EWF, tamano no comparable con el del origen; la declara la herramienta"
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Acquisition finished. Container: !_cac_size! bytes.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Adquisición finalizada. Contenedor: !_cac_size! bytes.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] EWF container ^(first segment shown^): its size is NOT comparable to the source!C_RESET!
@@ -3005,12 +3155,15 @@ call :LOG_EVENT "Completitud: contenedor EWF/FTK (primer archivo: !_cac_size! by
 exit /b 0
 :CAC_EMPTY
 set "_CAC_HMODE=PARCIAL"
+set "_CAC_TXT=la imagen tiene 0 bytes"
+set "_AMP_WHY=!_AMP_WHY! La imagen tiene 0 bytes."
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The tool returned 0 but the image is EMPTY: !_cac_img!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] La herramienta devolvió 0 pero la imagen está VACÍA: !_cac_img!!C_RESET!
 call :LOG_EVENT "ERROR DE COMPLETITUD: la herramienta devolvio 0 pero la imagen !_cac_img! tiene 0 bytes. No hay evidencia utilizable."
 exit /b 0
 :CAC_NOFILE
 set "_CAC_HMODE=NOVERIF"
+set "_CAC_TXT=NO contrastada: no se localizo la imagen"
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The tool returned 0 but NO image was found in !DEST!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] La herramienta devolvió 0 pero NO se encontró ninguna imagen en !DEST!!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Segmented containers may use other names: verify the folder by hand.!C_RESET!
@@ -3020,6 +3173,21 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] carpeta a mano. NO dé esta a
 call :LOG_EVENT "ADVERTENCIA DE COMPLETITUD: la herramienta devolvio 0 pero no se localizo la imagen esperada en !DEST! con el nombre base !IMG_NAME!. Verificacion manual necesaria."
 exit /b 0
 
+:: CAC_SUMSEG - suma de los segmentos !IMG_NAME!.001, .002... en _cac_size (vacio si no se
+:: pudo) y su numero en _cac_nseg. Las rutas viajan por el entorno.
+:CAC_SUMSEG
+set "_cac_size="
+if not defined PS_AVAILABLE exit /b 0
+set "AMB_CAC_D=!DEST!"
+set "AMB_CAC_N=!IMG_NAME!."
+for /f "usebackq tokens=1,2" %%S in (`powershell -NoProfile -Command "$s=[long]0; $c=0; foreach($f in [IO.Directory]::GetFiles($env:AMB_CAC_D)){ $n=[IO.Path]::GetFileName($f); if($n.StartsWith($env:AMB_CAC_N,[StringComparison]::OrdinalIgnoreCase) -and $n.Substring($env:AMB_CAC_N.Length) -match '\A\d\d\d+\z'){ $s+=(New-Object IO.FileInfo $f).Length; $c++ } }; if($c -gt 0){ '{0} {1}' -f $s,$c }" 2^>nul`) do (
+    set "_cac_size=%%S"
+    set "_cac_nseg=%%T"
+)
+set "AMB_CAC_D="
+set "AMB_CAC_N="
+exit /b 0
+
 :: ---------------------------------------------------------------------------
 :: EWF_POSTLOG - Lee el log que ewfacquire escribe con "-l" y declara si hubo
 :: ERRORES DE LECTURA sobre el origen. Sin esto, esos errores solo existian en la
@@ -3027,7 +3195,9 @@ exit /b 0
 :: no habia forma de sostener despues cuantos sectores fallaron. Una imagen EWF con
 :: errores de lectura NO puede presentarse como copia fiel del origen.
 :: El literal "Errors reading device:" y la linea "total number: N" se verificaron en
-:: la tabla de cadenas del binario 20230405. Subrutina PLANA.
+:: la tabla de cadenas del binario 20230405. [v3.1.2] Ese total cuenta ZONAS de error, no
+:: sectores (medido: 1 zona = 512 sectores a cero); los sectores se suman de las lineas
+:: "at sector(s): A - B number: N". Deja la cifra en _ADQ_BAD. Subrutina PLANA.
 :: ---------------------------------------------------------------------------
 :EWF_POSTLOG
 if not defined EWF_LOG exit /b 0
@@ -3040,14 +3210,18 @@ if errorlevel 1 goto EWF_POSTLOG_CLEAN
 set "_ewf_nerr="
 for /f "usebackq tokens=3" %%N in (`findstr /c:"total number:" ^<"!EWF_LOG!"`) do if not defined _ewf_nerr set "_ewf_nerr=%%N"
 if not defined _ewf_nerr set "_ewf_nerr=(numero no determinado)"
+set "_ewf_nsec=0"
+for /f "usebackq tokens=7" %%N in (`findstr /c:"at sector(s):" ^<"!EWF_LOG!"`) do set /a "_ewf_nsec+=%%N" 2>nul
+if "!_ewf_nsec!"=="0" set "_ewf_nsec=(numero no determinado)"
+set "_ADQ_BAD=!_ewf_nsec! sectores en !_ewf_nerr! zonas"
 echo.
-if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] ewfacquire recorded READ ERRORS on the source. Total reported: !_ewf_nerr!!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] ewfacquire registró ERRORES DE LECTURA sobre el origen. Total: !_ewf_nerr!!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] ewfacquire recorded READ ERRORS on the source: !_ewf_nsec! sectors, !_ewf_nerr! areas.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] ewfacquire registró ERRORES DE LECTURA en el origen: !_ewf_nsec! sectores, !_ewf_nerr! zonas.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The image does NOT reproduce the source in those areas. Do not describe!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La imagen NO reproduce el origen en esas zonas. No la describa como!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] it as a faithful copy. Sectors and offsets: !EWF_LOG!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] copia fiel. Sectores y desplazamientos en: !EWF_LOG!!C_RESET!
-call :LOG_EVENT "ERRORES DE LECTURA EN EL ORIGEN: ewfacquire anoto la seccion 'Errors reading device' en !EWF_LOG! con un total declarado de !_ewf_nerr!. La imagen NO reproduce el contenido del origen en esos sectores y NO debe describirse como copia fiel. Los sectores y desplazamientos concretos estan en ese log."
+call :LOG_EVENT "ERRORES DE LECTURA EN EL ORIGEN: ewfacquire anoto la seccion 'Errors reading device' en !EWF_LOG!: !_ewf_nsec! sectores en !_ewf_nerr! zonas, a cero en la imagen. La imagen NO reproduce el contenido del origen en esos sectores y NO debe describirse como copia fiel. Los sectores y desplazamientos concretos estan en ese log."
 exit /b 0
 :EWF_POSTLOG_CLEAN
 call :LOG_EVENT "El log de ewfacquire (!EWF_LOG!) no contiene la seccion 'Errors reading device': la herramienta no registro errores de lectura sobre el origen durante esta adquisicion."
@@ -3064,6 +3238,7 @@ exit /b 0
 :EWF_VERIFY
 set "_ewv_exe=!BASE_PATH!\Adquisicion\Discos\ewf\ewfverify.exe"
 if not exist "!_ewv_exe!" (
+    if not defined _CAC_HMODE set "_CAC_HMODE=NOVERIF"
     call :LOG_EVENT "ewfverify no esta presente: el contenedor E01 NO se ha reverificado tras la adquisicion."
     exit /b 0
 )
@@ -3090,9 +3265,12 @@ if "!_ewv_el!"=="0" (
 if "!_ewv_el!"=="2" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] ewfverify aborted: the E01 container was NOT re-verified.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] ewfverify abortado: el contenedor E01 NO se ha reverificado.!C_RESET!
+    if not defined _CAC_HMODE set "_CAC_HMODE=NOVERIF"
     call :LOG_EVENT "Verificacion ewfverify ABORTADA por el operador: el contenedor !_cac_img! queda SIN reverificar."
     exit /b 0
 )
+set "_CAC_HMODE=PARCIAL"
+set "_AMP_WHY=!_AMP_WHY! ewfverify no verifica el contenedor (codigo !_ewv_el!)."
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] ewfverify FAILED: the container does not verify. See !_ewv_log!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] ewfverify FALLO: el contenedor no verifica. Vea !_ewv_log!!C_RESET!
 call :LOG_EVENT "ewfverify FALLO (codigo !_ewv_el!) sobre !_cac_img!: los digests guardados NO coinciden o el contenedor no se pudo leer. NO debe presentarse como imagen integra. Log: !_ewv_log!"
@@ -3120,6 +3298,8 @@ set "AMB_ESC_F="
 if not defined _esc_a goto ESC_NOCMP
 if not defined _esc_b goto ESC_NOCMP
 if /i "!_esc_a!"=="!_esc_b!" goto ESC_EQ
+set "_CAC_HMODE=PARCIAL"
+set "_AMP_WHY=!_AMP_WHY! El SHA-256 del contenedor releido no es el que ewfacquire calculo al leer el origen."
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] SHA-256 MISMATCH: acquisition log !_esc_a!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] SHA-256 DISTINTO: log de adquisicion !_esc_a!!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR!    verification log !_esc_b!!C_RESET!
@@ -3154,6 +3334,7 @@ set "_vd_log=!DEST!\!IMG_NAME!.log"
 set "_vd_img=!DEST!\!IMG_NAME!.dd"
 set "_vd_src="
 set "_vd_dst="
+set "_vd_rep=!DEST!\!IMG_NAME!_VERIFICACION.txt"
 if not exist "!_vd_log!" goto VD_NOLOG
 if not exist "!_vd_img!" goto VD_NOIMG
 echo.
@@ -3167,12 +3348,9 @@ call :HASH_SHA256 "!_vd_img!" _vd_dst
 :: "copia byte-fiel" seria falso: la imagen tiene ceros donde el disco tenia datos que
 :: no se pudieron leer, y el hash no distingue una cosa de la otra. dc3dd lo
 :: contabiliza en su log con la linea "   N bad sectors replaced by zeros" (literal
-:: verificado en la tabla de cadenas del binario 7.2.646). Se lee ANTES de emitir
-:: cualquier juicio sobre fidelidad. La linea solo aparece cuando hubo sectores
-:: defectuosos, asi que su ausencia significa cero sustituciones.
-set "_vd_bad="
-for /f "usebackq tokens=1" %%B in (`findstr /c:"bad sectors replaced by zeros" ^<"!_vd_log!"`) do if not defined _vd_bad set "_vd_bad=%%B"
-if "!_vd_bad!"=="0" set "_vd_bad="
+:: verificado en la tabla de cadenas del binario 7.2.646). Lo lee :DC3DD_SECTORES
+:: ANTES de emitir cualquier juicio sobre fidelidad.
+call :DC3DD_SECTORES
 set "_vd_badtxt=dc3dd no reporto ningun sector sustituido por ceros"
 if defined _vd_bad set "_vd_badtxt=dc3dd SUSTITUYO !_vd_bad! sectores ilegibles por CEROS"
 if not defined _vd_src goto VD_NOSRC
@@ -3190,6 +3368,8 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Origen (dc3dd): !_vd_src!!C_RE
 if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Image (.dd)  : !_vd_dst!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Imagen (.dd) : !_vd_dst!!C_RESET!
 if /i "!_vd_src!"=="!_vd_dst!" goto VD_MATCH
+set "_CAC_HMODE=PARCIAL"
+set "_AMP_WHY=!_AMP_WHY! El SHA-256 de la imagen no es el del flujo que leyo dc3dd."
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] VERIFICATION FAILED: the hashes do NOT match.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] FALLO DE VERIFICACIÓN: los hashes NO coinciden.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR!    The image may be corrupt or incomplete.!C_RESET!
@@ -3214,19 +3394,39 @@ goto :eof
 :: estatico o vivo: la coincidencia de hashes es entonces automatica y no dice nada
 :: sobre esos sectores. Se desvia ANTES de las dos ramas normales.
 if defined _vd_bad goto VD_MATCH_BADSEC
-if "!ADQ_SRC_LIVE!"=="1" goto VD_MATCH_LIVE
 :: [v3.1 - AUD S-04] Si se releyo el origen y NO coincide, no cabe "copia byte-fiel"
 :: aunque flujo e imagen coincidan.
 if "!_ASR_RES!"=="DISTINTO" goto VD_MATCH_RRD
+:: [v3.1.2] Flujo e imagen iguales tampoco prueban que dc3dd leyera el origen ENTERO: con
+:: una imagen de otro tamano, o sin saber el del origen, no se dice "copia byte-fiel".
+if "!_CAC_HMODE!"=="PARCIAL" goto VD_MATCH_INC
+if not "!ADQ_SRC_LIVE!"=="0" goto VD_MATCH_LIVE
+if defined _CAC_HMODE goto VD_MATCH_INC
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] VERIFICATION SUCCESSFUL: source hash == image hash. Byte-exact copy confirmed.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] VERIFICACIÓN EXITOSA: hash de origen == hash de imagen. Copia byte-fiel confirmada.!C_RESET!
 call :LOG_EVENT "VERIFICACION dc3dd EXITOSA sobre origen declarado ESTATICO: copia byte-fiel SHA256=!_vd_src!. !_vd_badtxt!."
 >"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo RESULTADO: EXITOSO - copia byte-fiel verificada
 >>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo ESTADO DEL ORIGEN: !ADQ_SRC_STATE_TXT!
 >>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo SECTORES ILEGIBLES: !_vd_badtxt!
+>>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo COMPLETITUD: !_CAC_TXT!
 >>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo SHA256 (origen y imagen identicos): !_vd_src!
 >>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo ALCANCE: el origen no podia cambiar durante la lectura, por lo que la
 >>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo coincidencia acredita ademas que la imagen reproduce el estado del origen.
+goto :eof
+
+:VD_MATCH_INC
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] TRANSFER VERIFIED, but it is NOT shown that the whole source was read.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] TRANSFERENCIA VERIFICADA, pero NO consta que se leyera el origen entero.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Completeness: !_CAC_TXT!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Completitud: !_CAC_TXT!!C_RESET!
+call :LOG_EVENT "VERIFICACION dc3dd: el flujo leido y la imagen coinciden (SHA256=!_vd_src!), pero NO se declara copia byte-fiel. Completitud: !_CAC_TXT!. !_vd_badtxt!."
+>"!_vd_rep!" echo RESULTADO: TRANSFERENCIA INTEGRA, pero NO consta que se leyera el origen entero - NO se declara copia byte-fiel
+>>"!_vd_rep!" echo ESTADO DEL ORIGEN: !ADQ_SRC_STATE_TXT!
+>>"!_vd_rep!" echo SECTORES ILEGIBLES: !_vd_badtxt!
+>>"!_vd_rep!" echo COMPLETITUD: !_CAC_TXT!
+>>"!_vd_rep!" echo SHA256 (flujo leido e imagen identicos): !_vd_src!
+>>"!_vd_rep!" echo ALCANCE: los hashes acreditan que la imagen es lo que dc3dd leyo, no que leyera
+>>"!_vd_rep!" echo todo el origen.
 goto :eof
 
 :VD_MATCH_RRD
@@ -3275,6 +3475,7 @@ call :LOG_EVENT "TRANSFERENCIA INTEGRA (dc3dd) sobre origen EN EJECUCION: el flu
 >"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo RESULTADO: TRANSFERENCIA INTEGRA - el flujo leido por dc3dd y la imagen coinciden.
 >>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo ESTADO DEL ORIGEN: !ADQ_SRC_STATE_TXT!
 >>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo SECTORES ILEGIBLES: !_vd_badtxt!
+>>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo COMPLETITUD: !_CAC_TXT!
 >>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo SHA256 (flujo leido e imagen identicos): !_vd_src!
 >>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo.
 >>"!DEST!\!IMG_NAME!_VERIFICACION.txt" echo ALCANCE: acredita que la copia no se corrompio en transito. NO acredita
@@ -3288,30 +3489,44 @@ goto :eof
 :VD_NOLOG
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] dc3dd log not found; cannot verify source vs image.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] No se encontró el log de dc3dd; no se puede verificar origen vs imagen.!C_RESET!
-goto :eof
+set "_vd_why=no se encontro el log de dc3dd"
+goto VD_SINVER
 :VD_NOIMG
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] The .dd image was not found; cannot verify.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] No se encontró la imagen .dd; no se puede verificar.!C_RESET!
-goto :eof
+set "_vd_why=no se encontro la imagen .dd"
+goto VD_SINVER
 :VD_NOSRC
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] Could not extract the source hash from the dc3dd log.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] No se pudo extraer el hash de origen del log de dc3dd.!C_RESET!
-goto :eof
+set "_vd_why=el log de dc3dd no trae el SHA-256 del flujo leido"
+goto VD_SINVER
 :VD_NODST
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] Could not compute the image hash with HashMyFiles.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] No se pudo calcular el hash de la imagen con HashMyFiles.!C_RESET!
-goto :eof
+set "_vd_why=no se pudo calcular el SHA-256 de la imagen"
+goto VD_SINVER
 :VD_BADSRC
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] The source hash read from the dc3dd log is not in SHA-256 format.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] El hash de origen leido del log de dc3dd no tiene formato SHA-256.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Read: [!_vd_src!] - not compared, to avoid reporting a false failure.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Leido: [!_vd_src!] - no se compara para no reportar un fallo falso.!C_RESET!
-goto :eof
+set "_vd_why=el hash leido del log de dc3dd no tiene formato SHA-256"
+goto VD_SINVER
 :VD_BADDST
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] The image hash returned is not in SHA-256 format.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] El hash de la imagen devuelto no tiene formato SHA-256.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Read: [!_vd_dst!] - not compared, to avoid a false failure report.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Leido: [!_vd_dst!] - no se compara para no reportar un fallo falso.!C_RESET!
+set "_vd_why=el hash devuelto para la imagen no tiene formato SHA-256"
+:: [v3.1.2] Estas salidas solo se veian en pantalla: la imagen quedaba como verificada.
+:VD_SINVER
+if not defined _CAC_HMODE set "_CAC_HMODE=NOVERIF"
+>"!_vd_rep!" echo RESULTADO: SIN VERIFICAR - !_vd_why!
+>>"!_vd_rep!" echo ESTADO DEL ORIGEN: !ADQ_SRC_STATE_TXT!
+>>"!_vd_rep!" echo COMPLETITUD: !_CAC_TXT!
+>>"!_vd_rep!" echo ALCANCE: la imagen no se ha contrastado con lo que dc3dd leyo del origen.
+call :LOG_EVENT "VERIFICACION dc3dd NO realizada: !_vd_why!. La imagen queda SIN VERIFICAR."
 goto :eof
 
 :: ---------------------------------------------------------------------------
@@ -3635,6 +3850,9 @@ exit /b 0
 ::                   correctamente" cuando todavia no se habia copiado nada.
 ::                   Los demas llamadores no pasan nada y no cambian.
 ::
+:: Salida: HE_REPORT = ruta del informe realmente escrito. Si %4 ya existia es otro
+:: nombre (ver :HE_REPORT_LIBRE): quien cite el informe despues debe usar esta variable.
+::
 :: Subrutina PLANA (sin bloques con parentesis) para evitar el cierre prematuro
 :: de bloque cuando un argumento contiene ')'.
 :: ===========================================================================
@@ -3717,6 +3935,7 @@ set "_he_wild=%~3"
 set "_he_report=%~4"
 set "_he_label=%~5"
 set "_he_previo=%~6"
+if exist "!_he_report!" call :HE_REPORT_LIBRE
 :: _he_hmfsw son los conmutadores REALES de HashMyFiles 2.50. Aqui habia una
 :: mascara "/enable_hash 8" que NO EXISTE en la herramienta: verificado contra la
 :: tabla de cadenas del binario, que solo declara /MD5 /SHA1 /CRC32 /SHA256
@@ -3844,6 +4063,8 @@ if not "!_he_ts1:~-1!"=="Z" set "_he_tz=HORA LOCAL (sin zona)"
 >>"!_he_hdr!" echo # Objetivo: !_he_target!   Modo: !_he_mode!   Patron: !_he_wild!
 >>"!_he_hdr!" echo # Generado !_he_tz!: !_he_ts1!  Host: !COMPUTERNAME!  Operador: !USERNAME!
 >>"!_he_hdr!" echo # Formato: salida /stext de HashMyFiles (bloques campo:valor).
+if /i "!_he_previo!"=="PARCIAL" >>"!_he_hdr!" echo # ESTADO: ADQUISICION PARCIAL - estos hashes acreditan estos archivos, NO que el conjunto este completo.
+if /i "!_he_previo!"=="NOVERIF" >>"!_he_hdr!" echo # ESTADO: NO VERIFICADO - no se pudo comprobar que lo adquirido este completo o sea fiel al origen (motivo en el diario).
 >>"!_he_hdr!" echo # Alcance: hash del artefacto YA PRODUCIDO. No acredita coincidencia con ninguna fuente.
 type "!_he_report!" >> "!_he_hdr!" 2>nul
 move /Y "!_he_hdr!" "!_he_report!" >nul 2>nul
@@ -3903,7 +4124,7 @@ set "_LE_DST=!_he_report!"
 set "_LE_TOOL=HashMyFiles"
 call :LOG_EVENT "Hash !_he_algotxt! calculado (HashMyFiles) - !_he_label!: !_he_report!" "HASH_!_he_algotxt!" "!_he_res!"
 call :LOG_CMD "Hash_!_he_label!" "HashMyFiles !_he_hmfsw! (!_he_mode!) !_he_target!" "!_he_el!" "!_he_ts1!" "!_he_ts2!" "!_he_target!" "!_he_report!"
-endlocal
+endlocal & set "HE_REPORT=%_he_report%"
 exit /b
 
 :HE_NO_ENGINE
@@ -3932,8 +4153,32 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Solo se usa HashMyFiles, nunc
 set "_LE_SRC=!_he_target!"
 call :LOG_EVENT "NO SE CALCULO HASH de !_he_label! (!_he_target!): !_he_nomotivo!. El unico motor admitido es HashMyFiles, que viaja en el proyecto; NO se recurre a certutil ni a ningun binario del host porque un hasher manipulado daria un valor falso con apariencia de valido. La evidencia queda SIN huella criptografica y NO debe declararse integridad verificada de ella. Constancia en !_he_report!."
 call :LOG_CMD "Hash_!_he_label!" "(sin hash: !_he_nomotivo!)" "1" "!_he_ts1!" "!_he_ts2!" "!_he_target!" "!_he_report!"
-endlocal
+endlocal & set "HE_REPORT=%_he_report%"
 exit /b
+
+:: ---------------------------------------------------------------------------
+:: [v3.1.2] HE_REPORT_LIBRE - un informe de hash anterior NUNCA se pisa. HashMyFiles
+:: sobrescribe su /stext y la cabecera se antepone con "move /Y": dos adquisiciones en la
+:: misma carpeta con un nombre fijo (Docker: contenedor y volumenes; VirtualBox: disco y
+:: memoria) dejaban sin hash la primera. El informe nuevo lleva la marca de tiempo.
+:: Entrada y salida: _he_report. Subrutina PLANA.
+:: ---------------------------------------------------------------------------
+:HE_REPORT_LIBRE
+set "_hrl_old=!_he_report!"
+call :UTCNOW _hrl_ts COMPACT
+for %%F in ("!_hrl_old!") do set "_hrl_b=%%~dpnF" & set "_hrl_x=%%~xF"
+set "_hrl_n=1"
+set "_he_report=!_hrl_b!_!_hrl_ts!!_hrl_x!"
+:HRL_NEXT
+if not exist "!_he_report!" goto HRL_OK
+set /a _hrl_n+=1
+set "_he_report=!_hrl_b!_!_hrl_ts!_!_hrl_n!!_hrl_x!"
+goto HRL_NEXT
+:HRL_OK
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] !_hrl_old! already exists and is kept. The new report is !_he_report!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] !_hrl_old! ya existe y se conserva. El informe nuevo es !_he_report!!C_RESET!
+call :LOG_EVENT "Ya existia un informe de hash en !_hrl_old!: se conserva intacto y el nuevo (!_he_label!) se escribe en !_he_report!."
+exit /b 0
 
 :: ---------------------------------------------------------------------------
 :: [v3.1 - AUD F-09] HE_ALGOS - algoritmos de :HASH_EVIDENCE segun HE_MODO.
@@ -4109,9 +4354,23 @@ exit /b 0
 call :VBOX_LOAD_HDDS
 set "_vbcx_n=0"
 set "_vbcx_inc=0"
+set "_vbcx_loc=0"
 set "_vbcx_done=;"
+set "_vmwx_n=0"
 set "_vbcx_manifest=!VBC_EVIDENCE!\Discos_Externos_MANIFIESTO.txt"
+if !_VBH_COUNT! equ 0 set "_vbcx_inc=1"
+if !_VBH_COUNT! equ 0 call :LOG_EVENT "Clon completo VirtualBox: NO COMPROBADO si la VM tiene discos fuera de su carpeta, porque VirtualBox no devolvio su inventario de discos."
+:: [v3.1.2] showvminfo solo describe el estado ACTUAL. Un disco desconectado despues de un
+:: snapshot solo consta en el .vbox, asi que se leen los dos.
+set "AMB_VBOX=!vbc_cfgfile!"
+set "VMW_META_OK=0"
+if defined vbc_cfgfile call :VMW_META vbox
+if "!VMW_META_OK!"=="1" for /f "usebackq tokens=1,2 delims=|" %%A in ("!_vmmeta!") do if "%%A"=="MEDIO" call :VBOX_CHECK_EXTERNAL "%%B" HD
+if not "!VMW_META_OK!"=="1" call :LOG_EVENT "LIMITACION: no se pudo leer el .vbox: solo se comprueban los discos del estado actual, no los que esten conectados unicamente en un snapshot."
+if defined _vmmeta if exist "!_vmmeta!" del /f /q "!_vmmeta!" >nul 2>&1
+set "_vbcx_svi=0"
 for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VBC_UUID!" --machinereadable 2^>nul"') do (
+    set "_vbcx_svi=1"
     set "_vbcx_key=%%A"
     set "_vbcx_val=%%B"
     if defined _vbcx_key (
@@ -4122,11 +4381,14 @@ for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VBC_UUID!" --ma
         )
     )
 )
-if not "!_vbcx_inc!"=="0" if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] INCOMPLETE clone: a disk of the chain is missing or was not copied. See the journal.!C_RESET!
-if not "!_vbcx_inc!"=="0" if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Clon INCOMPLETO: falta o no se copió un disco de la cadena. Vea el diario.!C_RESET!
+if "!_vbcx_svi!"=="0" set "_vbcx_inc=1"
+if "!_vbcx_svi!"=="0" call :LOG_EVENT "Clon completo VirtualBox: NO COMPROBADO que discos usa la VM, porque showvminfo no devolvio nada."
+if not "!_vbcx_inc!"=="0" if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] INCOMPLETE clone: a disk of the VM is missing, was not copied or could not be checked. See the journal.!C_RESET!
+if not "!_vbcx_inc!"=="0" if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Clon INCOMPLETO: un disco de la VM falta, no se copió o no se pudo comprobar. Vea el diario.!C_RESET!
 if not "!_vbcx_inc!"=="0" if !_vbcx_n! equ 0 exit /b 0
 if !_vbcx_n! equ 0 (
-    call :LOG_EVENT "Clon completo VirtualBox: todos los medios de la VM estan bajo su propia carpeta (!VBC_VMFOLDER!). No hay discos externos que copiar."
+    if !_vbcx_loc! gtr 0 call :LOG_EVENT "Clon completo VirtualBox: los !_vbcx_loc! discos localizados de la VM estan bajo su propia carpeta (!VBC_VMFOLDER!). No hay discos externos que copiar."
+    if !_vbcx_loc! equ 0 call :LOG_EVENT "Clon completo VirtualBox: la VM no declara ningun disco duro."
     exit /b 0
 )
 echo.
@@ -4138,7 +4400,9 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] El .vbox copiado sigue apunta
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] before it can be registered. See the manifest:!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] antes de poder registrarlo. Vea el manifiesto:!C_RESET!
 echo !C_WARN!    !_vbcx_manifest!!C_RESET!
-call :HASH_EVIDENCE FOLDER "!VBC_EVIDENCE!\Discos_Externos" "*.vdi,*.vmdk,*.vhd" "!VBC_EVIDENCE!\hashes_discos_externos.sha256" "VirtualBox_DiscosExternos_ClonCompleto"
+set "_vbcx_hm="
+if not "!_vbcx_inc!"=="0" set "_vbcx_hm=PARCIAL"
+call :HASH_EVIDENCE FOLDER "!VBC_EVIDENCE!\Discos_Externos" "*" "!VBC_EVIDENCE!\hashes_discos_externos.sha256" "VirtualBox_DiscosExternos_ClonCompleto" "!_vbcx_hm!"
 exit /b 0
 
 :: -------------------------------------------------------------------------
@@ -4169,7 +4433,8 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR!    original no cambiara durante l
 exit /b 0
 
 :: -------------------------------------------------------------------------
-:: VBOX_CHECK_EXTERNAL - %1 = UUID de medio adjunto. Si es un disco duro cuya
+:: VBOX_CHECK_EXTERNAL - %1 = UUID de medio adjunto, %2 = HD si consta que es disco duro
+:: (viene del .vbox; showvminfo no distingue un disco de un DVD). Si es un disco duro cuya
 :: ruta NO esta bajo !VBC_VMFOLDER!, lo copia y lo anota en el manifiesto.
 :: La comparacion se hace sobre el prefijo de la ruta, sin distinguir mayusculas.
 :: -------------------------------------------------------------------------
@@ -4182,7 +4447,7 @@ set "_vbcx_hop=0"
 :VBCX_CHAIN
 if not "!_vbcx_done:;%_vbcx_cur%;=!"=="!_vbcx_done!" exit /b 0
 set "_vbcx_done=!_vbcx_done!!_vbcx_cur!;"
-call :VBOX_CHECK_EXTERNAL_ONE "!_vbcx_cur!" "!_vbcx_hop!"
+call :VBOX_CHECK_EXTERNAL_ONE "!_vbcx_cur!" "!_vbcx_hop!" "%~2"
 set "_vbcx_par=!_VHL_PAR!"
 if not defined _vbcx_par exit /b 0
 if /i "!_vbcx_par!"=="base" exit /b 0
@@ -4198,28 +4463,58 @@ goto VBCX_CHAIN
 call :VBOX_HDD_LOOKUP "%~1"
 if not "%~2"=="0" if not "!_VHL_OK!"=="1" set "_vbcx_inc=1"
 if not "%~2"=="0" if not "!_VHL_OK!"=="1" call :LOG_EVENT "ERROR: el ancestro n.%~2 (UUID %~1) del disco de la VM no figura en el inventario de VirtualBox: no se puede localizar y el clon completo queda INCOMPLETO."
+if "%~2"=="0" if not "!_VHL_OK!"=="1" if "%~3"=="HD" set "_vbcx_inc=1"
+if "%~2"=="0" if not "!_VHL_OK!"=="1" if "%~3"=="HD" call :LOG_EVENT "ERROR: el disco %~1, que la VM usa en su estado actual o en un snapshot, no figura en el inventario de VirtualBox: no se puede localizar y el clon completo queda INCOMPLETO."
+if "%~2"=="0" if not "!_VHL_OK!"=="1" if not "%~3"=="HD" call :LOG_EVENT "Clon completo VirtualBox: el medio adjunto %~1 no es un disco duro registrado (DVD o disquete): no se copia."
 if not "!_VHL_OK!"=="1" exit /b 0
+if not defined _VHL_LOC set "_vbcx_inc=1"
 if not defined _VHL_LOC exit /b 0
 if not exist "!_VHL_LOC!" set "_vbcx_inc=1"
 if "%~2"=="0" if not exist "!_VHL_LOC!" call :LOG_EVENT "ERROR: el disco adjunto (UUID %~1) no existe en !_VHL_LOC!: el clon completo queda INCOMPLETO."
 if not "%~2"=="0" if not exist "!_VHL_LOC!" call :LOG_EVENT "ERROR: el ancestro n.%~2 (UUID %~1) del disco de la VM no existe en !_VHL_LOC!: el clon completo queda INCOMPLETO."
 if not exist "!_VHL_LOC!" exit /b 0
+set /a _vbcx_loc+=1
 call :VBOX_PATH_UNDER "!_VHL_LOC!" "!VBC_VMFOLDER!"
 if not "%~2"=="0" if "!_VPU_UNDER!"=="1" call :LOG_EVENT "Clon completo VirtualBox: ancestro n.%~2 de la cadena del disco (UUID %~1, !_VHL_LOC!) esta DENTRO de la carpeta de la VM: va en la copia de la carpeta."
 if not "%~2"=="0" if not "!_VPU_UNDER!"=="1" call :LOG_EVENT "Clon completo VirtualBox: ancestro n.%~2 de la cadena del disco (UUID %~1, !_VHL_LOC!) esta FUERA de la carpeta de la VM: se copia a Discos_Externos."
-if "!_VPU_UNDER!"=="1" exit /b 0
+set "_vmwx_o=!_VHL_LOC!"
+if not "!_VPU_UNDER!"=="1" call :VBCX_COPIAR
+if /i "!_VHL_LOC:~-5!"==".vmdk" call :VBCX_PIEZAS
+exit /b 0
+
+:: VBCX_COPIAR: copia !_vmwx_o! aparte y lo anota en el manifiesto.
+:VBCX_COPIAR
 set /a _vbcx_n+=1
-call :ENSURE_DIR "!VBC_EVIDENCE!\Discos_Externos"
-if not "!_ED_OK!"=="1" set "_vbcx_inc=1"
-if not "!_ED_OK!"=="1" exit /b 0
-copy /y "!_VHL_LOC!" "!VBC_EVIDENCE!\Discos_Externos\" >nul 2>&1
-set "_vbcx_cp_el=!errorlevel!"
-for %%F in ("!_VHL_LOC!") do set "_vbcx_leaf=%%~nxF"
-if "!_vbcx_cp_el!"=="0" >>"!_vbcx_manifest!" echo ORIGINAL: !_VHL_LOC!  ^-^>  COPIA: !VBC_EVIDENCE!\Discos_Externos\!_vbcx_leaf!
-if "!_vbcx_cp_el!"=="0" call :LOG_EVENT "Clon completo VirtualBox: medio EXTERNO a la carpeta de la VM copiado. Origen: !_VHL_LOC! (formato !_VHL_FMT!) -> !VBC_EVIDENCE!\Discos_Externos\!_vbcx_leaf!. El .vbox copiado seguira apuntando a la ruta original."
-if not "!_vbcx_cp_el!"=="0" set "_vbcx_inc=1"
-if not "!_vbcx_cp_el!"=="0" >>"!_vbcx_manifest!" echo ORIGINAL: !_VHL_LOC!  ^-^>  NO SE PUDO COPIAR (codigo !_vbcx_cp_el!)
-if not "!_vbcx_cp_el!"=="0" call :LOG_EVENT "Error: no se pudo copiar el medio EXTERNO !_VHL_LOC! al clon completo (codigo !_vbcx_cp_el!). El clon queda INCOMPLETO y no se puede presentar como copia completa de la VM."
+set "_vmwx_man=!_vbcx_manifest!"
+set "_cex_raiz=!VBC_EVIDENCE!"
+set "_cex_et=VirtualBox"
+call :CLON_COPIAR_EXT
+if not "!_cex_ok!"=="1" set "_vbcx_inc=1"
+exit /b 0
+
+:: VBCX_PIEZAS: un .vmdk puede ser solo el descriptor, con los datos en otros archivos.
+:VBCX_PIEZAS
+set "AMB_DISCO=!_VHL_LOC!"
+set "_vbcx_mm=!_vmmeta!"
+set "_vmmeta="
+call :VMW_META piezas
+set "_vbcx_mp=!_vmmeta!"
+set "_vmmeta=!_vbcx_mm!"
+if not "!VMW_META_OK!"=="1" set "_vbcx_inc=1"
+if not "!VMW_META_OK!"=="1" call :LOG_EVENT "Clon completo VirtualBox: NO COMPROBADO si !_VHL_LOC! guarda sus datos en otros archivos."
+if "!VMW_META_OK!"=="1" for /f "usebackq tokens=1-3 delims=|" %%A in ("!_vbcx_mp!") do if "%%A"=="PIEZA" (
+    set "_vmwx_o=%%C"
+    if "%%B"=="EXISTE" call :VBCX_PIEZA
+    if not "%%B"=="EXISTE" set "_vbcx_inc=1"
+    if "%%B"=="FALTA" call :LOG_EVENT "ERROR: falta !_vmwx_o!, que contiene datos del disco !_VHL_LOC!: el clon completo queda INCOMPLETO."
+    if "%%B"=="FISICO" call :LOG_EVENT "Clon VirtualBox: !_VHL_LOC! apunta a un disco FISICO del equipo (!_vmwx_o!), que NO se copia. Adquieralo como disco fisico."
+)
+if defined _vbcx_mp if exist "!_vbcx_mp!" del /f /q "!_vbcx_mp!" >nul 2>&1
+set "VMW_META_OK=1"
+exit /b 0
+:VBCX_PIEZA
+call :VBOX_PATH_UNDER "!_vmwx_o!" "!VBC_VMFOLDER!"
+if not "!_VPU_UNDER!"=="1" call :VBCX_COPIAR
 exit /b 0
 
 :: -------------------------------------------------------------------------
@@ -4565,7 +4860,12 @@ if !_vbcs_el! neq 0 (
 :: clave="valor"), NUNCA ":". Con delims=: no hay ningún delimitador en la
 :: línea, así que %%B (el valor) siempre queda vacio y el UUID nunca se
 :: detecta - independientemente de que el disco exista o no.
+:: [v3.1.2] Se busca el disco que ocupa el MISMO puerto que el elegido (clave
+:: "SATA-ImageUUID-1-0"). Antes valia el primer medio: con dos discos se entregaba el
+:: disco 1 con el nombre del 2, y con una ISO delante la extraccion fallaba.
+call :VBOX_LOAD_HDDS
 set "_vbcs_srcuuid="
+set "_vbcs_nhd=0"
 for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!_vbcs_tmpname!" --machinereadable 2^>nul"') do (
     set "_vbcs_key=%%A"
     if defined _vbcs_key (
@@ -4573,10 +4873,19 @@ for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!_vbcs_tmpname!"
         if !errorlevel! equ 0 (
             set "_vbcs_v=%%B"
             set "_vbcs_v=!_vbcs_v:~1,-1!"
-            if defined _vbcs_v if not defined _vbcs_srcuuid set "_vbcs_srcuuid=!_vbcs_v!"
+            set "_vbcs_key=!_vbcs_key:"=!"
+            if defined _vbcs_v call :VBOX_HDD_LOOKUP "!_vbcs_v!"
+            if defined _vbcs_v if "!_VHL_OK!"=="1" (
+                set /a _vbcs_nhd+=1
+                set "_vbcs_unico=!_vbcs_v!"
+                if defined VB_DISK_KEY_1 if /i "!_vbcs_key!"=="!VB_DISK_KEY_1!" set "_vbcs_srcuuid=!_vbcs_v!"
+            )
         )
     )
 )
+rem Sin la clave del disco elegido solo se acepta si no hay duda posible.
+if not defined VB_DISK_KEY_1 if "!_vbcs_nhd!"=="1" set "_vbcs_srcuuid=!_vbcs_unico!"
+if not defined _vbcs_srcuuid call :LOG_EVENT "Error: el snapshot !_vbcs_snap! no tiene ningun disco duro en el puerto del disco elegido (!VB_DISK_KEY_1!); tiene !_vbcs_nhd! en total. NO se extrae otro en su lugar."
 
 if defined _vbcs_srcuuid (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Extracting the disk from the temporary clone to the final destination...!C_RESET!
@@ -4591,8 +4900,8 @@ if defined _vbcs_srcuuid (
     call :ACQUIRE "VirtualBox_ExtraerDiscoSnapshot" "!ACQ_CMD!"
     if "!errorlevel!"=="0" if exist "!_vbcs_dest!" set "VBCS_OK=1"
 ) else (
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Could not identify the disk of the temporary clone.!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se pudo identificar el disco del clon temporal.!C_RESET!
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The snapshot has no hard disk at the port of the chosen disk: no other one is extracted.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] El snapshot no tiene un disco duro en el puerto del disco elegido: no se extrae otro.!C_RESET!
 )
 if "!VBCS_OK!"=="1" call :VBOX_CLOSEMEDIUM "!_vbcs_dest!"
 
@@ -4750,51 +5059,35 @@ set "_vmwe_hasvmrun=0"
 if exist "!VMRUN_EXE!" set "_vmwe_hasvmrun=1"
 
 :VMWE_DETECT
-set "_vmwe_running="
-set "_vmwe_state="
-:: Con vmrun.exe la vida de la VM se consulta directamente. Sin vmrun se usa una
-:: SEGUNDA senal, porque la via caliente solo necesita qemu-img y este arbol del
-:: proyecto puede no traer los binarios de VMware: sin esa segunda senal el menu
-:: no aparecia nunca y la adquisicion EN CALIENTE quedaba INALCANZABLE aqui.
-if not exist "!VMRUN_EXE!" goto VMWE_DETECT_NOVMRUN
-for /f "skip=1 delims=" %%L in ('"!VMRUN_EXE!" list 2^>nul') do (
-    if /I "%%L"=="!SELECTED_VM_VMX!" set "_vmwe_running=1"
-)
-if defined _vmwe_running set "_vmwe_state=ENCENDIDA"
-:: "vmrun list" reporta SOLO las VMs encendidas: una VM SUSPENDIDA no aparece y
-:: decidir la vitalidad unicamente con esa lista la trataba como apagada. Se iba
-:: en frio, y como el ".vmdk.lck" SI sigue puesto, el flujo terminaba en el menu
-:: de disco en uso ofreciendo dos salidas que con la VM suspendida fallan las dos.
-:: El candado de disco es la senal que separa suspendida de apagada.
-if not defined _vmwe_running if exist "!SELECTED_VM_PATH!\*.vmdk.lck" set "_vmwe_running=1" & set "_vmwe_state=SUSPENDIDA"
-goto VMWE_DETECT_DONE
-
-:VMWE_DETECT_NOVMRUN
-:: Senal de vida sin vmrun: el candado de DISCO. VMware crea una carpeta
-:: "<disco>.vmdk.lck" mientras el disco esta en uso y la borra al apagar, asi que
-:: es exactamente la condicion en la que importa la via caliente. NO se usa el
-:: ".vmx.lck": ese es un candado de CONFIGURACION que Workstation mantiene
-:: mientras la VM sigue abierta en su biblioteca aunque este apagada; daria un
-:: falso positivo y dejaria la opcion 4 girando en un bucle que nunca se resuelve.
-:: Se usa "if exist" con comodin y NO un "for": comprobado en esta maquina que un
-:: "for" con comodin NO enumera DIRECTORIOS -y el ".lck" es una carpeta, no un
-:: archivo-, mientras que "if exist" con comodin si la encuentra.
-if exist "!SELECTED_VM_PATH!\*.vmdk.lck" set "_vmwe_running=1"
-:: Sin vmrun el candado no distingue encendida de suspendida y no se afirma cual
-:: de las dos es: solo que el disco esta EN USO, que es lo que aqui importa.
-if defined _vmwe_running set "_vmwe_state=EN USO"
-
+:: [v3.1.2] El estado lo mide :VMW_LEER. Antes se decidia aqui con "vmrun list" y el
+:: candado de disco: una VM suspendida en Workstation 26 no deja candado y se adquiria
+:: como apagada, y un candado huerfano se declaraba "SUSPENDIDA, fuente quiescente".
+call :VMW_LEER
+set "_vmwe_state=!VMW_EST!"
 :VMWE_DETECT_DONE
 :: El estado viaja al llamador: el informe y el menu de disco en uso no pueden
 :: describir una VM suspendida con el texto de una VM en ejecucion.
 set "VMW_VMSTATE=!_vmwe_state!"
-if not defined _vmwe_running exit /b 0
+if /i "!_vmwe_state!"=="APAGADA" exit /b 0
 
 echo.
 echo !C_BORDER!!SUBLINE!!C_RESET!
 if /i "!_vmwe_state!"=="SUSPENDIDA" goto VMWE_HDR_SUSP
+if /i not "!_vmwe_state!"=="ENCENDIDA" goto VMWE_HDR_CANDADO
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![CAUTION] This VM is POWERED ON right now.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ATENCIÓN] Esta VM está ENCENDIDA en este momento.!C_RESET!
+goto VMWE_HDR_DONE
+:VMWE_HDR_CANDADO
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![CAUTION] The disk of this VM is LOCKED and its state could not be established.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ATENCIÓN] El disco de esta VM tiene un CANDADO y su estado no queda acreditado.!C_RESET!
+if "!_vmwe_hasvmrun!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    vmrun does not list it as running and there is no suspended state: another!C_RESET!
+if "!_vmwe_hasvmrun!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    vmrun no la ve encendida y no hay estado suspendido: puede tenerla abierta!C_RESET!
+if "!_vmwe_hasvmrun!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    account or program may hold it, or the lock was left behind by a crash.!C_RESET!
+if "!_vmwe_hasvmrun!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    otra cuenta u otro programa, o ser un candado que dejó un cuelgue.!C_RESET!
+if "!_vmwe_hasvmrun!"=="0" if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    Without vmrun it is not possible to tell running from suspended.!C_RESET!
+if "!_vmwe_hasvmrun!"=="0" if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    Sin vmrun no se distingue si está encendida o suspendida.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    The image will be documented as taken from a source in use.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    La imagen se documentará como tomada de una fuente en uso.!C_RESET!
 goto VMWE_HDR_DONE
 :VMWE_HDR_SUSP
 :: Caso distinto y MEJOR, no una variante del anterior: sin ejecucion no hay
@@ -4804,8 +5097,8 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![CAUTION] This VM is SUSPENDED right 
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ATENCIÓN] Esta VM está SUSPENDIDA en este momento ^(no apagada^).!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK!    Nothing is executing: the disk is QUIESCENT and this is the best!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK!    No hay nada en ejecución: el disco está QUIESCENTE y es el mejor!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_OK!    possible scenario to read it. VMware keeps the lock until it resumes.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK!    escenario para leerlo. VMware retiene el candado hasta que se reanude.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_OK!    possible scenario to read it. qemu-img does not depend on the VMware lock.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK!    escenario para leerlo. qemu-img no depende del candado de VMware.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    The RAM of that same instant is already in the .vmss/.vmem of the folder.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    La RAM de ese mismo instante ya esta en el .vmss/.vmem de la carpeta.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    Do NOT resume it: resuming writes to the disk and consumes the .vmss.!C_RESET!
@@ -4851,6 +5144,7 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK!    La fuente NO esta mutando: no h
 :VMWE_MENU_OPT1_DONE
 echo.
 if /i "!_vmwe_state!"=="SUSPENDIDA" goto VMWE_MENU_SUSPNOTE
+if /i not "!_vmwe_state!"=="ENCENDIDA" goto VMWE_MENU_MANUAL
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![2] Freeze with a forensic snapshot FIRST, then acquire hot with qemu-img!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![2] Congelar con un snapshot forense ANTES y luego adquirir en caliente!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    The VM keeps running too. Writes move to a differential disk, so the!C_RESET!
@@ -4909,8 +5203,8 @@ if /i "!FORENSIC_LANG!"=="EN" set /p _vmwe_opt="!C_PROMPT!Option [!_vmwe_def!]: 
 if /i not "!FORENSIC_LANG!"=="EN" set /p _vmwe_opt="!C_PROMPT!Opción [!_vmwe_def!]: !C_RESET!"
 if not defined _vmwe_opt set "_vmwe_opt=!_vmwe_def!"
 if "!_vmwe_opt!"=="1" if "!_vmwe_hasqemu!"=="1" goto VMWE_PICK_HOT
-if "!_vmwe_opt!"=="2" if "!_vmwe_hasqemu!"=="1" if "!_vmwe_hasvmrun!"=="1" if /i not "!_vmwe_state!"=="SUSPENDIDA" goto VMWE_PICK_FREEZE
-if "!_vmwe_opt!"=="3" if "!_vmwe_hasvmrun!"=="1" if /i not "!_vmwe_state!"=="SUSPENDIDA" goto VMWE_PICK_OFF
+if "!_vmwe_opt!"=="2" if "!_vmwe_hasqemu!"=="1" if "!_vmwe_hasvmrun!"=="1" if /i "!_vmwe_state!"=="ENCENDIDA" goto VMWE_PICK_FREEZE
+if "!_vmwe_opt!"=="3" if "!_vmwe_hasvmrun!"=="1" if /i "!_vmwe_state!"=="ENCENDIDA" goto VMWE_PICK_OFF
 if "!_vmwe_opt!"=="4" goto VMWE_PICK_MANUAL
 if "!_vmwe_opt!"=="0" goto VMWE_PICK_CANCEL
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Invalid option. Enter 0, 1, 2, 3 or 4.!C_RESET!
@@ -4922,14 +5216,20 @@ set "VMW_HOT=1"
 set "VMW_FREEZE=0"
 echo.
 if /i "!_vmwe_state!"=="SUSPENDIDA" goto VMWE_PICK_HOT_SUSP
+if /i not "!_vmwe_state!"=="ENCENDIDA" goto VMWE_PICK_HOT_CANDADO
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] HOT acquisition: the VM stays powered on during the whole read.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Adquisición EN CALIENTE: la VM queda encendida durante toda la lectura.!C_RESET!
 call :LOG_EVENT "Motor de adquisicion VMware = QEMU EN CALIENTE, maquina encendida durante la adquisicion, sin snapshot - !SELECTED_VM_VMX!"
 exit /b 0
+:VMWE_PICK_HOT_CANDADO
+if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Reading the disk with qemu-img. State of the VM: not established.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Lectura del disco con qemu-img. Estado de la VM: no acreditado.!C_RESET!
+call :LOG_EVENT "Motor de adquisicion VMware = QEMU sobre un disco con candado, estado de la VM NO acreditado (!_vmwe_state!) - !SELECTED_VM_VMX!. Se documenta como fuente en uso: no se afirma ni que este en marcha ni que este quieta."
+exit /b 0
 :VMWE_PICK_HOT_SUSP
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Read with the VM SUSPENDED: quiescent source, no smear window.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Lectura con la VM SUSPENDIDA: fuente quiescente, sin ventana de smear.!C_RESET!
-call :LOG_EVENT "Motor de adquisicion VMware = QEMU sobre VM SUSPENDIDA - !SELECTED_VM_VMX!. La fuente esta quiescente (no hay ejecucion, el candado .vmdk.lck sigue puesto pero nadie escribe): la lectura es consistente y no se toma ningun snapshot ni se escribe nada en el origen."
+call :LOG_EVENT "Motor de adquisicion VMware = QEMU sobre VM SUSPENDIDA - !SELECTED_VM_VMX!. La fuente esta quiescente (no hay ejecucion: su estado esta guardado en !VMW_VMSS!): la lectura es consistente y no se toma ningun snapshot ni se escribe nada en el origen."
 exit /b 0
 
 :VMWE_PICK_FREEZE
@@ -5144,6 +5444,41 @@ exit /b 0
 :ADQ_CHECK_DEST_NOT_SOURCE
 set "_ADQ_DVS_OK=1"
 set "_adq_dl=!DEST:~0,1!"
+:: [v3.1.2] Primero se sigue la ruta hasta su volumen y su disco reales: la IP de este equipo,
+:: una letra mapeada a un recurso propio, "subst" o una union NTFS pasaban por destinos ajenos.
+set "_adq_so="
+if defined DRV_LETTER set "_adq_so=!DRV_LETTER!:\"
+call :DEST_RESOLVE DEST _adq_so
+if "!DR_TIPO!"=="RED" goto ADQ_DVS_UNC
+if not "!DR_TIPO!"=="LOCAL" goto ADQ_DVS_LETRAS
+if not defined DRV_LETTER goto ADQ_DVS_REAL
+if "!DR_MV!"=="1" goto ADQ_DVS_SAME
+if "!DR_MV!"=="0" exit /b 0
+if defined DR_VIRT goto ADQ_DVS_VIRT
+goto ADQ_DVS_LETRAS
+:ADQ_DVS_REAL
+if not defined real_idx exit /b 0
+if not defined DR_DISCOS goto ADQ_DVS_LETRAS
+for %%D in (!DR_DISCOS!) do if "%%D"=="!real_idx!" goto ADQ_DVS_SAME
+if defined DR_VIRT goto ADQ_DVS_VIRT
+exit /b 0
+:: El destino es un disco virtual y Windows no dice donde esta su archivo: lo confirma el operador.
+:ADQ_DVS_VIRT
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The destination is on a virtual disk and Windows does not say where its file is.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] El destino está en un disco virtual y Windows no dice dónde está su archivo.!C_RESET!
+set "_adq_cf="
+if /i "!FORENSIC_LANG!"=="EN" set /p _adq_cf="!C_PROMPT!Is that file on a DIFFERENT physical disk from the source? [Y/N]: !C_RESET!"
+if /i not "!FORENSIC_LANG!"=="EN" set /p _adq_cf="!C_PROMPT!¿Está ese archivo en un disco físico DISTINTO del origen? [S/N]: !C_RESET!"
+if /i "!_adq_cf!"=="Y" set "_adq_cf=S"
+if /i "!_adq_cf!"=="S" goto ADQ_DVS_VIRT_OK
+set "_ADQ_DVS_OK=0"
+call :LOG_EVENT "Destino !DEST! en un disco virtual cuyo archivo no se pudo localizar; NO confirmado fuera del disco de origen !DRV_PATH!. Se vuelve a pedir el destino."
+exit /b 0
+:ADQ_DVS_VIRT_OK
+call :LOG_EVENT "LIMITACION DE COMPROBACION: el destino !DEST! esta en un disco virtual y no se pudo localizar su archivo. El operador confirmo que esta en un disco distinto del origen !DRV_PATH!."
+exit /b 0
+:ADQ_DVS_LETRAS
 if "!DEST:~0,2!"=="\\" goto ADQ_DVS_UNCRES
 if not defined DRV_LETTER goto ADQ_DVS_PHYS
 :: Origen = particion logica: basta comparar la letra de unidad.
@@ -5174,7 +5509,11 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] The destination medium must be se
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] El medio de destino debe ser separado del!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] the source. Use another physical disk or a network share.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] origen. Use otro disco físico o un recurso de red.!C_RESET!
-call :LOG_EVENT "BLOQUEADO: se intento fijar el destino !DEST! en el MISMO disco que el origen !DRV_PATH!. El destino debe estar en un medio distinto del origen. Se vuelve a pedir el destino."
+set "_adq_rr="
+if defined DR_RUTA if /i not "!DR_RUTA!"=="!DEST!" set "_adq_rr= [ruta real: !DR_RUTA!]"
+if defined _adq_rr echo !C_TEXT!    !DEST! = !DR_RUTA!!C_RESET!
+call :DR_AVISO_CONT
+call :LOG_EVENT "BLOQUEADO: se intento fijar el destino !DEST! en el MISMO disco que el origen !DRV_PATH!!_adq_rr!. El destino debe estar en un medio distinto del origen. Se vuelve a pedir el destino."
 echo.
 exit /b 0
 
@@ -5255,7 +5594,95 @@ exit /b 0
 :: local, pero se registra para que conste por que no se hizo la comprobacion.
 :: ---------------------------------------------------------------------------
 :ADQ_DVS_UNC
+if not "!DR_TIPO!"=="RED" goto ADQ_DVS_DUDA
 call :LOG_EVENT "Destino en recurso de red (!DEST!): no comparte disco fisico con el origen local !DRV_PATH!. No se aplica la comprobacion de disco coincidente."
+exit /b 0
+
+:: [v3.1.2] No se pudo saber si el servidor es este mismo equipo: lo confirma el operador.
+:ADQ_DVS_DUDA
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Could not tell whether the server in !DEST! is THIS computer.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No se pudo comprobar si el servidor de !DEST! es ESTE equipo.!C_RESET!
+set "_adq_cf="
+if /i "!FORENSIC_LANG!"=="EN" set /p _adq_cf="!C_PROMPT!Is it another computer? [Y/N]: !C_RESET!"
+if /i not "!FORENSIC_LANG!"=="EN" set /p _adq_cf="!C_PROMPT!¿Es otro equipo? [S/N]: !C_RESET!"
+if /i "!_adq_cf!"=="Y" set "_adq_cf=S"
+if /i "!_adq_cf!"=="S" goto ADQ_DVS_DUDA_OK
+set "_ADQ_DVS_OK=0"
+call :LOG_EVENT "Destino !DEST! NO confirmado como recurso de otro equipo [!DR_NOTA!]. Se vuelve a pedir el destino."
+exit /b 0
+:ADQ_DVS_DUDA_OK
+call :LOG_EVENT "LIMITACION DE COMPROBACION: no se pudo verificar que el servidor de !DEST! sea otro equipo [!DR_NOTA!]. El operador confirmo que lo es; no se comprobo que el destino este fuera del disco de origen !DRV_PATH!."
+exit /b 0
+
+:: ---------------------------------------------------------------------------
+:: [v3.1.2] DEST_RESOLVE <variable_destino> [variable_origen]
+:: Pregunta a lib\dest_volume.ps1 donde esta de verdad una ruta. Deja:
+::   DR_TIPO   LOCAL, RED, DUDA o vacio si no se pudo ejecutar
+::   DR_RUTA   ruta local final       DR_LETRA  letra de su volumen
+::   DR_DISCOS discos fisicos (0 1)   DR_NOTA   motivo de la duda
+::   DR_MV     1 = mismo volumen que el origen, 0 = otro, ? = no se sabe
+::   DR_DE     1 = dentro de la carpeta de origen, 0 = fuera, ? = no se sabe
+::   DR_CONT   archivo del disco virtual donde esta el destino, si es un VHD montado
+::   DR_VIRT   definida si es un disco virtual y no se sabe donde esta su archivo
+:: ---------------------------------------------------------------------------
+:DEST_RESOLVE
+set "DR_TIPO=" & set "DR_RUTA=" & set "DR_LETRA=" & set "DR_DISCOS=" & set "DR_NOTA=" & set "DR_MV=?" & set "DR_DE=?" & set "_dr_fin=" & set "DR_CONT=" & set "DR_VIRT="
+if not defined PS_AVAILABLE exit /b 0
+if not defined DESTVOL_PS1 exit /b 0
+if not exist "!DESTVOL_PS1!" exit /b 0
+set "AMB_DV_PATH=!%~1!"
+set "AMB_DV_SRC="
+if not "%~2"=="" set "AMB_DV_SRC=!%~2!"
+for /f "usebackq tokens=1* delims=|" %%A in (`powershell -NoProfile -ExecutionPolicy Bypass -File "!DESTVOL_PS1!" 2^>nul`) do (
+    if "%%A"=="TIPO" set "DR_TIPO=%%B"
+    if "%%A"=="RUTA" set "DR_RUTA=%%B"
+    if "%%A"=="LETRA" set "DR_LETRA=%%B"
+    if "%%A"=="DISCO" set "DR_DISCOS=!DR_DISCOS! %%B"
+    if "%%A"=="NOTA" set "DR_NOTA=%%B"
+    if "%%A"=="CONTENEDOR" if not defined DR_CONT set "DR_CONT=%%B"
+    if "%%A"=="VIRTUAL" set "DR_VIRT=1"
+    if "%%A"=="MISMO_VOL" set "DR_MV=%%B"
+    if "%%A"=="DENTRO" set "DR_DE=%%B"
+    if "%%A"=="FIN" set "_dr_fin=1"
+)
+set "AMB_DV_PATH=" & set "AMB_DV_SRC="
+if not defined _dr_fin set "DR_TIPO=" & set "DR_MV=?" & set "DR_DE=?" & set "DR_CONT=" & set "DR_VIRT="
+exit /b 0
+
+:: DR_AVISO_CONT: explica por que un destino con otra letra esta en el disco del origen.
+:DR_AVISO_CONT
+if not defined DR_CONT exit /b 0
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    It is a mounted virtual disk; its file is !DR_CONT!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    Es un disco virtual montado; su archivo es !DR_CONT!!C_RESET!
+call :LOG_EVENT "El destino esta en un disco virtual montado cuyo archivo es !DR_CONT!."
+exit /b 0
+
+:: ---------------------------------------------------------------------------
+:: [v3.1.2] DEST_VS_VM <variable_destino> <variable_carpeta_VM> <modulo>
+:: El destino no puede estar dentro de la carpeta de la VM: la copia de una segunda
+:: adquisicion se llevaria la primera, y el origen cambiaria. En el mismo volumen solo se
+:: avisa y se anota. Resultado en _DVM_OK (0 = volver a pedir). Una VM en la raiz de una
+:: unidad no bloquea la unidad entera.
+:: ---------------------------------------------------------------------------
+:DEST_VS_VM
+set "_DVM_OK=1"
+if "!%~2!"=="" exit /b 0
+call :DEST_RESOLVE %~1 %~2
+if "!DR_DE!"=="1" if not "!%~2:~3!"=="" goto DVM_DENTRO
+if not "!DR_MV!"=="1" exit /b 0
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The destination is on the same volume as the VM. It will be noted in the journal.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] El destino está en el mismo volumen que la VM. Queda anotado en el diario.!C_RESET!
+call :DR_AVISO_CONT
+set "LE_MSG=%~3: el destino !%~1! esta en el mismo volumen que la VM [!%~2!]. La copia ocupa espacio libre de ese volumen."
+call :LOG_EVENT "*"
+exit /b 0
+:DVM_DENTRO
+set "_DVM_OK=0"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The destination is INSIDE the VM folder. Choose another one.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] El destino está DENTRO de la carpeta de la VM. Elija otro.!C_RESET!
+set "LE_MSG=BLOQUEADO: %~3: el destino !%~1! esta dentro de la carpeta de la VM [!%~2!]. Se vuelve a pedir."
+call :LOG_EVENT "*"
 exit /b 0
 
 :: ---------------------------------------------------------------------------
@@ -5277,6 +5704,14 @@ set "_wds_src=%~2"
 set "_wds_mod=%~3"
 if not defined _wds_dest exit /b 0
 if not defined _wds_src exit /b 0
+:: %4 = variable con la ruta completa del origen: su letra no dice nada si es una union o un "subst".
+set "_wds_so=!_wds_src!"
+if not "%~4"=="" set "_wds_so=!%~4!"
+set "_wds_sl=!_wds_src:~0,1!"
+call :DEST_RESOLVE _wds_dest _wds_so
+set "_wds_dl=!DR_LETRA!"
+if "!DR_MV!"=="1" goto WDS_IGUAL
+if "!DR_MV!"=="0" exit /b 0
 if "!_wds_dest:~0,2!"=="\\" goto WDS_UNC
 for %%F in ("!_wds_dest!") do set "_wds_dest=%%~fF"
 set "_wds_dl=!_wds_dest:~0,1!"
@@ -5308,9 +5743,11 @@ set "_wds_dl=!_wds_dl:~0,1!"
 :WDS_CMP
 set "_wds_sl=!_wds_src:~0,1!"
 if /i not "!_wds_dl!"=="!_wds_sl!" exit /b 0
+:WDS_IGUAL
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] WARNING: the destination !_wds_dl!: is the SAME volume as the source !_wds_sl!:.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] ADVERTENCIA: el destino !_wds_dl!: es el MISMO volumen que el origen !_wds_sl!:.!C_RESET!
+call :DR_AVISO_CONT
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    Writing there overwrites free space of the analysed volume, which may!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    Escribir ahi sobrescribe espacio libre del volumen analizado, que puede!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    hold recoverable deleted data. Use external media whenever possible.!C_RESET!
@@ -5527,6 +5964,10 @@ if not "!_dis_s:~-1!"=="\" set "_dis_s=!_dis_s!\"
 call :LEN _dis_s _dis_n
 for %%N in (!_dis_n!) do set "_dis_pref=!_dis_d:~0,%%N!"
 if /i "!_dis_pref!"=="!_dis_s!" set "_DIS_IN=1"
+if defined _DIS_IN exit /b 0
+:: [v3.1.2] El texto no lo ve si se llega por una union, "subst" o un recurso propio.
+call :DEST_RESOLVE _dis_d _dis_s
+if "!DR_DE!"=="1" set "_DIS_IN=1"
 exit /b 0
 
 :: ---------------------------------------------------------------------------
@@ -5942,10 +6383,10 @@ if exist "!_KM_TXT!" del "!_KM_TXT!"
 :: El "^" del ancla de la expresion regular se DUPLICA: dentro de este bloque cmd
 :: se come un "^" y el .ps1 salia con '\d+$', sin ancla de inicio, de modo que una
 :: entrada como "abc12" pasaba la comprobacion de digitos.
-:: [v3.1 - AUD R-02] Comilla simple duplicada: la ruta de instalacion va a un literal '...'.
-set "_km_base_ps=!BASE_PATH:'=''!"
+:: [v3.1 - AUD R-02] La ruta de instalacion llega por ENTORNO: ni un apostrofo ni una
+:: tilde la estropean (con tilde, el menu de targets salia vacio).
 (
-echo $targets = @^(Get-ChildItem -Path '!_km_base_ps!\Triaje\kape\Targets' -Recurse -Filter *.tkape ^| ForEach-Object { $_.BaseName }^)
+echo $targets = @^(Get-ChildItem -LiteralPath ^(Join-Path $env:BASE_PATH 'Triaje\kape\Targets'^) -Recurse -Filter *.tkape ^| ForEach-Object { $_.BaseName }^)
 echo $i = 1
 echo $targets ^| ForEach-Object {
 echo     Write-Host ^("{0,3}. {1,-30}" -f $i, $_^) -NoNewline
@@ -6139,7 +6580,8 @@ goto KAPE_DEST_ASK
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Starting extraction with KAPE...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Iniciando extracción con KAPE...!C_RESET!
-call :LOG_EVENT "Iniciando extraccion KAPE. Origen: !SRC!, Destino: !DEST!, Target: !TARGET!"
+set "LE_MSG=Iniciando extraccion KAPE. Origen: !SRC!, Destino: !DEST!, Target: !TARGET!"
+call :LOG_EVENT "*"
 echo !C_TEXT![*] Target  : !TARGET!
 if /i "!FORENSIC_LANG!"=="EN" echo [*] Source      : !SRC!
 if /i not "!FORENSIC_LANG!"=="EN" echo [*] Origen  : !SRC!
@@ -6175,7 +6617,8 @@ set "K_VSS_TXT=SI"
 :: Estado del origen y TARGET usado quedan en el diario. Un triaje es una coleccion
 :: SELECTIVA de artefactos, no una imagen: sin saber que target se aplico -y que los
 :: .tkape cambian entre versiones de KAPE- un tercero no puede repetir la recoleccion.
-call :LOG_EVENT "Triaje KAPE sobre SISTEMA EN EJECUCION (origen !SRC!). Coleccion SELECTIVA de artefactos, NO una imagen: el contenido refleja distintos instantes dentro de la ventana de ejecucion y NO es un estado point-in-time. Target=!TARGET! VSS=!K_VSS_TXT!. LIMITACION DE REPRODUCIBILIDAD: la definicion del target vive en los archivos .tkape de esta instalacion de KAPE y cambia entre versiones, asi que el nombre del target por si solo no determina que se recogio."
+set "LE_MSG=Triaje KAPE sobre SISTEMA EN EJECUCION (origen !SRC!). Coleccion SELECTIVA de artefactos, NO una imagen: el contenido refleja distintos instantes dentro de la ventana de ejecucion y NO es un estado point-in-time. Target=!TARGET! VSS=!K_VSS_TXT!. LIMITACION DE REPRODUCIBILIDAD: la definicion del target vive en los archivos .tkape de esta instalacion de KAPE y cambia entre versiones, asi que el nombre del target por si solo no determina que se recogio."
+call :LOG_EVENT "*"
 
 :: Ejecución vía :ACQUIRE: CTRL+C muestra dialogo de confirmación y permite abortar.
 call :NEWGUID ACQ_GUID
@@ -6225,7 +6668,8 @@ if !_kape_el! equ 0 (
         if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Esto NO es una adquisición exitosa. No se hashea nada ni se declara!C_RESET!
         if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] declared. Check the KAPE console log inside the destination folder.!C_RESET!
         if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] nada. Revise el ConsoleLog de KAPE en la carpeta de destino.!C_RESET!
-        call :LOG_EVENT "Triaje KAPE: kape.exe termino con codigo 0 pero NO existe contenedor .zip ni .vhdx en !DEST!. NO se declara adquisicion: el codigo 0 de esta herramienta no acredita que se haya recogido nada. Target=!TARGET!."
+        set "LE_MSG=Triaje KAPE: kape.exe termino con codigo 0 pero NO existe contenedor .zip ni .vhdx en !DEST!. NO se declara adquisicion: el codigo 0 de esta herramienta no acredita que se haya recogido nada. Target=!TARGET!."
+        call :LOG_EVENT "*"
     ) else (
         rem [v3.1 - PRUEBA REAL RR-05] Tampoco el contenedor prueba que se recogiera algo:
         rem en el equipo del autor KAPE salio 0, copio 0 de 1319 archivos y dejo un zip
@@ -6753,6 +7197,9 @@ goto MENU_VM
 
 :MENU_VM_VMWARE
 set "HE_MODO="
+if defined _vmmeta if exist "!_vmmeta!" del /f /q "!_vmmeta!" >nul 2>&1
+if defined _vmlista if exist "!_vmlista!" del /f /q "!_vmlista!" >nul 2>&1
+set "_vmmeta="
 cls
 echo !C_BORDER!!LINE!!C_RESET!
 call :HDR TITLE "VMWARE - VIRTUAL MACHINES" "VMWARE - MÁQUINAS VIRTUALES"
@@ -7396,6 +7843,7 @@ for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VB_SEL_UUID!" -
                 if "!_VHL_OK!"=="1" (
                     set /a vb_disk_count+=1
                     set "VB_DISK_UUID_!vb_disk_count!=!vb_val!"
+                    set "VB_DISK_KEY_!vb_disk_count!=!vb_key:"=!"
                     set "VB_DISK_PATH_!vb_disk_count!=!_VHL_LOC!"
                     set "VB_DISK_FMT_!vb_disk_count!=!_VHL_FMT!"
                 )
@@ -7431,6 +7879,7 @@ if !vb_disk_count! equ 0 (
             rem via no los conoce, y si quedara el valor de una VM consultada
             rem antes en la misma sesion se clonaria el disco EQUIVOCADO.
             set "VB_DISK_UUID_!vb_disk_count!="
+            set "VB_DISK_KEY_!vb_disk_count!="
             set "VB_DISK_FMT_!vb_disk_count!="
         )
     )
@@ -7484,6 +7933,7 @@ call :LOG_EVENT "VirtualBox !VB_SEL_NAME!: se detectaron !vb_disk_count! discos 
 :VB_DISK_PICKED
 :: El resto del flujo trabaja siempre con el disco elegido en la posicion 1.
 set "VB_DISK_UUID_1=!VB_DISK_UUID_%VB_DISK_PICK%!"
+set "VB_DISK_KEY_1=!VB_DISK_KEY_%VB_DISK_PICK%!"
 set "VB_DISK_PATH_1=!VB_DISK_PATH_%VB_DISK_PICK%!"
 set "VB_DISK_FMT_1=!VB_DISK_FMT_%VB_DISK_PICK%!"
 
@@ -7502,6 +7952,10 @@ if not defined vb_dest (
 call :VALIDATE_DEST_DIR "!vb_dest!" vb_dest
 if not "!_VD_OK!"=="1" goto ASK_VB_DEST
 call :TRIM_DEST_SLASH vb_dest
+set "_vbd_dir="
+for %%F in ("!VB_DISK_PATH_1!") do set "_vbd_dir=%%~dpF"
+call :DEST_VS_VM vb_dest _vbd_dir "Disco VirtualBox"
+if not "!_DVM_OK!"=="1" goto ASK_VB_DEST
 
 :: Crear carpeta organizada
 call :SANITIZE_NAME "!VB_SEL_NAME!"
@@ -7749,11 +8203,16 @@ for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VB_SEL_UUID!" -
 if defined vb_cfgfile set "vb_cfgfile=!vb_cfgfile:~1,-1!"
 if defined vb_cfgfile if exist "!vb_cfgfile!" (
     if not exist "!VB_EVIDENCE!\Config" mkdir "!VB_EVIDENCE!\Config"
-    copy /y "!vb_cfgfile!" "!VB_EVIDENCE!\Config\" >nul
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Configuration ^(.vbox^) preserved at: !VB_EVIDENCE!\Config!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Configuración ^(.vbox^) preservada en: !VB_EVIDENCE!\Config!C_RESET!
-    call :LOG_EVENT "Configuracion VirtualBox preservada: !VB_EVIDENCE!\Config (origen: !vb_cfgfile!)"
-    call :HASH_EVIDENCE FOLDER "!VB_EVIDENCE!\Config" "*.vbox" "!VB_EVIDENCE!\Config\hashes.sha256" "VirtualBox_Configuracion"
+    set "_vb_cfgok="
+    for %%F in ("!vb_cfgfile!") do set "_vb_cfgleaf=%%~nxF"
+    copy /y "!vb_cfgfile!" "!VB_EVIDENCE!\Config\" >nul 2>&1 && if exist "!VB_EVIDENCE!\Config\!_vb_cfgleaf!" set "_vb_cfgok=1"
+    if defined _vb_cfgok if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Configuration ^(.vbox^) preserved at: !VB_EVIDENCE!\Config!C_RESET!
+    if defined _vb_cfgok if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Configuración ^(.vbox^) preservada en: !VB_EVIDENCE!\Config!C_RESET!
+    if not defined _vb_cfgok if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The .vbox could NOT be copied: !vb_cfgfile!!C_RESET!
+    if not defined _vb_cfgok if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] NO se pudo copiar el .vbox: !vb_cfgfile!!C_RESET!
+    if not defined _vb_cfgok call :LOG_EVENT "ERROR: no se pudo copiar la configuracion de la VM (!vb_cfgfile!). La evidencia queda SIN el .vbox."
+    if defined _vb_cfgok call :LOG_EVENT "Configuracion VirtualBox preservada: !VB_EVIDENCE!\Config (origen: !vb_cfgfile!)"
+    if defined _vb_cfgok call :HASH_EVIDENCE FOLDER "!VB_EVIDENCE!\Config" "*.vbox" "!VB_EVIDENCE!\Config\hashes.sha256" "VirtualBox_Configuracion"
 ) else (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Could not locate the .vbox configuration file.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No se pudo localizar el archivo .vbox de configuración.!C_RESET!
@@ -7798,10 +8257,14 @@ if "!VB_SNAP_MODE!"=="1" if !vb_snap_count! gtr 0 if defined HAS_ROBOCOPY (
         rem carpeta y en una readquisicion contaria como evidencia copiada.
         set "_vbs_n=0"
         for %%F in ("!VB_EVIDENCE!\Snapshots\*.*") do if /i not "%%~nxF"=="hashes.sha256" set /a _vbs_n+=1
+        set "_vbs_sav=0"
+        for %%F in ("!VB_EVIDENCE!\Snapshots\*.sav") do set /a _vbs_sav+=1
+        set "_vbs_t=Ningun estado guardado .sav: con estos snapshots no hay RAM del invitado."
+        if !_vbs_sav! gtr 0 set "_vbs_t=Se incluyen !_vbs_sav! estados guardados .sav, que contienen la RAM del invitado y el estado de dispositivos."
         if !_vbs_n! gtr 0 (
             if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] !_vbs_n! snapshot file^(s^) preserved in: !VB_EVIDENCE!\Snapshots!C_RESET!
             if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] !_vbs_n! archivo^(s^) de snapshots preservados en: !VB_EVIDENCE!\Snapshots!C_RESET!
-            call :LOG_EVENT "Snapshots VirtualBox preservados: !_vbs_n! archivos en !VB_EVIDENCE!\Snapshots (origen: !vb_snap_folder!). Se incluyen los estados guardados .sav, que contienen la RAM del invitado y el estado de dispositivos de cada snapshot."
+            call :LOG_EVENT "Snapshots VirtualBox preservados: !_vbs_n! archivos en !VB_EVIDENCE!\Snapshots (origen: !vb_snap_folder!). !_vbs_t!"
             call :HASH_EVIDENCE FOLDER "!VB_EVIDENCE!\Snapshots" "*.vdi,*.vmdk,*.vhd,*.sav,*.vbox,*.vbox-prev" "!VB_EVIDENCE!\Snapshots\hashes.sha256" "VirtualBox_Snapshots"
         ) else (
             if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] NO snapshot file could be preserved in: !VB_EVIDENCE!\Snapshots!C_RESET!
@@ -8378,6 +8841,8 @@ if not defined vbc_dest (
 call :VALIDATE_DEST_DIR "!vbc_dest!" vbc_dest
 if not "!_VD_OK!"=="1" goto ASK_VBC_DEST
 call :TRIM_DEST_SLASH vbc_dest
+call :DEST_VS_VM vbc_dest VBC_VMFOLDER "Clon VirtualBox"
+if not "!_DVM_OK!"=="1" goto ASK_VBC_DEST
 
 call :SANITIZE_NAME "!VBC_NAME!"
 set "VBC_FOLDER=!_SN_OUT!"
@@ -8392,7 +8857,7 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Hashing original files before co
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Hasheando archivos originales antes de copiar ^(verificación de integridad^)...!C_RESET!
 call :LOG_EVENT "Clon completo VirtualBox iniciado: VM=!VBC_NAME! carpeta=!VBC_VMFOLDER!"
 call :VBOX_CFG_WATCH PRE "!vbc_cfgfile!" "el clon completo"
-call :HASH_EVIDENCE FOLDER "!VBC_VMFOLDER!" "*.vdi,*.vmdk,*.vhd,*.vbox,*.vbox-prev,*.sav" "!VBC_EVIDENCE!\hashes_originales_PREcopia.sha256" "VirtualBox_Original_PreCopia_ClonCompleto" PREVIO
+call :HASH_EVIDENCE FOLDER "!VBC_VMFOLDER!" "*.vdi,*.vmdk,*.vhd,*.hdd,*.vbox,*.vbox-prev,*.sav,*.nvram" "!VBC_EVIDENCE!\hashes_originales_PREcopia.sha256" "VirtualBox_Original_PreCopia_ClonCompleto" PREVIO
 
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Copying the complete VM ^(config + disks + snapshots^)...!C_RESET!
@@ -8409,6 +8874,7 @@ if "!_vbc_el!"=="2" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Cloning aborted by the user.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Clonado abortado por el usuario.!C_RESET!
     call :LOG_EVENT "Clon completo VirtualBox abortado por el usuario (CTRL+C)."
+    call :CLON_TESTIGO "copia abortada por el operador" VBC_EVIDENCE vbc_cfgfile
     call :VBOX_CFG_WATCH POST "!vbc_cfgfile!" "el clon completo"
     pause
     goto MENU_VM_VBOX
@@ -8417,6 +8883,7 @@ if !_vbc_el! neq 0 (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error copying the complete VM.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error al copiar la VM completa.!C_RESET!
     call :LOG_EVENT "Error: Fallo al copiar VM completa para clon VirtualBox."
+    call :CLON_TESTIGO "la copia no termino (codigo !_vbc_el!)" VBC_EVIDENCE vbc_cfgfile
     call :VBOX_CFG_WATCH POST "!vbc_cfgfile!" "el clon completo"
     pause
     goto MENU_VM_VBOX
@@ -8424,7 +8891,7 @@ if !_vbc_el! neq 0 (
 
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Full VM copied to: !VBC_EVIDENCE!\VM!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] VM completa copiada a: !VBC_EVIDENCE!\VM!C_RESET!
-call :LOG_EVENT "Clon completo VirtualBox finalizado: !VBC_EVIDENCE!\VM"
+call :LOG_EVENT "Clon VirtualBox: carpeta de la VM copiada a !VBC_EVIDENCE!\VM"
 
 :: En VirtualBox el registro de medios es GLOBAL: un .vdi base puede vivir en
 :: D:\discos\ y existen discos multi-attach compartidos entre varias VMs. Este
@@ -8432,7 +8899,11 @@ call :LOG_EVENT "Clon completo VirtualBox finalizado: !VBC_EVIDENCE!\VM"
 :: + discos + Snapshots)": con un disco fuera de esa carpeta el clon quedaba
 :: INCOMPLETO y no se podia registrar ni arrancar, sin un solo aviso.
 call :VBOX_COPY_EXTERNAL_MEDIA
-call :HASH_EVIDENCE FOLDER "!VBC_EVIDENCE!\VM" "*.vdi,*.vmdk,*.vhd,*.vbox,*.vbox-prev,*.sav" "!VBC_EVIDENCE!\hashes_copia_POSTcopia.sha256" "VirtualBox_Copia_ClonCompleto"
+if not "!_vbcx_inc!"=="0" call :CLON_TESTIGO "un disco de la VM falta, no se copio o no se pudo comprobar; el detalle esta en el diario" VBC_EVIDENCE vbc_cfgfile
+set "_vbc_hmode="
+if not "!_vbcx_inc!"=="0" set "_vbc_hmode=PARCIAL"
+if "!_vbcx_inc!"=="0" call :LOG_EVENT "Clon completo VirtualBox finalizado: !VBC_EVIDENCE!"
+call :HASH_EVIDENCE FOLDER "!VBC_EVIDENCE!\VM" "*.vdi,*.vmdk,*.vhd,*.hdd,*.vbox,*.vbox-prev,*.sav,*.nvram" "!VBC_EVIDENCE!\hashes_copia_POSTcopia.sha256" "VirtualBox_Copia_ClonCompleto" "!_vbc_hmode!"
 
 :: El "despues" se tomaba sobre la COPIA y el ORIGEN no se volvia a hashear nunca,
 :: mientras la pantalla afirmaba "hash verificado antes y despues de la copia". Lo
@@ -8442,7 +8913,7 @@ call :HASH_EVIDENCE FOLDER "!VBC_EVIDENCE!\VM" "*.vdi,*.vmdk,*.vhd,*.vbox,*.vbox
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hashing the ORIGIN after the copy (PRE/POST of the source)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hasheando el ORIGEN después de la copia (PRE/POST del origen)...!C_RESET!
-call :HASH_EVIDENCE FOLDER "!VBC_VMFOLDER!" "*.vdi,*.vmdk,*.vhd,*.vbox,*.vbox-prev,*.sav" "!VBC_EVIDENCE!\hashes_originales_POSTcopia.sha256" "VirtualBox_Original_PostCopia_ClonCompleto"
+call :HASH_EVIDENCE FOLDER "!VBC_VMFOLDER!" "*.vdi,*.vmdk,*.vhd,*.hdd,*.vbox,*.vbox-prev,*.sav,*.nvram" "!VBC_EVIDENCE!\hashes_originales_POSTcopia.sha256" "VirtualBox_Original_PostCopia_ClonCompleto"
 call :VBOX_CFG_WATCH POST "!vbc_cfgfile!" "el clon completo"
 :: Las tres listas solo se anuncian si estan y estan completas.
 call :HASH3_CHECK "!VBC_EVIDENCE!"
@@ -8577,7 +9048,7 @@ goto VMW_SNAP_DETECT_DONE
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] vmrun.exe not available: counting snapshots by disk descriptor content...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] vmrun.exe no disponible: contando snapshots por contenido de los descriptores...!C_RESET!
-call :VMWARE_COUNT_SNAPSHOT_DELTAS "!SELECTED_VM_PATH!"
+call :VMWARE_COUNT_SNAPSHOT_DELTAS
 if "!_VMWCD_COUNT!"=="DESCONOCIDO" goto VMW_SNAP_DETECT_DONE
 set "vmw_snap_count=!_VMWCD_COUNT!"
 set "VMW_SNAP_SRC=clasificacion de descriptores .vmdk por parentCID (sin vmrun)"
@@ -8661,38 +9132,16 @@ goto MENU_VM_VMWARE
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Searching for disk descriptors (.vmdk) in the machine...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Buscando descriptores de disco (.vmdk) en la máquina...!C_RESET!
-:: NOTA: solo se descartan aquí los EXTENTS binarios (-sNN.vmdk, -flat.vmdk,
-:: -delta.vmdk), que nunca son válidos como origen de vdiskmanager. Los
-:: descriptores de snapshot (ej. "-000001.vmdk") SI se conservan en esta
-:: etapa: se clasifican por CONTENIDO a continuacion, no se descartan por
-:: el nombre.
-set "vmdk_count=0"
-for %%D in ("!SELECTED_VM_PATH!\*.vmdk") do (
-    echo %%~nxD | findstr /R /I /C:"-s[0-9][0-9]*\.vmdk" /C:"-flat\.vmdk" /C:"-delta\.vmdk" >nul
-    if !errorlevel! neq 0 (
-        set /a vmdk_count+=1
-        set "VMDK_FILE_!vmdk_count!=%%~fD"
-        set "VMDK_NAME_!vmdk_count!=%%~nxD"
-    )
-)
+:: [v3.1.2] Los discos salen del contenido de los descriptores (:VMW_LEER), y se anaden
+:: los que el .vmx usa desde otra carpeta, que antes no aparecian en la lista.
+call :VMW_LEER
+call :VMW_SUMA_EXTERNOS
 
 if !vmdk_count! equ 0 (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] No main .vmdk disks found in the folder.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] No se encontraron discos principales .vmdk en la carpeta.!C_RESET!
     pause
     goto MENU_VM_VMWARE
-)
-
-:: Clasificar cada descriptor por su CONTENIDO real (campos oficiales del
-:: formato VMDK: CID, parentCID, parentFileNameHint - VMware Virtual Disk
-:: Format spec), no por el nombre del archivo.
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Analyzing descriptors ^(CID / parentCID / parentFileNameHint^)...!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Analizando descriptores ^(CID / parentCID / parentFileNameHint^)...!C_RESET!
-for /L %%k in (1,1,!vmdk_count!) do (
-    call :VMWARE_CLASSIFY_VMDK "!VMDK_FILE_%%k!"
-    set "VMDK_ISBASE_%%k=!_VMDK_ISBASE!"
-    set "VMDK_PARENT_%%k=!_VMDK_PARENTHINT!"
-    set "VMDK_CID_%%k=!_VMDK_CID!"
 )
 
 :: Si el operador eligio EXCLUIR snapshots, quedarse solo con los discos
@@ -8702,8 +9151,7 @@ set "_vmdk_f=0"
 for /L %%k in (1,1,!vmdk_count!) do (
     if "!VMDK_ISBASE_%%k!"=="1" (
         set /a _vmdk_f+=1
-        set "VMDK_FILE_F_!_vmdk_f!=!VMDK_FILE_%%k!"
-        set "VMDK_NAME_F_!_vmdk_f!=!VMDK_NAME_%%k!"
+        for %%C in (FILE NAME KEY CID ACTUAL VMSN DISPNAME) do set "VMDK_%%C_F_!_vmdk_f!=!VMDK_%%C_%%k!"
     )
 )
 if !_vmdk_f! gtr 0 goto VMW_FILTER_APPLY
@@ -8729,8 +9177,7 @@ call :LOG_EVENT "El operador autorizo continuar sin poder excluir los snapshots 
 goto VMW_FILTER_DONE
 :VMW_FILTER_APPLY
 for /L %%k in (1,1,!_vmdk_f!) do (
-    set "VMDK_FILE_%%k=!VMDK_FILE_F_%%k!"
-    set "VMDK_NAME_%%k=!VMDK_NAME_F_%%k!"
+    for %%C in (FILE NAME KEY CID ACTUAL VMSN DISPNAME) do set "VMDK_%%C_%%k=!VMDK_%%C_F_%%k!"
     set "VMDK_ISBASE_%%k=1"
     set "VMDK_PARENT_%%k="
 )
@@ -8762,8 +9209,13 @@ goto VMDK_SEL_DONE
 for /L %%k in (1,1,!vmdk_count!) do set "VMDK_LEAF_%%k=1"
 for /L %%k in (1,1,!vmdk_count!) do (
     for /L %%j in (1,1,!vmdk_count!) do (
-        if defined VMDK_PARENT_%%j if /I "!VMDK_PARENT_%%j!"=="!VMDK_NAME_%%k!" set "VMDK_LEAF_%%k=0"
+        if defined VMDK_PARENT_%%j if /I "!VMDK_PARENT_%%j!"=="!VMDK_KEY_%%k!" set "VMDK_LEAF_%%k=0"
     )
+    rem [v3.1.2] Con ramas hay varias hojas y solo una es el estado de la VM: la que
+    rem usa el .vmx. Un disco sin hijos que el .vmx no usa es el final de otra rama.
+    if "!VMW_META_OK!"=="1" set "VMDK_LEAF_%%k=!VMDK_ACTUAL_%%k!"
+    if not "!VMDK_FILE_%%k!"=="!SELECTED_VM_PATH!\!VMDK_NAME_%%k!" set "VMDK_FUERA_%%k=1"
+    if "!VMDK_FILE_%%k!"=="!SELECTED_VM_PATH!\!VMDK_NAME_%%k!" set "VMDK_FUERA_%%k="
 )
 
 echo.
@@ -8782,6 +9234,10 @@ for /L %%k in (1,1,!vmdk_count!) do (
         if defined VMDK_PARENT_%%k if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Based on: !VMDK_PARENT_%%k!!C_RESET!
         if defined VMDK_PARENT_%%k if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Basado en: !VMDK_PARENT_%%k!!C_RESET!
     )
+    if defined VMDK_DISPNAME_%%k if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    State kept by snapshot: "!VMDK_DISPNAME_%%k!"!C_RESET!
+    if defined VMDK_DISPNAME_%%k if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Estado que guarda el snapshot: "!VMDK_DISPNAME_%%k!"!C_RESET!
+    if defined VMDK_FUERA_%%k if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Outside the VM folder: !VMDK_FILE_%%k!!C_RESET!
+    if defined VMDK_FUERA_%%k if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Fuera de la carpeta de la VM: !VMDK_FILE_%%k!!C_RESET!
     if "!VMW_SNAP_INCLUDE!"=="1" if "!VMDK_LEAF_%%k!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_ACCENT!    ^<-- END OF THE CHAIN: this is the one that gives "original + snapshots applied".!C_RESET!
     if "!VMW_SNAP_INCLUDE!"=="1" if "!VMDK_LEAF_%%k!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_ACCENT!    ^<-- FIN DE LA CADENA: es el que da "original + snapshots aplicados".!C_RESET!
     if "!VMW_SNAP_INCLUDE!"=="1" if "!VMDK_LEAF_%%k!"=="0" if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!        Choosing this one yields ONLY the state up to this point of the chain.!C_RESET!
@@ -8799,7 +9255,7 @@ if defined _vmdk_haschain (
     for /L %%k in (1,1,!vmdk_count!) do (
         if "!VMDK_ISBASE_%%k!"=="1" (
             echo !C_OK!!VMDK_NAME_%%k!!C_RESET!
-            call :VMDK_PRINT_CHILDREN "!VMDK_NAME_%%k!" 1
+            call :VMDK_PRINT_CHILDREN "!VMDK_KEY_%%k!" 1
         )
     )
     echo.
@@ -8841,6 +9297,8 @@ if not defined vmdk_dest (
 call :VALIDATE_DEST_DIR "!vmdk_dest!" vmdk_dest
 if not "!_VD_OK!"=="1" goto ASK_VMDK_DEST
 call :TRIM_DEST_SLASH vmdk_dest
+call :DEST_VS_VM vmdk_dest SELECTED_VM_PATH "Disco VMware"
+if not "!_DVM_OK!"=="1" goto ASK_VMDK_DEST
 
 :: Obtener nombre de la VM para carpeta organizada
 for %%F in ("!SELECTED_VM_PATH!") do set "VMW_VMNAME=%%~nxF"
@@ -8899,12 +9357,14 @@ if "!_vmw_el!"=="2" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Consolidation aborted by the user.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Consolidación abortada por el usuario.!C_RESET!
     call :LOG_EVENT "Consolidacion VMware abortada por el usuario (CTRL+C)."
+    call :MARK_PARTIAL "!vmdk_dest!" "Consolidacion VMware"
     goto VMW_SKIP_QEMU
 )
 if !_vmw_el! neq 0 (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] There was an error consolidating the disk.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Hubo un error al consolidar el disco.!C_RESET!
     call :LOG_EVENT "Error: Fallo al consolidar disco VMware."
+    call :MARK_PARTIAL "!vmdk_dest!" "Consolidacion VMware"
     goto VMW_SKIP_QEMU
 )
 
@@ -8953,7 +9413,13 @@ echo.
 :: PLANO con etiquetas: el mensaje generico "no se encontro .vmx" seria falso.
 if not defined HAS_ROBOCOPY goto VMW_ACQ_CFG_NORBC
 if not exist "!DEST!\Config" mkdir "!DEST!\Config"
-robocopy "!SELECTED_VM_PATH!" "!DEST!\Config" *.vmx *.vmxf *.vmsd *.nvram /NFL /NDL /NJH /NJS >nul
+:: Sin /R /W robocopy reintenta un millon de veces cada 30 segundos: un .nvram retenido
+:: por VMware dejaba la consola parada sin decir nada.
+robocopy "!SELECTED_VM_PATH!" "!DEST!\Config" *.vmx *.vmxf *.vmsd *.nvram /R:1 /W:1 /NFL /NDL /NJH /NJS >nul
+set "_vmw_cfgrc=!errorlevel!"
+if !_vmw_cfgrc! geq 8 call :LOG_EVENT "ADVERTENCIA: robocopy devolvio !_vmw_cfgrc! al copiar la configuracion de !SELECTED_VM_PATH!: algun archivo .vmx/.vmxf/.vmsd/.nvram no se copio."
+if !_vmw_cfgrc! geq 8 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] robocopy returned !_vmw_cfgrc!: some configuration file could not be copied.!C_RESET!
+if !_vmw_cfgrc! geq 8 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] robocopy devolvió !_vmw_cfgrc!: algún archivo de configuración no se pudo copiar.!C_RESET!
 if exist "!DEST!\Config\*.vmx" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Configuration ^(.vmx/.vmxf/.vmsd/.nvram^) preserved in: !DEST!\Config!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Configuración ^(.vmx/.vmxf/.vmsd/.nvram^) preservada en: !DEST!\Config!C_RESET!
@@ -9082,6 +9548,8 @@ if not defined vm_dest (
 call :VALIDATE_DEST_DIR "!vm_dest!" vm_dest
 if not "!_VD_OK!"=="1" goto ASK_VM_DEST
 call :TRIM_DEST_SLASH vm_dest
+call :DEST_VS_VM vm_dest SELECTED_VM_PATH "Memoria VMware"
+if not "!_DVM_OK!"=="1" goto ASK_VM_DEST
 
 :: Obtener nombre de la VM para carpeta organizada
 for %%F in ("!vm_dir!") do set "VMW_MEM_NAME=%%~nxF"
@@ -9094,69 +9562,64 @@ set "DEST=!VMW_MEM_EVIDENCE!"
 set "vm_dest=!VMW_MEM_EVIDENCE!\Memory"
 if not exist "!vm_dest!" mkdir "!vm_dest!"
 
-:: Capturar el instante ANTES de suspender (referencia UTC): permite luego
-:: identificar el volcado "en vivo" por FECHA DE MODIFICACION, no por
-:: diferencia de NOMBRES. NOTA IMPORTANTE: VMware puede REUTILIZAR el mismo
-:: nombre de archivo .vmss/.vmem entre suspensiones sucesivas de la MISMA
-:: VM (el sufijo hash del nombre es estable, verificado en pruebas reales)
-:: - un archivo que YA EXISTIA y que VMware sobrescribe con contenido
-:: fresco nunca aparece como "nuevo" en un diff por nombre, aunque sea
-:: exactamente el volcado que se pidio. Comparar por fecha de modificacion
-:: funciona igual en ambos casos (archivo nuevo o archivo reutilizado).
-call :NEWGUID _VMWM_GUID
-for /f "usebackq delims=" %%T in (`powershell -NoProfile -Command "(Get-Date).ToUniversalTime().ToString('o')"`) do set "_vmwm_cutoff=%%T"
+:: Instante de referencia, ANTES de suspender: dice que archivos escribio VMware despues.
+:: Por fecha y no por nombre, porque VMware reutiliza el mismo .vmss/.vmem entre suspensiones.
+set "AMB_CUTOFF="
+for /f "usebackq delims=" %%T in (`powershell -NoProfile -Command "(Get-Date).ToUniversalTime().ToString('o')"`) do set "AMB_CUTOFF=%%T"
 
 call :RESOLVE_VMWARE
 :: El aviso de herramientas ausentes se da AQUI tambien, no solo en la via de
 :: disco: sin vmrun este modulo pierde el estado real de la VM y la suspension,
 :: y el operador tenia que deducirlo de los sintomas. Solo imprime si falta algo.
 call :VMWARE_TOOLS_REPORT
-:: Este tramo estaba dentro de un if/else con parentesis y ahora es PLANO: se
-:: introduce un set /p de autorizacion y los textos llevan parentesis, la
-:: combinacion que cierra bloques antes de tiempo en cmd.exe.
+:: VMWM_SUSPEND_OK: 1 = la suspendio esta actuacion; 2 = ya lo estaba; 3 = la suspendio el
+:: operador a mano durante la actuacion; 0 = apagada, en marcha o sin acreditar.
+:: Solo con 1 se ofrece reanudar: arrancar una VM que ya estaba suspendida destruye la RAM
+:: del origen para dejarla en un estado que no tenia.
 set "VMWM_SUSPEND_OK=0"
 set "VMWM_SUSPEND_TXT=NO ACREDITADO"
+set "VMWM_HMODE="
+set "VMWM_WHY="
+set "VMWM_CALIENTE=0"
+set "_vmem_abort=0"
+call :VMW_LEER
+if "!VMW_EST!"=="ENCENDIDA" goto VMWM_ASK_SUSPEND
+if "!VMW_EST!"=="SUSPENDIDA" goto VMWM_ALREADY_SUSPENDED
+if "!VMW_EST!"=="APAGADA" goto VMWM_OFF
 if not exist "!VMRUN_EXE!" goto VMWM_NO_VMRUN
+goto VMWM_CANDADO
 
-:: Estado de la VM ANTES de tocar nada. Antes se ejecutaba "vmrun suspend"
-:: INCONDICIONALMENTE y cualquier fallo se traducia a "la maquina ya estaba
-:: suspendida o apagada", que es una atribucion de causa sin respaldo. Suspender
-:: es intrusivo: si la VM ya esta suspendida o apagada NO hay que ejecutarlo, y si
-:: esta encendida hay que pedir autorizacion. "vmrun list" reporta solo las
-:: ENCENDIDAS, asi que no estar en la lista mas el candado de disco identifica una
-:: VM ya suspendida, y la ausencia de las dos senales una VM apagada.
-set "_vmwm_running=0"
-for /f "skip=1 delims=" %%L in ('"!VMRUN_EXE!" list 2^>nul') do if /I "%%L"=="!vm_vmx!" set "_vmwm_running=1"
-if "!_vmwm_running!"=="1" goto VMWM_ASK_SUSPEND
-if exist "!vm_dir!\*.vmdk.lck" goto VMWM_ALREADY_SUSPENDED
-
-set "VMWM_SUSPEND_TXT=APAGADA antes de esta actuacion - no se ejecuto vmrun suspend"
+:VMWM_OFF
+set "VMWM_SUSPEND_TXT=APAGADA - no se ejecuto vmrun suspend"
 echo.
-if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The VM is NOT powered on and holds no disk lock: it is POWERED OFF.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La VM NO esta encendida y no retiene candado de disco: esta APAGADA.!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Nothing is suspended: there is no live RAM to freeze. Any .vmss/.vmem!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No se suspende nada: no hay RAM viva que congelar. Los .vmss/.vmem que!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] present belongs to an EARLIER, unknown state, not to this action.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] haya son de un estado ANTERIOR desconocido, no de esta actuacion.!C_RESET!
-call :LOG_EVENT "Estado medido antes de actuar: la VM !vm_vmx! esta APAGADA (no aparece en 'vmrun list' y no hay candado .vmdk.lck). NO se ejecuto 'vmrun suspend': no se escribio nada en el origen. Cualquier .vmss/.vmem copiado corresponde a un estado ANTERIOR desconocido."
-echo.
-pause
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The VM is POWERED OFF: there is no live RAM to freeze and nothing is suspended.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La VM está APAGADA: no hay RAM viva que congelar y no se suspende nada.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    Any memory files in its folder belong to an EARLIER moment.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    Los archivos de memoria que haya en su carpeta son de un momento ANTERIOR.!C_RESET!
+call :LOG_EVENT "Estado medido: la VM !vm_vmx! esta APAGADA (no figura como encendida, no hay estado suspendido y no hay candado .vmdk.lck). NO se ejecuto 'vmrun suspend': no se escribio nada en el origen. Los archivos de memoria que se copien son de un momento ANTERIOR."
 goto VMWM_SUSPEND_DONE
 
 :VMWM_ALREADY_SUSPENDED
 :: Ya suspendida = el mejor escenario y CERO alteracion: no se ejecuta nada.
-:: Valor 2 y no 1: "1" significa "esta actuacion la congelo" y el informe lo
-:: redacta asi. Declarar 1 aqui afirmaria una escritura sobre el origen que no
-:: existio.
 set "VMWM_SUSPEND_OK=2"
 set "VMWM_SUSPEND_TXT=ya estaba SUSPENDIDA antes de esta actuacion - no se ejecuto vmrun suspend y no se escribio nada en el origen"
 echo.
-if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] The VM is already SUSPENDED: its RAM is already dumped to .vmss/.vmem.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] La VM ya esta SUSPENDIDA: su RAM ya esta volcada en .vmss/.vmem.!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] "vmrun suspend" is NOT run: nothing is written to the source folder.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] The VM was already SUSPENDED: its state is saved in !VMW_VMSS!.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] La VM ya estaba SUSPENDIDA: su estado está guardado en !VMW_VMSS!.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] "vmrun suspend" is NOT executed: nothing is written in the source folder.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] NO se ejecuta "vmrun suspend": no se escribe nada en la carpeta de origen.!C_RESET!
-call :LOG_EVENT "Estado medido antes de actuar: la VM !vm_vmx! ya estaba SUSPENDIDA (no aparece en 'vmrun list' y mantiene candado .vmdk.lck). NO se ejecuto 'vmrun suspend': cero alteracion del origen. El .vmss/.vmem corresponde al instante de esa suspension previa, no a esta actuacion."
+call :LOG_EVENT "Estado medido antes de actuar: la VM !vm_vmx! ya estaba SUSPENDIDA (su estado esta guardado en !VMW_VMSS!). NO se ejecuto 'vmrun suspend': cero alteracion del origen. La memoria corresponde al instante de esa suspension previa, no a esta actuacion."
 goto VMWM_SUSPEND_DONE
+
+:VMWM_CANDADO
+set "VMWM_SUSPEND_TXT=NO ACREDITADO - disco con candado, vmrun no la ve encendida y no hay estado suspendido"
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] The state of the VM could not be established: its disk is locked, but vmrun!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] El estado de la VM no queda acreditado: su disco tiene candado, pero vmrun no!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    does not list it as running and there is no suspended state.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    la ve encendida y no hay estado suspendido.!C_RESET!
+call :LOG_EVENT "Estado de !vm_vmx! NO acreditado: hay candado .vmdk.lck, pero 'vmrun list' no la muestra y no hay estado suspendido. Puede tenerla abierta otra cuenta u otro programa, o ser un candado huerfano."
+goto VMWM_ASK_CALIENTE
 
 :VMWM_ASK_SUSPEND
 :: Suspender es una alteracion MAYOR e irreversible del estado volatil del sujeto
@@ -9166,18 +9629,17 @@ goto VMWM_SUSPEND_DONE
 :: justificada y registrada.
 echo.
 echo !C_BORDER!!SUBLINE!!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Without freezing, the RAM keeps changing.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Sin congelar, la RAM sigue cambiando.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Without freezing, the RAM keeps changing. Suspending writes .vmss/.vmem in the source folder.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Sin congelar, la RAM sigue cambiando. Suspender escribe .vmss/.vmem en la carpeta de origen.!C_RESET!
 echo !C_BORDER!!SUBLINE!!C_RESET!
 set "_vmr_auth="
 if /i "!FORENSIC_LANG!"=="EN" set /p _vmr_auth="!C_PROMPT!Do you authorize the suspension? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p _vmr_auth="!C_PROMPT!¿Autoriza la suspensión? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!_vmr_auth!"=="Y" set "_vmr_auth=S"
 if /I not "!_vmr_auth!"=="S" goto VMWM_SUSPEND_DENIED
 
 echo.
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Suspending the Virtual Machine via vmrun...!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Suspending the Virtual Machine through vmrun...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Suspendiendo la Máquina Virtual mediante vmrun...!C_RESET!
 call :UTCNOW _VMR_TS1
 "!VMRUN_EXE!" suspend "!vm_vmx!" >nul 2>&1
@@ -9185,270 +9647,176 @@ set "_vmr_el=!errorLevel!"
 call :UTCNOW _VMR_TS2
 call :TOOL_VER_ONCE TOOLVER_VMRUN "!VMRUN_EXE!" ""
 call :LOG_CMD "VMware_Suspend" "vmrun suspend ""!vm_vmx!""" "!_vmr_el!" "!_VMR_TS1!" "!_VMR_TS2!" "" "" "!TOOLVER_VMRUN!"
-if not "!_vmr_el!"=="0" goto VMWM_SUSPEND_FAILED
+:: El codigo de vmrun no basta: se vuelve a medir el estado. Y puede volver antes de que
+:: VMware termine de escribir la RAM, asi que se espera a que los archivos existan, tengan
+:: el tamano de memsize y nadie los tenga abiertos para escribir.
+if "!_vmr_el!"=="0" goto VMWM_ESPERAR
+call :VMW_LEER
+if /i not "!VMW_EST!"=="SUSPENDIDA" goto VMWM_SUSPEND_FAILED
+:VMWM_ESPERAR
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Waiting for VMware to finish writing the RAM to disk...!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Esperando a que VMware termine de escribir la RAM en disco...!C_RESET!
+set "_vmwm_esp=SIN COMPROBAR"
+set "_vmwm_esps=0"
+call :VMW_META esperar
+if "!VMW_META_OK!"=="1" for /f "usebackq tokens=1-3 delims=|" %%A in ("!_vmmeta!") do if "%%A"=="ESPERA" set "_vmwm_esp=%%B" & set "_vmwm_esps=%%C"
+if not "!VMW_META_OK!"=="1" call :WAIT 15
+call :LOG_EVENT "Espera a que VMware termine de escribir la memoria de !vm_vmx!: !_vmwm_esp! (!_vmwm_esps! s)."
+call :VMW_LEER
+if /i not "!VMW_EST!"=="SUSPENDIDA" goto VMWM_SUSPEND_FAILED
 set "VMWM_SUSPEND_OK=1"
-set "VMWM_SUSPEND_TXT=SUSPENDIDA por esta actuacion (vmrun suspend, codigo 0)"
-if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Virtual machine suspended successfully.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Máquina virtual suspendida correctamente.!C_RESET!
+set "VMWM_SUSPEND_TXT=SUSPENDIDA por esta actuacion (vmrun suspend, codigo !_vmr_el!)"
+if "!_vmwm_esp!"=="ESCRIBIENDO" set "VMWM_HMODE=PARCIAL"
+if "!_vmwm_esp!"=="ESCRIBIENDO" set "VMWM_WHY=!VMWM_WHY! VMware no habia terminado de escribir la memoria tras !_vmwm_esps! s."
+if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Virtual machine suspended.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Máquina virtual suspendida.!C_RESET!
+if "!_vmwm_esp!"=="ESCRIBIENDO" if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] But VMware was still writing the memory after !_vmwm_esps! s: the copy is marked PARTIAL.!C_RESET!
+if "!_vmwm_esp!"=="ESCRIBIENDO" if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] Pero VMware seguía escribiendo la memoria tras !_vmwm_esps! s: la copia se marca PARCIAL.!C_RESET!
 call :LOG_EVENT "ESCRITURA SOBRE EL ORIGEN, autorizada por el operador y justificada: 'vmrun suspend' congelo la VM !vm_vmx! y VMware escribio o sobreescribio .vmss/.vmem en el directorio de la maquina de origen. Motivo: sin congelar, la RAM muta durante la lectura y el volcado sale difuminado."
 goto VMWM_SUSPEND_DONE
 
 :VMWM_SUSPEND_FAILED
 :: NO se puede afirmar la causa. vmrun falla por muchas razones distintas de "ya
 :: estaba suspendida": ruta .vmx invalida, VMware mal instalado, permisos, VM
-:: ocupada. Y antes esta rama no llamaba a :LOG_EVENT, asi que un suspend fallido
-:: no dejaba ningun rastro en el diario.
-set "VMWM_SUSPEND_TXT=vmrun suspend devolvio codigo !_vmr_el! - estado de la VM NO acreditado"
-if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] vmrun suspend returned code !_vmr_el!. The cause CANNOT be asserted!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] vmrun suspend devolvió código !_vmr_el!. NO se puede afirmar la causa!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] ^(already suspended/off, bad .vmx path, permissions, busy VM...^).!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] ^(ya suspendida/apagada, ruta .vmx inválida, permisos, VM ocupada...^).!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The VM MAY STILL BE RUNNING: any RAM copied is NOT a dump of this!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] La VM PUEDE seguir corriendo: la RAM que se copie NO es un volcado!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] instant. Check the state in VMware before continuing.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] de este instante. Verifique el estado en VMware antes de continuar.!C_RESET!
-call :LOG_EVENT "ADVERTENCIA: 'vmrun suspend' devolvio !_vmr_el! sobre !vm_vmx!. NO se puede atribuir la causa y el estado de la VM NO queda acreditado. Si la VM sigue en ejecucion, cualquier .vmss/.vmem que se copie corresponde a un estado ANTERIOR desconocido y NO al volcado de esta actuacion."
-echo.
-pause
-goto VMWM_SUSPEND_DONE
+:: ocupada. Se dice el codigo y el estado que se midio despues.
+set "VMWM_SUSPEND_TXT=vmrun suspend devolvio codigo !_vmr_el! y la VM no quedo suspendida (estado medido despues: !VMW_EST!)"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] vmrun suspend returned !_vmr_el! and the VM is not suspended ^(state: !VMW_EST!^).!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] vmrun suspend devolvió !_vmr_el! y la VM no quedó suspendida ^(estado: !VMW_EST!^).!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    The cause cannot be stated: check it in VMware.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    No se puede afirmar la causa: compruébelo en VMware.!C_RESET!
+call :LOG_EVENT "ADVERTENCIA: 'vmrun suspend' devolvio !_vmr_el! sobre !vm_vmx! y la VM NO consta suspendida. Estado medido despues: !VMW_EST!. NO se atribuye la causa."
+if /i "!VMW_EST!"=="APAGADA" goto VMWM_OFF
+goto VMWM_ASK_CALIENTE
 
 :VMWM_SUSPEND_DENIED
-set "VMWM_SUSPEND_TXT=suspension NO autorizada por el operador - la VM no se congelo"
-if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Suspension not authorised. The VM was NOT frozen: if it is running,!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Suspensión no autorizada. La VM NO se congeló: si está en ejecución,!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] any .vmss/.vmem present belongs to an earlier unknown state.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] los .vmss/.vmem presentes son de un estado anterior desconocido.!C_RESET!
-call :LOG_EVENT "El operador NO autorizo suspender !vm_vmx!. No se escribio nada en el origen por esta via. Cualquier .vmss/.vmem que se copie a continuacion corresponde a un estado ANTERIOR desconocido y NO a un volcado de esta actuacion."
-echo.
-pause
-goto VMWM_SUSPEND_DONE
+set "VMWM_SUSPEND_TXT=suspension NO autorizada por el operador - la VM siguio en marcha"
+call :LOG_EVENT "El operador NO autorizo suspender !vm_vmx!, que esta ENCENDIDA. No se escribio nada en el origen por esta via."
+goto VMWM_ASK_CALIENTE
 
 :VMWM_NO_VMRUN
 set "VMWM_SUSPEND_TXT=sin vmrun.exe - suspension manual a cargo del operador"
 echo.
-if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![CAUTION] CRITICAL WARNING FOR FORENSIC INTEGRITY [CAUTION]!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![ATENCIÓN] ADVERTENCIA CRÍTICA PARA LA INTEGRIDAD FORENSE [ATENCIÓN]!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!For the .vmem file to contain the exact memory state and not be locked,!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Para que el archivo .vmem contenga el estado exacto de la memoria y no este bloqueado,!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!the Virtual Machine MUST BE SUSPENDED in VMware before continuing.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!la Máquina Virtual DEBE ESTAR SUSPENDIDA en VMware antes de continuar.!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!If the VM is running, suspend the system right now.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Si la VM esta en ejecución, suspenda el sistema ahora mismo.!C_RESET!
-call :LOG_EVENT "vmrun.exe no disponible: la suspension de !vm_vmx! queda a cargo del operador y el framework NO puede acreditar el estado de la VM."
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![CAUTION] vmrun.exe is not available and the VM is running or suspended.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![ATENCIÓN] No hay vmrun.exe y la VM está encendida o suspendida.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!If it is running, suspend it now from VMware, wait for it to finish and continue.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Si está en ejecución, suspéndala ahora desde VMware, espere a que termine y continúe.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Its state will be checked again after the pause.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Su estado se vuelve a comprobar tras la pausa.!C_RESET!
+call :LOG_EVENT "vmrun.exe no disponible: la suspension de !vm_vmx! queda a cargo del operador. Estado medido antes: !VMW_EST!."
 echo.
 pause
+call :VMW_LEER
+if /i "!VMW_EST!"=="SUSPENDIDA" set "VMWM_SUSPEND_OK=3"
+if /i "!VMW_EST!"=="SUSPENDIDA" set "VMWM_SUSPEND_TXT=SUSPENDIDA a mano por el operador durante esta actuacion (sin vmrun)"
+if /i "!VMW_EST!"=="SUSPENDIDA" call :LOG_EVENT "Tras la pausa, la VM !vm_vmx! consta SUSPENDIDA: su estado esta en !VMW_VMSS! y nadie lo tiene abierto para escribir."
+if /i "!VMW_EST!"=="SUSPENDIDA" goto VMWM_SUSPEND_DONE
+if /i "!VMW_EST!"=="APAGADA" goto VMWM_OFF
+
+:VMWM_ASK_CALIENTE
+:: Sin suspender, el .vmem cambia mientras se lee. Se puede querer igualmente, pero lo decide
+:: el operador sabiendolo. Antes se copiaba sin preguntar y se decia "ya estaba suspendida".
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![CAUTION] The VM is not suspended ^(state: !VMW_EST!^).!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ATENCIÓN] La VM no está suspendida ^(estado: !VMW_EST!^).!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    Its RAM changes while it is read: the copy would mix different instants and!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    Su RAM cambia mientras se lee: la copia mezclaría instantes distintos y!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    will be marked PARTIAL.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    quedará marcada como PARCIAL.!C_RESET!
+set "_vmwm_cal="
+if /i "!FORENSIC_LANG!"=="EN" set /p _vmwm_cal="!C_PROMPT!Copy the memory anyway? [Y/N, Enter=N]: !C_RESET!"
+if /i not "!FORENSIC_LANG!"=="EN" set /p _vmwm_cal="!C_PROMPT!¿Copiar la memoria de todas formas? [S/N, Enter=N]: !C_RESET!"
+if /i "!_vmwm_cal!"=="Y" set "_vmwm_cal=S"
+if /i not "!_vmwm_cal!"=="S" call :LOG_EVENT "El operador decide NO copiar la memoria de !vm_vmx! sin suspenderla (estado: !VMW_EST!). No se copio ningun archivo de memoria."
+if /i not "!_vmwm_cal!"=="S" goto MENU_VM_VMWARE
+set "VMWM_CALIENTE=1"
+set "VMWM_HMODE=PARCIAL"
+set "VMWM_WHY=!VMWM_WHY! La VM no estaba suspendida durante la copia: la RAM cambia mientras se lee."
+call :LOG_EVENT "El operador decide copiar la memoria de !vm_vmx! SIN suspenderla (estado: !VMW_EST!). El .vmem mezcla instantes distintos y se marca como PARCIAL."
 
 :VMWM_SUSPEND_DONE
+:: Que archivos son la memoria de AHORA y cuales pertenecen a un snapshot. Lo dice el .vmsd,
+:: leido por vm_meta.ps1 en la ultima llamada a :VMW_LEER.
+set "VMWM_N=0"
+if not "!VMW_META_OK!"=="1" goto VMWM_LISTA_LOTE
+for /f "usebackq tokens=1-7 delims=|" %%A in ("!_vmmeta!") do if "%%A"=="MEM" (
+    set /a VMWM_N+=1
+    set "VMWM_F_!VMWM_N!=%%B"
+    set "VMWM_FSNAP_!VMWM_N!=%%D"
+    set "VMWM_FACT_!VMWM_N!=%%E"
+    set "VMWM_FT_!VMWM_N!=%%G"
+)
+goto VMWM_LISTA_HAY
+:VMWM_LISTA_LOTE
+for %%E in (vmem vmss vmsn) do for %%F in ("!vm_dir!\*.%%E") do (
+    set /a VMWM_N+=1
+    set "VMWM_F_!VMWM_N!=%%~nxF"
+    set "VMWM_FSNAP_!VMWM_N!=0"
+    if exist "!vm_dir!\%%~nF.vmsn" set "VMWM_FSNAP_!VMWM_N!=1"
+    set "VMWM_FACT_!VMWM_N!=1"
+    if exist "!vm_dir!\%%~nF.vmsn" set "VMWM_FACT_!VMWM_N!=0"
+    set "VMWM_FT_!VMWM_N!=%%~tF (hora local)"
+)
+:VMWM_LISTA_HAY
+if "!VMWM_N!"=="0" goto VMWM_NO_HAY
+:: Suspendida: el estado que senala el .vmx y su .vmem. En los demas casos: lo que no sea de
+:: un snapshot. Si solo hay memoria de snapshots se copia toda, y se dice de que es.
+set "_vmwm_sel=0"
+set "_vmwm_nsnap=0"
+for /L %%k in (1,1,!VMWM_N!) do (
+    set "VMWM_FSEL_%%k=0"
+    if "!VMWM_SUSPEND_OK!"=="0" if "!VMWM_FSNAP_%%k!"=="0" set "VMWM_FSEL_%%k=1"
+    if not "!VMWM_SUSPEND_OK!"=="0" if "!VMWM_FACT_%%k!"=="1" set "VMWM_FSEL_%%k=1"
+    if "!VMWM_FSEL_%%k!"=="1" set /a _vmwm_sel+=1
+    if "!VMWM_FSNAP_%%k!"=="1" set /a _vmwm_nsnap+=1
+)
+set "VMWM_SOLO_SNAP=0"
+if not "!_vmwm_sel!"=="0" goto VMWM_COPIAR
+set "VMWM_SOLO_SNAP=1"
+for /L %%k in (1,1,!VMWM_N!) do set "VMWM_FSEL_%%k=1"
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] There is no live memory: the !VMWM_N! files found belong to snapshots.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No hay memoria en vivo: los !VMWM_N! archivos que hay pertenecen a snapshots.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    They are all copied; the report says what each one is.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    Se copian todos; el informe dice qué es cada uno.!C_RESET!
+call :LOG_EVENT "No hay memoria en vivo de !vm_vmx!: los !VMWM_N! archivos de memoria de !VMW_MEMDIR! pertenecen a snapshots. Se copian todos, identificados como tales."
 
-:: Consultar vía PowerShell cuales .vmem/.vmss fueron MODIFICADOS desde el
-:: instante de referencia capturado antes de suspender. Robusto ante los
-:: dos casos posibles: VMware crea un archivo nuevo, O sobrescribe uno ya
-:: existente con el mismo nombre (ambos actualizan LastWriteTime).
-call :NEWGUID _vmwm_ps_guid
-set "_vmwm_ps=!TEMP!\forensic_mem_modified_!_vmwm_ps_guid!.ps1"
-:: El modificador -File de Get-ChildItem es de PowerShell 3.0 en adelante. En el
-:: PowerShell 2.0 de fabrica de Windows 7 la orden falla, la lista sale VACIA y la
-:: adquisicion de RAM de VMware no copiaba NADA sin decir por que. Se filtra por
-:: PSIsContainer, que es la forma de 2.0 y sigue siendo valida en 5.1.
-:: [v3.1 - AUD R-02] Comilla simple duplicada: la ruta de la VM va a un literal '...'.
-set "_vmwm_q_dir=!vm_dir:'=''!"
-(
-echo $dir = '!_vmwm_q_dir!'
-echo $cutoff = [datetime]::Parse^('!_vmwm_cutoff!'^).ToUniversalTime^(^)
-echo Get-ChildItem -Path ^(Join-Path $dir '*'^) -Include *.vmem,*.vmss -ErrorAction SilentlyContinue ^| Where-Object { -not $_.PSIsContainer -and $_.LastWriteTimeUtc -ge $cutoff } ^| Select-Object -ExpandProperty Name
-) > "!_vmwm_ps!"
-
-set "VMWM_LIVE_LIST="
-for /f "usebackq delims=" %%F in (`powershell -NoProfile -ExecutionPolicy Bypass -File "!_vmwm_ps!"`) do set "VMWM_LIVE_LIST=!VMWM_LIVE_LIST! "%%F""
-
-:: "vmrun suspend" retorna en cuanto se INICIA la suspension, no cuando
-:: VMware termina de volcar toda la RAM a disco: el .vmss ^(estado del
-:: dispositivo^) puede quedar escrito ^(fecha actualizada^) antes que el
-:: .vmem ^(volcado de RAM^) termine de escribirse. Si la consulta de arriba
-:: encontro un .vmss modificado pero su .vmem companero AUN no aparece
-:: como modificado, es esa condicion de carrera -no que no vaya a existir-.
-:: Se detecta con una variable simple ^(sin bucle anidado dentro de
-:: parentesis^) y se espera activamente, reconsultando por fecha cada vez.
-set "_vmwm_pending_vmem="
-:: PRIMERO se comprueba si ya hay ALGUN .vmem modificado, sin mirar el nombre.
-:: El emparejamiento .vmss<->.vmem por nombre base falla en un caso real y comun:
-:: el archivo de paginacion de una VM en marcha se llama por el UUID de la VM
-:: (verificado en esta maquina: "564dee74-....vmem" junto a "<nombre>.vmss"), de
-:: modo que el companero "por nombre" no existe nunca y el flujo se comia 120
-:: segundos de espera para acabar afirmando que "solo se copiara el .vmss, SIN la
-:: RAM" cuando el .vmem SI estaba en la lista y SI se copiaba. Si ya hay un .vmem
-:: no hay nada que esperar.
-set "_vmwm_anyvmem=0"
-for %%V in (!VMWM_LIVE_LIST!) do (
-    set "_vmwm_nf0=%%~V"
-    if /I "!_vmwm_nf0:~-5!"==".vmem" set "_vmwm_anyvmem=1"
-)
-if "!_vmwm_anyvmem!"=="1" goto VMWM_PAIR_DONE
-for %%V in (!VMWM_LIVE_LIST!) do (
-    set "_vmwm_nf=%%~V"
-    if /I "!_vmwm_nf:~-5!"==".vmss" (
-        for %%X in ("!_vmwm_nf!") do set "_vmwm_nfbase=%%~nX"
-        echo !VMWM_LIVE_LIST!| findstr /I /C:"!_vmwm_nfbase!.vmem" >nul
-        if !errorlevel! neq 0 set "_vmwm_pending_vmem=!_vmwm_nfbase!"
-    )
-)
-:VMWM_PAIR_DONE
-if defined _vmwm_pending_vmem (
-    echo.
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Waiting for VMware to finish writing !_vmwm_pending_vmem!.vmem...!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Esperando a que VMware termine de escribir !_vmwm_pending_vmem!.vmem...!C_RESET!
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    ^(vmrun returns when the suspend STARTS, not when the RAM dump finishes^).!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    ^(vmrun retorna al INICIAR la suspension, no al terminar de volcar la RAM^).!C_RESET!
-)
-:: NOTA: aquí se verifica EXISTENCIA simple del .vmem, no fecha de
-:: modificacion. Ya sabemos con certeza que estamos a mitad de suspender
-:: la VM en ESTA misma sesión (se acaba de detectar su .vmss companero
-:: recien modificado) - en este contexto específico, que el .vmem aparezca
-:: durante esta espera activa ya es una señal suficientemente confiable,
-:: sin depender de comparar LastWriteTimeUtc (que en la práctica resulto
-:: no reflejar con fiabilidad el instante real de escritura de VMware -
-:: el .vmem verificadamente EXISTIA pero la comparacion por fecha no lo
-:: detectaba).
-:: NOTA CRÍTICA: limpiar explicitamente _vmwm_vmem_found aquí - si no se
-:: reinicia, un valor "1" que haya quedado de una invocacion ANTERIOR de
-:: este mismo flujo (el operador volviendo a usar esta opción del menu
-:: para otra VM en la misma sesión del script) se leeria como "encontrado"
-:: sin haberlo verificado en ESTA corrida, marcando como exitosa una
-:: espera que en realidad fallo (bug real detectado en auditoría).
-set "_vmwm_vmem_found="
-set "_vmwm_vmem_wait=0"
-:VMWM_WAIT_VMEM_LOOP
-if not defined _vmwm_pending_vmem goto VMWM_WAIT_VMEM_DONE
-if exist "!vm_dir!\!_vmwm_pending_vmem!.vmem" (
-    set "_vmwm_vmem_found=1"
-    goto VMWM_WAIT_VMEM_DONE
-)
-call :WAIT 2
-set /a _vmwm_vmem_wait+=2
-if !_vmwm_vmem_wait! lss 120 goto VMWM_WAIT_VMEM_LOOP
-:VMWM_WAIT_VMEM_DONE
-if defined _vmwm_pending_vmem (
-    if defined _vmwm_vmem_found (
-        set "VMWM_LIVE_LIST=!VMWM_LIVE_LIST! "!_vmwm_pending_vmem!.vmem""
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] !_vmwm_pending_vmem!.vmem detected, it will be included in the copy.!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] !_vmwm_pending_vmem!.vmem detectado, se incluira en la copia.!C_RESET!
-        call :LOG_EVENT "Volcado .vmem detectado tras espera de escritura: !vm_dir!\!_vmwm_pending_vmem!.vmem"
-    ) else (
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] !_vmwm_pending_vmem!.vmem did not appear after 120s of waiting.!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] !_vmwm_pending_vmem!.vmem no aparecio tras 120s de espera.!C_RESET!
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] The VM may not produce a full RAM dump ^(e.g. memory not!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] Puede que la VM no genere volcado de RAM completo ^(ej. memoria no!C_RESET!
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] reserved, or VMware Tools/host under load^). No modified .vmem was!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] reservada, o VMware Tools/host bajo carga^). NO se detecto ningun .vmem!C_RESET!
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] detected under ANY name, so what is copied is the .vmss ^(device state,!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] modificado con NINGUN nombre, asi que lo que se copia es el .vmss!C_RESET!
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] WITHOUT the RAM^). Check the VM folder manually before concluding.!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] ^(estado del dispositivo, SIN la RAM^). Revise la carpeta manualmente.!C_RESET!
-        call :LOG_EVENT "Advertencia: .vmem no aparecio tras 120s de espera - !vm_dir!\!_vmwm_pending_vmem!.vmss"
-    )
-)
-del "!_vmwm_ps!" >nul 2>&1
-
-:: Si nada aparecio como MODIFICADO desde la referencia (la VM ya estaba
-:: suspendida antes de entrar aquí, así que "vmrun suspend" no toco nada),
-:: se aisla el volcado "en vivo" existente por DESCARTE: cualquier
-:: .vmss/.vmem cuyo nombre base NO este referenciado por un snapshot con
-:: nombre en el diccionario oficial .vmsd es, por eliminacion, el estado
-:: independiente (no un snapshot). Los .vmsn se excluyen siempre de este
-:: descarte: por definicion SIEMPRE son artefactos de un snapshot con nombre.
-if not defined VMWM_LIVE_LIST (
-    echo.
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No modified files detected on suspend ^(the VM was already!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No se detectaron archivos modificados al suspender ^(la VM ya estaba!C_RESET!
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] suspended^). Isolating the existing "live" dump by elimination!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] suspendida^). Aislando el volcado "en vivo" existente por descarte!C_RESET!
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] from those belonging to named snapshots ^(.vmsd^)...!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] de los que pertenecen a snapshots con nombre ^(.vmsd^)...!C_RESET!
-    for %%F in ("!vm_vmx!") do set "_vmwm_vmsd=%%~dpnF.vmsd"
-    set "_vmwm_exclude=!TEMP!\forensic_mem_exclude_!_VMWM_GUID!.tmp"
-    type nul > "!_vmwm_exclude!"
-    if exist "!_vmwm_vmsd!" (
-        for /f "usebackq tokens=1,* delims==" %%K in ("!_vmwm_vmsd!") do (
-            set "_vmwm_key=%%K"
-            set "_vmwm_keyt=!_vmwm_key: =!"
-            rem NOTA: el ancla "$" de fin-de-linea de findstr /R falla cuando
-            rem la entrada llega por pipe desde "echo" (verificado con
-            rem reproduccion aislada) - se omite; el prefijo "^snapshot
-            rem N.filename" ya identifica la clave sin ambiguedad, no existe
-            rem otra clave en el formato .vmsd que comparta ese prefijo.
-            echo !_vmwm_keyt!| findstr /R /I /C:"^snapshot[0-9]*\.filename" >nul
-            if !errorlevel! equ 0 (
-                set "_vmwm_val=%%L"
-                if "!_vmwm_val:~0,1!"==" " set "_vmwm_val=!_vmwm_val:~1!"
-                set "_vmwm_val=!_vmwm_val:"=!"
-                for %%X in ("!_vmwm_val!") do >>"!_vmwm_exclude!" echo %%~nX
-            )
-        )
-    )
-    for %%E in (vmss vmem) do (
-        for %%F in ("!vm_dir!\*.%%E") do (
-            set "_vmwm_skip=0"
-            <"!_vmwm_exclude!" findstr /X /I /C:"%%~nF" >nul 2>&1
-            if !errorlevel! equ 0 set "_vmwm_skip=1"
-            if "!_vmwm_skip!"=="0" set "VMWM_LIVE_LIST=!VMWM_LIVE_LIST! "%%~nxF""
-        )
-    )
-    del "!_vmwm_exclude!" >nul 2>&1
-)
-
-set "VMWM_COPY_ALL=0"
-if not defined VMWM_LIVE_LIST (
-    echo.
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Could not isolate a distinguishable "live" memory dump.!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se pudo aislar un volcado de memoria "en vivo" distinguible.!C_RESET!
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] ALL memory files found will be copied ^(including!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Se copiaran TODOS los archivos de memoria encontrados ^(incluyendo!C_RESET!
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] those of earlier snapshots^): review manually which one corresponds!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] los de snapshots anteriores^): revise manualmente cual corresponde!C_RESET!
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] to the state you need.!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] al estado que necesita.!C_RESET!
-    set "VMWM_COPY_ALL=1"
-)
-
+:VMWM_COPIAR
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Copying memory files...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Copiando archivos de memoria...!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Memory files (.vmem) are the same size as the RAM assigned to the VM.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Los archivos de memoria (.vmem) son del mismo tamaño que la RAM asignada a la VM.!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] This will take time. 'robocopy' will be used to show real-time progress.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Esto tomara tiempo. Se usara 'robocopy' para mostrar progreso en tiempo real.!C_RESET!
-call :LOG_EVENT "Iniciando extraccion de memoria VMware desde !vm_dir! hacia !vm_dest! (modo=!VMWM_COPY_ALL!)"
-
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] The .vmem is as large as the RAM assigned to the VM: this may take a while.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] El .vmem ocupa lo mismo que la RAM asignada a la VM: puede tardar.!C_RESET!
+if "!VMWM_SOLO_SNAP!"=="0" if not "!_vmwm_nsnap!"=="0" call :LOG_EVENT "En !VMW_MEMDIR! hay ademas !_vmwm_nsnap! archivo(s) de memoria de snapshots, que NO se copian aqui: van con el clon completo o con la reconstruccion de cada snapshot."
+call :LOG_EVENT "Iniciando extraccion de memoria VMware desde !VMW_MEMDIR! hacia !vm_dest!"
 set "found_mem=0"
-set "_vmem_abort=0"
-if "!VMWM_COPY_ALL!"=="1" (
-    for %%E in (vmem vmss vmsn) do call :VMW_COPY_MEM_EXT %%E
-) else (
-    call :VMW_COPY_MEM_LIST
-)
-
-if "!_vmem_abort!"=="1" (
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Memory copy aborted by the user.!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Copia de memoria abortada por el usuario.!C_RESET!
-    call :LOG_EVENT "Copia de memoria VMware abortada por el usuario (CTRL+C)."
-    pause
-    goto MENU_VM_VMWARE
-)
+set "_vmwm_fail=0"
+for /L %%k in (1,1,!VMWM_N!) do if "!VMWM_FSEL_%%k!"=="1" call :VMWM_COPY_ITEM %%k
+if "!_vmem_abort!"=="1" goto VMWM_ABORTADA
+if not "!_vmwm_fail!"=="0" set "VMWM_HMODE=PARCIAL"
+if not "!_vmwm_fail!"=="0" set "VMWM_WHY=!VMWM_WHY! !_vmwm_fail! archivo(s) de memoria no se copiaron completos."
 if "!found_mem!"=="1" goto FOUND_MEM_FILES
+:: Archivos habia; lo que fallo es la copia. Antes salia "No se encontraron archivos".
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] There are memory files, but NONE could be copied. See the journal.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Hay archivos de memoria, pero NINGUNO se pudo copiar. Consulte el diario.!C_RESET!
+call :LOG_EVENT "Error: ninguno de los archivos de memoria de !VMW_MEMDIR! se pudo copiar a !vm_dest!. NO hay memoria en la evidencia."
+goto VMWM_REANUDAR
 
-if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] No memory files (.vmem, .vmss, .vmsn) were found in the folder.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] No se encontraron archivos de memoria (.vmem, .vmss, .vmsn) en la carpeta.!C_RESET!
-call :LOG_EVENT "Advertencia: No se encontraron archivos de memoria en la ruta origen."
-pause
-goto MENU_VM_VMWARE
+:VMWM_NO_HAY
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] There are no memory files ^(.vmem, .vmss, .vmsn^) in !VMW_MEMDIR!.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] No hay archivos de memoria ^(.vmem, .vmss, .vmsn^) en !VMW_MEMDIR!.!C_RESET!
+call :LOG_EVENT "Advertencia: No hay archivos de memoria (.vmem, .vmss, .vmsn) en !VMW_MEMDIR!."
+goto VMWM_REANUDAR
+
+:VMWM_ABORTADA
+set "VMWM_HMODE=PARCIAL"
+set "VMWM_WHY=!VMWM_WHY! Copia abortada por el operador."
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Memory copy aborted by the user. What was copied is PARTIAL.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Copia de memoria abortada por el usuario. Lo copiado es PARCIAL.!C_RESET!
+call :LOG_EVENT "Copia de memoria VMware abortada por el usuario (CTRL+C). Lo copiado en !vm_dest! es PARCIAL y no se hashea."
+call :VMWM_VALIDATE_AND_REPORT
+goto VMWM_REANUDAR
 
 :FOUND_MEM_FILES
-:: "Extraccion completada exitosamente" era una afirmacion sin respaldo: no se
-:: validaba NADA del .vmem. Sin comparar con memSize del .vmx no se puede sostener
-:: que el .vmem sea la RAM completa del invitado, porque un volcado truncado tiene
-:: exactamente el mismo aspecto que uno completo.
-if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Memory files copied to the evidence folder.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Archivos de memoria copiados a la carpeta de evidencia.!C_RESET!
 echo.
 call :VMWM_VALIDATE_AND_REPORT
 echo.
@@ -9457,85 +9825,167 @@ echo.
 :: La memoria se copia a !DEST!\Memory, no a !DEST!: apuntar el hash a la
 :: carpeta padre con profundidad 0 no encontraba ningun archivo y la evidencia
 :: quedaba sin huella. Comprobado: el mismo patron sobre \Memory si la calcula.
-call :HASH_EVIDENCE FOLDER "!DEST!\Memory" "*.vmem,*.vmss,*.vmsn" "!DEST!\Memoria_VM_Hashes.txt" "VMware_Memoria"
-if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Process fully completed.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Proceso terminado por completo.!C_RESET!
-if exist "!VMRUN_EXE!" (
-    echo.
-    rem Reanudar NO es una accion neutra y el prompt no lo decia: al arrancar,
-    rem VMware consume y BORRA el .vmss y vuelve a escribir en el disco. La fuente
-    rem de memoria original desaparece en ese momento. Se advierte ANTES.
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Resuming DESTROYS the suspended state: VMware consumes and deletes the!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Reanudar DESTRUYE el estado suspendido: VMware consume y borra el .vmss!C_RESET!
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] .vmss and starts writing to the disk again. The original memory source!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] y vuelve a escribir en el disco. La fuente de memoria original deja de!C_RESET!
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] stops existing.!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] existir.!C_RESET!
-    set "resume_vm="
-    if /i "!FORENSIC_LANG!"=="EN" set /p resume_vm="!C_PROMPT!Resume the virtual machine now? [Y/N]: !C_RESET!"
-    if /i not "!FORENSIC_LANG!"=="EN" set /p resume_vm="!C_PROMPT!¿Reanudar la máquina virtual ahora? [S/N]: !C_RESET!"
-    rem El prompt en ingles ofrece [Y/N]; se acepta Y como S.
-    if /i "!resume_vm!"=="Y" set "resume_vm=S"
-    if /I "!resume_vm!"=="S" (
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Resuming the virtual machine...!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Reanudando la máquina virtual...!C_RESET!
-        call :UTCNOW _VMRS_TS1
-        "!VMRUN_EXE!" start "!vm_vmx!" >nul 2>&1
-        set "_vmrs_el=!errorlevel!"
-        call :UTCNOW _VMRS_TS2
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Virtual machine started.!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Máquina virtual iniciada.!C_RESET!
-        call :LOG_EVENT "VM reanudada via vmrun por decision del operador: !vm_vmx!. ALTERACION DEL ORIGEN: al reanudar, VMware consume y elimina el .vmss y el invitado vuelve a escribir en el disco. La fuente de memoria original deja de existir a partir de este instante; lo unico que queda es la copia preservada en la evidencia."
-        call :TOOL_VER_ONCE TOOLVER_VMRUN "!VMRUN_EXE!" ""
-        call :LOG_CMD "VMware_Resume" "vmrun start ""!vm_vmx!""" "!_vmrs_el!" "!_VMRS_TS1!" "!_VMRS_TS2!" "" "" "!TOOLVER_VMRUN!"
-    )
-)
+call :HASH_EVIDENCE FOLDER "!DEST!\Memory" "*.vmem,*.vmss,*.vmsn" "!DEST!\Memoria_VM_Hashes.txt" "VMware_Memoria" "!VMWM_HMODE!"
+
+:VMWM_REANUDAR
+if not "!VMWM_SUSPEND_OK!"=="1" goto VMWM_FIN
+echo.
+if /i "!VMWM_HMODE!"=="PARCIAL" goto VMWM_REAN_RIESGO
+:: Reanudar NO es una accion neutra: al arrancar, VMware consume y BORRA el .vmss y vuelve
+:: a escribir en el disco. Se advierte ANTES.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Resuming DESTROYS the suspended state: VMware consumes and deletes the .vmss!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Reanudar DESTRUYE el estado suspendido: VMware consume y borra el .vmss!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    and writes to the disk again. The memory is already in the evidence.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    y vuelve a escribir en el disco. La memoria ya está en la evidencia.!C_RESET!
+set "resume_vm="
+if /i "!FORENSIC_LANG!"=="EN" set /p resume_vm="!C_PROMPT!Resume the virtual machine now? [Y/N]: !C_RESET!"
+if /i not "!FORENSIC_LANG!"=="EN" set /p resume_vm="!C_PROMPT!¿Reanudar la máquina virtual ahora? [S/N]: !C_RESET!"
+if /i "!resume_vm!"=="Y" set "resume_vm=S"
+if /I "!resume_vm!"=="S" goto VMWM_REAN_YA
+goto VMWM_REAN_NO
+:VMWM_REAN_RIESGO
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![CAUTION] The memory in the evidence is NOT complete.!VMWM_WHY!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![ATENCIÓN] La memoria de la evidencia NO está completa.!VMWM_WHY!!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR!    The only full copy is the one suspended in the source, and resuming deletes it.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR!    El único ejemplar completo es el suspendido en el origen, y reanudar lo borra.!C_RESET!
+set "resume_vm="
+if /i "!FORENSIC_LANG!"=="EN" set /p resume_vm="!C_PROMPT!Resume it anyway and LOSE that RAM? [Y/N, Enter=N]: !C_RESET!"
+if /i not "!FORENSIC_LANG!"=="EN" set /p resume_vm="!C_PROMPT!¿Reanudarla de todos modos y PERDER esa RAM? [S/N, Enter=N]: !C_RESET!"
+if /i "!resume_vm!"=="Y" set "resume_vm=S"
+if /I not "!resume_vm!"=="S" goto VMWM_REAN_NO
+call :LOG_EVENT "El operador decide reanudar !vm_vmx! aunque su memoria NO esta completa en la evidencia (!VMWM_WHY! ). El unico ejemplar completo se pierde al arrancar."
+:VMWM_REAN_YA
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Resuming the virtual machine...!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Reanudando la máquina virtual...!C_RESET!
+call :UTCNOW _VMRS_TS1
+"!VMRUN_EXE!" start "!vm_vmx!" >nul 2>&1
+set "_vmrs_el=!errorlevel!"
+call :UTCNOW _VMRS_TS2
+call :TOOL_VER_ONCE TOOLVER_VMRUN "!VMRUN_EXE!" ""
+call :LOG_CMD "VMware_Resume" "vmrun start ""!vm_vmx!""" "!_vmrs_el!" "!_VMRS_TS1!" "!_VMRS_TS2!" "" "" "!TOOLVER_VMRUN!"
+if not "!_vmrs_el!"=="0" goto VMWM_REAN_FALLO
+if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Virtual machine started.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Máquina virtual iniciada.!C_RESET!
+call :LOG_EVENT "VM reanudada via vmrun por decision del operador: !vm_vmx!. ALTERACION DEL ORIGEN: al reanudar, VMware consume y elimina el .vmss y el invitado vuelve a escribir en el disco. La fuente de memoria original deja de existir a partir de este instante; lo unico que queda es la copia preservada en la evidencia."
+goto VMWM_FIN
+:VMWM_REAN_FALLO
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] vmrun start returned !_vmrs_el!: the VM was NOT resumed. Check it in VMware.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] vmrun start devolvió !_vmrs_el!: la VM NO se reanudó. Compruébelo en VMware.!C_RESET!
+call :LOG_EVENT "AVISO: 'vmrun start' devolvio !_vmrs_el! sobre !vm_vmx!: NO consta que se reanudara. La VM la suspendio esta actuacion y hay que comprobar su estado en VMware."
+goto VMWM_FIN
+:VMWM_REAN_NO
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The VM stays SUSPENDED. This run suspended it: resume it when appropriate.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La VM queda SUSPENDIDA. La suspendió esta actuación: reanúdela cuando proceda.!C_RESET!
+call :LOG_EVENT "La VM !vm_vmx! queda SUSPENDIDA: la suspendio esta actuacion y el operador decidio no reanudarla."
+:VMWM_FIN
+echo.
 pause
 goto MENU_VM_VMWARE
 
+:: VMWM_COPY_ITEM <n>: copia un archivo de memoria con CTRL+C y compara su tamano con el del
+:: origen. robocopy devuelve exito cuando no copia nada, asi que manda el destino.
+:VMWM_COPY_ITEM
+if "!_vmem_abort!"=="1" exit /b 0
+set "_vmci_f=!VMWM_F_%~1!"
+if /i "!FORENSIC_LANG!"=="EN" echo [+] Copying !_vmci_f!...
+if /i not "!FORENSIC_LANG!"=="EN" echo [+] Copiando !_vmci_f!...
+call :NEWGUID ACQ_GUID
+set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
+>"!ACQ_CMD!" echo robocopy "!VMW_MEMDIR!" "!vm_dest!" "!_vmci_f!" !RBC_J! /R:1 /W:1 /NJH /NJS /NDL /NC /NS ^& if errorlevel 8 (exit 1) else (exit 0)
+set "ACQ_TOOL_VER=robocopy in-box de !WIN_NAME! build !WIN_BUILD! - no publica version propia: su identidad es la build del SO"
+call :ACQUIRE "VMware_CopiaMemoria" "!ACQ_CMD!"
+set "_vmrcpy_el=!errorlevel!"
+set "_vmci_s1="
+set "_vmci_s2="
+if exist "!VMW_MEMDIR!\!_vmci_f!" for %%A in ("!VMW_MEMDIR!\!_vmci_f!") do set "_vmci_s1=%%~zA"
+if exist "!vm_dest!\!_vmci_f!" for %%A in ("!vm_dest!\!_vmci_f!") do set "_vmci_s2=%%~zA"
+if "!_vmrcpy_el!"=="2" set "_vmem_abort=1"
+if "!_vmrcpy_el!"=="2" goto VMWCI_RESTO
+if "!_vmrcpy_el!"=="0" if defined _vmci_s2 if "!_vmci_s1!"=="!_vmci_s2!" goto VMWCI_OK
+set /a _vmwm_fail+=1
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Not copied in full: !_vmci_f!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se copió completo: !_vmci_f!!C_RESET!
+call :LOG_EVENT "Error: el archivo de memoria !_vmci_f! no se copio completo (codigo !_vmrcpy_el!, origen !_vmci_s1! bytes, copia !_vmci_s2! bytes)."
+:VMWCI_RESTO
+if defined _vmci_s2 call :MARK_PARTIAL "!vm_dest!\!_vmci_f!" "Copia de memoria de VMware"
+exit /b 0
+:VMWCI_OK
+set "found_mem=1"
+set "VMWM_FCOP_%~1=1"
+call :LOG_EVENT "Copiado archivo de memoria: !_vmci_f! (!_vmci_s2! bytes, igual que el origen)."
+exit /b 0
+
 :: ---------------------------------------------------------------------------
 :: VMWM_VALIDATE_AND_REPORT - Valida la completitud del volcado VMware y emite el
-:: informe del modulo. Este camino no producia NINGUN informe: ni estado de la VM,
-:: ni si el suspend tuvo exito, ni cual archivo es RAM y cual estado de dispositivo,
-:: ni memSize declarado frente a tamano real. Modelado sobre el informe del modulo
-:: en caliente, que ya es el patron correcto.
+:: informe del modulo.
 :: Subrutina PLANA por los parentesis de los textos.
 :: ---------------------------------------------------------------------------
 :VMWM_VALIDATE_AND_REPORT
 set "_vmwm_rep=!DEST!\Memoria_VM_informe.txt"
 call :UTCNOW _vmwm_rts
-:: memsize del .vmx viene en MEBIBYTES y entre comillas: memsize = "2048"
-set "_vmwm_memmb="
-for /f "usebackq tokens=2 delims==" %%A in (`findstr /I /B /C:"memsize" ^<"!vm_vmx!"`) do set "_vmwm_memmb=%%A"
-if defined _vmwm_memmb set "_vmwm_memmb=!_vmwm_memmb: =!"
-if defined _vmwm_memmb set "_vmwm_memmb=!_vmwm_memmb:"=!"
+:: Contraste con memsize. Se mide la COPIA: la compara vm_meta.ps1 porque estos tamanos
+:: no caben en la aritmetica de 32 bits de cmd.exe.
+set "_vmwm_ram=SIN COMPROBAR"
+set "_vmwm_ramf=-"
+set "_vmwm_ramb=0"
+set "_vmwm_rame=0"
+set "AMB_VMX=!vm_vmx!"
+set "AMB_DIR=!vm_dest!"
+call :VMW_META ram
+if "!VMW_META_OK!"=="1" for /f "usebackq tokens=1-5 delims=|" %%A in ("!_vmmeta!") do if "%%A"=="RAM" (
+    set "_vmwm_ram=%%B"
+    set "_vmwm_ramf=%%C"
+    set "_vmwm_ramb=%%D"
+    set "_vmwm_rame=%%E"
+)
+set "_vmwm_rtxt=no se pudo comparar el tamano de la RAM con memsize."
+if "!_vmwm_ram!"=="COMPLETA" set "_vmwm_rtxt=!_vmwm_ramf! tiene !_vmwm_ramb! bytes: cubre la RAM asignada, !_vmwm_rame! bytes."
+if "!_vmwm_ram!"=="EN_ESTADO" set "_vmwm_rtxt=no hay .vmem; !_vmwm_ramf! tiene !_vmwm_ramb! bytes, suficientes para la RAM asignada, !_vmwm_rame! bytes: VMware la guardo dentro de ese archivo."
+if "!_vmwm_ram!"=="MENOR" set "_vmwm_rtxt=!_vmwm_ramf! tiene !_vmwm_ramb! bytes, MENOS que la RAM asignada, !_vmwm_rame! bytes."
+if "!_vmwm_ram!"=="SIN_RAM" set "_vmwm_rtxt=NO hay ningun archivo con la RAM entre los copiados. RAM asignada: !_vmwm_rame! bytes."
+if "!_vmwm_ram!"=="SIN_MEMSIZE" set "_vmwm_rtxt=memsize no se pudo leer del .vmx: el tamano de !_vmwm_ramf!, !_vmwm_ramb! bytes, NO queda contrastado."
+:: Con la VM apagada los archivos son de otro momento y memsize pudo cambiar despues: se
+:: anota y no se marca como parcial.
+set "_vmwm_mal=0"
+if "!_vmwm_ram!"=="MENOR" set "_vmwm_mal=1"
+if "!_vmwm_ram!"=="SIN_RAM" set "_vmwm_mal=1"
+if not "!VMWM_SUSPEND_OK!"=="0" if "!_vmwm_mal!"=="1" set "VMWM_HMODE=PARCIAL"
+if not "!VMWM_SUSPEND_OK!"=="0" if "!_vmwm_mal!"=="1" set "VMWM_WHY=!VMWM_WHY! La RAM no esta completa: !_vmwm_rtxt!"
+if not defined VMWM_HMODE if "!_vmwm_ram!"=="SIN_MEMSIZE" set "VMWM_HMODE=NOVERIF"
+if not defined VMWM_HMODE if "!_vmwm_ram!"=="SIN COMPROBAR" set "VMWM_HMODE=NOVERIF"
 >"!_vmwm_rep!" echo ===========================================================================
 >>"!_vmwm_rep!" echo  INFORME DE ADQUISICION DE MEMORIA - VMware
 >>"!_vmwm_rep!" echo ===========================================================================
 >>"!_vmwm_rep!" echo Generado UTC        : !_vmwm_rts!
 >>"!_vmwm_rep!" echo Host               : !COMPUTERNAME!    Operador: !USERNAME!
 >>"!_vmwm_rep!" echo Maquina de origen  : !vm_vmx!
->>"!_vmwm_rep!" echo Directorio origen  : !vm_dir!
+>>"!_vmwm_rep!" echo Directorio origen  : !VMW_MEMDIR!
 >>"!_vmwm_rep!" echo Destino            : !vm_dest!
+if /i "!VMWM_HMODE!"=="PARCIAL" >>"!_vmwm_rep!" echo ATENCION           : MEMORIA INCOMPLETA O NO FIABLE.!VMWM_WHY!
 >>"!_vmwm_rep!" echo.
 >>"!_vmwm_rep!" echo --- ESTADO DE LA VM Y ALTERACION DEL ORIGEN ---
 >>"!_vmwm_rep!" echo   Estado: !VMWM_SUSPEND_TXT!
-:: Se ramifica con etiquetas y no con "if COND >>archivo echo": la redireccion en
-:: una linea condicional se prepara aunque la condicion sea falsa, y mezclarla con
-:: textos que llevan parentesis es justo la clase de linea fragil de este proyecto.
-if "!VMWM_SUSPEND_OK!"=="2" goto VMWM_REP_PRESUSP
+:: Se ramifica con etiquetas: mezclar "if" y textos con parentesis es fragil en cmd.exe.
 if "!VMWM_SUSPEND_OK!"=="1" goto VMWM_REP_FROZEN
->>"!_vmwm_rep!" echo   ADVERTENCIA: la VM NO quedo congelada por esta actuacion. Si estaba en
->>"!_vmwm_rep!" echo   ejecucion, los .vmss/.vmem copiados corresponden a un estado ANTERIOR
->>"!_vmwm_rep!" echo   DESCONOCIDO y NO a un volcado del instante de esta actuacion.
+if "!VMWM_SUSPEND_OK!"=="2" goto VMWM_REP_PRESUSP
+if "!VMWM_SUSPEND_OK!"=="3" goto VMWM_REP_MANUAL
+if "!VMWM_CALIENTE!"=="1" goto VMWM_REP_CALIENTE
+>>"!_vmwm_rep!" echo   No habia RAM viva que preservar. Los archivos copiados son de un momento
+>>"!_vmwm_rep!" echo   ANTERIOR; la fecha de cada uno figura mas abajo.
+goto VMWM_REP_MEM
+:VMWM_REP_CALIENTE
+>>"!_vmwm_rep!" echo   La VM NO estaba suspendida durante la copia. Su .vmem cambia mientras se lee:
+>>"!_vmwm_rep!" echo   el resultado mezcla instantes distintos y no equivale a un volcado congelado.
 goto VMWM_REP_MEM
 :VMWM_REP_PRESUSP
->>"!_vmwm_rep!" echo   La VM ya estaba SUSPENDIDA al iniciar esta actuacion: se comprobo con
->>"!_vmwm_rep!" echo   'vmrun list' (no figuraba entre las encendidas) y con el candado .vmdk.lck
->>"!_vmwm_rep!" echo   (presente). NO se ejecuto 'vmrun suspend' y NO se escribio nada en el
->>"!_vmwm_rep!" echo   directorio de origen: la alteracion del sujeto por esta actuacion es NULA.
->>"!_vmwm_rep!" echo   El .vmss/.vmem preservado corresponde al instante de esa suspension PREVIA,
->>"!_vmwm_rep!" echo   no a un volcado tomado ahora. Ese instante no lo fija este framework.
+>>"!_vmwm_rep!" echo   La VM ya estaba SUSPENDIDA al iniciar esta actuacion: su .vmx senala un
+>>"!_vmwm_rep!" echo   estado guardado que existe y no consta en ejecucion. NO se ejecuto
+>>"!_vmwm_rep!" echo   'vmrun suspend' y NO se escribio nada en el directorio de origen.
+>>"!_vmwm_rep!" echo   La memoria corresponde al instante de esa suspension PREVIA, no a ahora.
+goto VMWM_REP_MEM
+:VMWM_REP_MANUAL
+>>"!_vmwm_rep!" echo   No habia vmrun.exe. El operador suspendio la VM desde VMware durante esta
+>>"!_vmwm_rep!" echo   actuacion, y VMware escribio .vmss y .vmem DENTRO del directorio de origen.
 goto VMWM_REP_MEM
 :VMWM_REP_FROZEN
 >>"!_vmwm_rep!" echo   'vmrun suspend' se ejecuto con autorizacion expresa del operador y VMware
@@ -9544,27 +9994,19 @@ goto VMWM_REP_MEM
 :VMWM_REP_MEM
 >>"!_vmwm_rep!" echo.
 >>"!_vmwm_rep!" echo --- COMPLETITUD DEL VOLCADO ---
-if defined _vmwm_memmb goto VMWM_REP_MEMOK
->>"!_vmwm_rep!" echo   memSize NO se pudo leer del .vmx: la completitud NO queda contrastada.
-goto VMWM_REP_SIZES
-:VMWM_REP_MEMOK
->>"!_vmwm_rep!" echo   memSize declarado en el .vmx: !_vmwm_memmb! MiB de RAM asignada al invitado.
-:VMWM_REP_SIZES
->>"!_vmwm_rep!" echo   Tamanos reales de los archivos copiados (bytes):
-for %%F in ("!vm_dest!\*.vmem") do >>"!_vmwm_rep!" echo     [RAM]    %%~nxF = %%~zF
-for %%F in ("!vm_dest!\*.vmss") do >>"!_vmwm_rep!" echo     [ESTADO] %%~nxF = %%~zF
-for %%F in ("!vm_dest!\*.vmsn") do >>"!_vmwm_rep!" echo     [ESTADO] %%~nxF = %%~zF
->>"!_vmwm_rep!" echo.
->>"!_vmwm_rep!" echo   Un .vmem cuyo tamano sea sensiblemente menor que memSize esta TRUNCADO. El
->>"!_vmwm_rep!" echo   framework registra las cifras y NO concluye por el analista: la comparacion
->>"!_vmwm_rep!" echo   memSize frente a tamano real debe hacerse antes de dar el volcado por bueno.
+>>"!_vmwm_rep!" echo   memsize del .vmx: !VMW_MEMMB! MiB
+>>"!_vmwm_rep!" echo   Contraste: !_vmwm_rtxt!
+>>"!_vmwm_rep!" echo   Archivos copiados, con el mismo tamano que en el origen:
+for /L %%k in (1,1,!VMWM_N!) do call :VMWM_REP_ARCH %%k
+>>"!_vmwm_rep!" echo   Que el tamano cuadre no demuestra que el contenido sea utilizable: eso lo
+>>"!_vmwm_rep!" echo   comprueba el analista al abrirlo.
 >>"!_vmwm_rep!" echo.
 >>"!_vmwm_rep!" echo --- QUE CONTIENE CADA ARCHIVO ---
 >>"!_vmwm_rep!" echo   .vmem : volcado de la RAM del invitado. Es el artefacto de memoria.
->>"!_vmwm_rep!" echo   .vmss : estado de los DISPOSITIVOS de la VM. NO contiene la RAM.
->>"!_vmwm_rep!" echo   .vmsn : estado de snapshot. NO contiene la RAM por si mismo.
->>"!_vmwm_rep!" echo   Presentar un .vmss o un .vmsn como volcado de memoria seria un error de
->>"!_vmwm_rep!" echo   atribucion: solo el .vmem lo es.
+>>"!_vmwm_rep!" echo   .vmss : estado de la VM suspendida.   .vmsn : estado de un snapshot.
+>>"!_vmwm_rep!" echo   Con un .vmem del mismo nombre, la RAM esta en el .vmem y estos solo guardan
+>>"!_vmwm_rep!" echo   el estado de los dispositivos. Sin .vmem, VMware guarda la RAM dentro de ellos.
+>>"!_vmwm_rep!" echo   Para analizarla con Volatility se necesitan los dos, juntos.
 >>"!_vmwm_rep!" echo.
 >>"!_vmwm_rep!" echo --- LIMITACIONES DECLARADAS ---
 >>"!_vmwm_rep!" echo   1. El hash de estos archivos se calcula sobre la COPIA ya producida. No
@@ -9574,68 +10016,22 @@ for %%F in ("!vm_dest!\*.vmsn") do >>"!_vmwm_rep!" echo     [ESTADO] %%~nxF = %%
 >>"!_vmwm_rep!" echo   3. Referencias: ISO/IEC 27037; ISO/IEC 27041;
 >>"!_vmwm_rep!" echo      ISO/IEC 27042; NIST SP 800-86; ACPO principios 2 y 3.
 >>"!_vmwm_rep!" echo ===========================================================================
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![+] RAM check: !_vmwm_rtxt!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![+] Contraste de la RAM: !_vmwm_rtxt!!C_RESET!
+if /i "!VMWM_HMODE!"=="PARCIAL" if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] The memory is marked PARTIAL.!VMWM_WHY!!C_RESET!
+if /i "!VMWM_HMODE!"=="PARCIAL" if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] La memoria queda marcada como PARCIAL.!VMWM_WHY!!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Module report written: !_vmwm_rep!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Informe del módulo escrito: !_vmwm_rep!!C_RESET!
-call :LOG_EVENT "Informe de adquisicion de memoria VMware emitido: !_vmwm_rep!. memSize declarado en el .vmx: !_vmwm_memmb! MiB. Estado de la VM: !VMWM_SUSPEND_TXT!. La comparacion memSize frente a tamano real del .vmem queda documentada en el informe, no concluida por el framework."
+call :LOG_EVENT "Informe de adquisicion de memoria VMware emitido: !_vmwm_rep!. Estado de la VM: !VMWM_SUSPEND_TXT!. RAM: !_vmwm_rtxt!!VMWM_WHY!"
 exit /b 0
-
-:VMW_COPY_MEM_EXT
-:: %1 = extensión (vmem/vmss/vmsn). Copia vía :ACQUIRE (CTRL+C cancelable).
-:: Robocopy 0-7 = exito; se mapea a 0/1 dentro del comando para el wrapper.
-if "!_vmem_abort!"=="1" exit /b
-if not exist "!vm_dir!\*.%1" exit /b
-if /i "!FORENSIC_LANG!"=="EN" echo [+] Copying .%1 files...
-if /i not "!FORENSIC_LANG!"=="EN" echo [+] Copiando archivos .%1...
-call :NEWGUID ACQ_GUID
-set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
->"!ACQ_CMD!" echo robocopy "!vm_dir!" "!vm_dest!" *.%1 !RBC_J! /R:1 /W:1 /NJH /NJS /NDL /NC /NS ^& if errorlevel 8 (exit 1) else (exit 0)
-set "ACQ_TOOL_VER=robocopy in-box de !WIN_NAME! build !WIN_BUILD! - no publica version propia: su identidad es la build del SO"
-call :ACQUIRE "VMware_CopiaMemoria" "!ACQ_CMD!"
-set "_vmrcpy_el=!errorlevel!"
-if "!_vmrcpy_el!"=="2" set "_vmem_abort=1"
-if not "!_vmrcpy_el!"=="0" exit /b
-:: robocopy devuelve 0 cuando NO copio NADA (sin fallo), y el mapeo del comando
-:: convierte 0-7 en exito, asi que found_mem=1 no distinguia "se copio algo" de
-:: "no habia nada que copiar" - y de ahi salia "Extraccion completada
-:: exitosamente". Se comprueba el DESTINO, que es el hecho, no el codigo.
-if not exist "!vm_dest!\*.%1" goto VMWCME_EMPTY
-set "found_mem=1"
-call :LOG_EVENT "Copiados archivos .%1 al destino !vm_dest!."
-exit /b
-:VMWCME_EMPTY
-call :LOG_EVENT "ADVERTENCIA: robocopy devolvio exito pero no hay ningun archivo .%1 en el destino !vm_dest!. No se copio nada, asi que no se cuenta como memoria obtenida."
-exit /b
-
-:VMW_COPY_MEM_LIST
-:: Copia SOLO los archivos listados en !VMWM_LIVE_LIST! (nombres entre
-:: comillas, separados por espacio - el volcado "en vivo" ya aislado por el
-:: llamador, sin arrastrar volcados de snapshots anteriores). Vía :ACQUIRE
-:: (CTRL+C cancelable), igual que VMW_COPY_MEM_EXT.
-if "!_vmem_abort!"=="1" exit /b
-if not defined VMWM_LIVE_LIST exit /b
-if /i "!FORENSIC_LANG!"=="EN" echo [+] Copying "live" memory dump: !VMWM_LIVE_LIST!
-if /i not "!FORENSIC_LANG!"=="EN" echo [+] Copiando volcado de memoria "en vivo": !VMWM_LIVE_LIST!
-call :NEWGUID ACQ_GUID
-set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
->"!ACQ_CMD!" echo robocopy "!vm_dir!" "!vm_dest!" !VMWM_LIVE_LIST! !RBC_J! /R:1 /W:1 /NJH /NJS /NDL /NC /NS ^& if errorlevel 8 (exit 1) else (exit 0)
-set "ACQ_TOOL_VER=robocopy in-box de !WIN_NAME! build !WIN_BUILD! - no publica version propia: su identidad es la build del SO"
-call :ACQUIRE "VMware_CopiaMemoria" "!ACQ_CMD!"
-set "_vmrcpy_el=!errorlevel!"
-if "!_vmrcpy_el!"=="2" set "_vmem_abort=1"
-if not "!_vmrcpy_el!"=="0" exit /b
-:: Mismo criterio que en VMW_COPY_MEM_EXT: robocopy 0 puede significar "nada
-:: copiado". Se comprueba que al menos uno de los archivos listados llego.
-set "_vmwcl_got=0"
-for %%V in (!VMWM_LIVE_LIST!) do if exist "!vm_dest!\%%~V" set "_vmwcl_got=1"
-if "!_vmwcl_got!"=="0" goto VMWCML_EMPTY
-set "found_mem=1"
-set "_vmwm_lst=!VMWM_LIVE_LIST:"=!"
-call :LOG_EVENT "Copiado volcado de memoria en vivo al destino !vm_dest!: !_vmwm_lst!"
-exit /b
-:VMWCML_EMPTY
-set "_vmwm_lst=!VMWM_LIVE_LIST:"=!"
-call :LOG_EVENT "ADVERTENCIA: robocopy devolvio exito pero ninguno de los archivos !_vmwm_lst! aparece en el destino !vm_dest!. No se copio nada, asi que no se cuenta como memoria obtenida."
-exit /b
+:VMWM_REP_ARCH
+if not "!VMWM_FCOP_%~1!"=="1" exit /b 0
+set "VMWM_FCOP_%~1="
+set "_vmra=estado suspendido"
+if "!VMWM_SUSPEND_OK!"=="0" set "_vmra=sin snapshot asociado"
+if "!VMWM_FSNAP_%~1!"=="1" set "_vmra=de un snapshot"
+for %%F in ("!vm_dest!\!VMWM_F_%~1!") do >>"!_vmwm_rep!" echo     %%~nxF = %%~zF bytes - !_vmra! - modificado !VMWM_FT_%~1!
+exit /b 0
 
 :: =====================================================
 :: VMWARE - RECONSTRUIR SNAPSHOT COMO DISCO COMPLETO
@@ -9695,15 +10091,7 @@ if not exist "!VMDK_EXE!" (
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Searching for disk descriptors (.vmdk)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Buscando descriptores de disco (.vmdk)...!C_RESET!
-set "vmdk_count=0"
-for %%D in ("!SELECTED_VM_PATH!\*.vmdk") do (
-    echo %%~nxD | findstr /R /I /C:"-s[0-9][0-9]*\.vmdk" /C:"-flat\.vmdk" /C:"-delta\.vmdk" >nul
-    if !errorlevel! neq 0 (
-        set /a vmdk_count+=1
-        set "VMDK_FILE_!vmdk_count!=%%~fD"
-        set "VMDK_NAME_!vmdk_count!=%%~nxD"
-    )
-)
+call :VMW_LEER
 
 if !vmdk_count! equ 0 (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] No .vmdk disks found in the folder.!C_RESET!
@@ -9714,19 +10102,6 @@ if !vmdk_count! equ 0 (
 
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Analyzing descriptors ^(CID / parentCID / parentFileNameHint^)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Analizando descriptores ^(CID / parentCID / parentFileNameHint^)...!C_RESET!
-for %%F in ("!SELECTED_VM_VMX!") do set "_vmwr_vmsd=%%~dpnF.vmsd"
-for /L %%k in (1,1,!vmdk_count!) do (
-    call :VMWARE_CLASSIFY_VMDK "!VMDK_FILE_%%k!"
-    set "VMDK_ISBASE_%%k=!_VMDK_ISBASE!"
-    set "VMDK_PARENT_%%k=!_VMDK_PARENTHINT!"
-    set "VMDK_CID_%%k=!_VMDK_CID!"
-    set "VMDK_DISPNAME_%%k="
-    if "!_VMDK_ISBASE!"=="0" (
-        call :VMWARE_FIND_SNAPSHOT_MEMORY "!_vmwr_vmsd!" "!VMDK_NAME_%%k!"
-        set "VMDK_DISPNAME_%%k=!_VMSN_DISPLAYNAME!"
-    )
-)
-
 set "_vmw_snaps=0"
 for /L %%k in (1,1,!vmdk_count!) do if "!VMDK_ISBASE_%%k!"=="0" set /a _vmw_snaps+=1
 
@@ -9744,23 +10119,11 @@ echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE!Disks detected:!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE!Discos detectados:!C_RESET!
 echo.
-for /L %%k in (1,1,!vmdk_count!) do (
-    if "!VMDK_ISBASE_%%k!"=="1" (
-        echo !C_OK! %%k. !VMDK_NAME_%%k!!C_RESET!
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Type: Main virtual disk ^(Base Disk^)!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Tipo: Disco virtual principal ^(Base Disk^)!C_RESET!
-    ) else (
-        if defined VMDK_DISPNAME_%%k (
-            echo !C_WARN! %%k. !VMDK_NAME_%%k! - "!VMDK_DISPNAME_%%k!"!C_RESET!
-        ) else (
-            echo !C_WARN! %%k. !VMDK_NAME_%%k!!C_RESET!
-        )
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Type: Snapshot ^(Delta Disk^)!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Tipo: Snapshot ^(Delta Disk^)!C_RESET!
-        if defined VMDK_PARENT_%%k if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Based on: !VMDK_PARENT_%%k!!C_RESET!
-        if defined VMDK_PARENT_%%k if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Basado en: !VMDK_PARENT_%%k!!C_RESET!
-    )
-)
+for /L %%k in (1,1,!vmdk_count!) do call :VMWR_LISTAR %%k
+if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!The file of a snapshot is the one in use when it was taken: usually its PARENT!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!El archivo de un snapshot es el que estaba en uso al tomarlo: suele ser el PADRE!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!disk, not the delta created next, which already holds later changes.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!del delta que se creó a continuación, que ya guarda cambios posteriores.!C_RESET!
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE!Chain detected:!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE!Cadena detectada:!C_RESET!
@@ -9768,15 +10131,15 @@ echo.
 for /L %%k in (1,1,!vmdk_count!) do (
     if "!VMDK_ISBASE_%%k!"=="1" (
         echo !C_OK!!VMDK_NAME_%%k!!C_RESET!
-        call :VMDK_PRINT_CHILDREN "!VMDK_NAME_%%k!" 1
+        call :VMDK_PRINT_CHILDREN "!VMDK_KEY_%%k!" 1
     )
 )
 echo.
 
 :PROMPT_VMW_RECON_SEL
 set "vmw_recon_sel="
-if /i "!FORENSIC_LANG!"=="EN" set /p vmw_recon_sel="!C_PROMPT!Select the snapshot to rebuild as a full disk [1-!vmdk_count!, 0=cancel]: !C_RESET!"
-if /i not "!FORENSIC_LANG!"=="EN" set /p vmw_recon_sel="!C_PROMPT!Seleccione el snapshot a reconstruir como disco completo [1-!vmdk_count!, 0=cancelar]: !C_RESET!"
+if /i "!FORENSIC_LANG!"=="EN" set /p vmw_recon_sel="!C_PROMPT!Select the state to rebuild as a full disk [1-!vmdk_count!, 0=cancel]: !C_RESET!"
+if /i not "!FORENSIC_LANG!"=="EN" set /p vmw_recon_sel="!C_PROMPT!Seleccione el estado a reconstruir como disco completo [1-!vmdk_count!, 0=cancelar]: !C_RESET!"
 if "!vmw_recon_sel!"=="0" goto MENU_VM_VMWARE
 if not defined vmw_recon_sel goto PROMPT_VMW_RECON_SEL
 for /f "delims=0123456789" %%a in ("!vmw_recon_sel!") do (
@@ -9792,15 +10155,46 @@ set "vmw_recon_src_name=!VMDK_NAME_%vmw_recon_sel%!"
 :: La comprobacion de nombre vacio estaba DENTRO del if del disco base, asi que
 :: solo protegia esa rama. Va antes, para cualquier seleccion.
 if not defined vmw_recon_src_name goto PROMPT_VMW_RECON_SEL
-if "!VMDK_ISBASE_%vmw_recon_sel%!"=="1" (
+set "_vmwr_snap=!VMDK_DISPNAME_%vmw_recon_sel%!"
+set "_VMSN_NAME=!VMDK_VMSN_%vmw_recon_sel%!"
+set "_vmwr_suf=_reconstruido"
+set "_vmwr_que=el estado del snapshot '!_vmwr_snap!'"
+if not defined _vmwr_snap set "_vmwr_que=un punto de la cadena que no es ningun snapshot registrado ni el disco en uso"
+if not defined _vmwr_snap if "!VMDK_ACTUAL_%vmw_recon_sel%!"=="1" set "_vmwr_que=el estado ACTUAL de la VM, no un snapshot"
+if not defined _vmwr_snap if "!VMDK_ACTUAL_%vmw_recon_sel%!"=="1" set "_vmwr_suf=_estado_actual"
+if not defined _vmwr_snap if "!VMDK_ISBASE_%vmw_recon_sel%!"=="1" (
     echo.
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] "!vmw_recon_src_name!" is already the base disk ^(complete state, no snapshots applied^).!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] "!vmw_recon_src_name!" ya es el disco base ^(estado completo, sin snapshots aplicados^).!C_RESET!
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No rebuild required: acquire it directly with option 1 of the menu.!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No requiere reconstrucción: adquieralo directamente con la opción 1 del menú.!C_RESET!
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] "!vmw_recon_src_name!" is the base disk and no snapshot keeps it as its state.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] "!vmw_recon_src_name!" es el disco base y ningún snapshot lo guarda como su estado.!C_RESET!
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] It needs no rebuilding: acquire it directly with option 1 of the menu.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No requiere reconstrucción: adquiéralo directamente con la opción 1 del menú.!C_RESET!
     pause
     goto MENU_VM_VMWARE
 )
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] What will be rebuilt: !_vmwr_que!.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Se va a reconstruir: !_vmwr_que!.!C_RESET!
+call :LOG_EVENT "Reconstruccion VMware: el operador elige !vmw_recon_src_name!, que es !_vmwr_que!."
+:: La cadena de padres tiene que estar entera en la carpeta, que es lo que se copia.
+set "_vmwr_paso=!VMDK_KEY_%vmw_recon_sel%!"
+set "_vmwr_salto=0"
+:VMWR_CADENA
+set "_vmwr_sig="
+set "_vmwr_hay=0"
+for /L %%k in (1,1,!vmdk_count!) do if /I "!VMDK_KEY_%%k!"=="!_vmwr_paso!" set "_vmwr_hay=1" & set "_vmwr_sig=!VMDK_PARENT_%%k!"
+if "!_vmwr_hay!"=="0" goto VMWR_CADENA_ROTA
+set /a _vmwr_salto+=1
+if defined _vmwr_sig if !_vmwr_salto! lss 64 set "_vmwr_paso=!_vmwr_sig!"
+if defined _vmwr_sig if !_vmwr_salto! lss 64 goto VMWR_CADENA
+goto VMWR_CADENA_OK
+:VMWR_CADENA_ROTA
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The chain needs a disk that is not in the VM folder: !_vmwr_paso!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] La cadena necesita un disco que no está en la carpeta de la VM: !_vmwr_paso!!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    It cannot be rebuilt from here. Acquire the disk with option 1 ^(QEMU engine^).!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    No se puede reconstruir desde aquí. Adquiera el disco con la opción 1 ^(motor QEMU^).!C_RESET!
+call :LOG_EVENT "Reconstruccion VMware NO realizada: la cadena de !vmw_recon_src_name! necesita !_vmwr_paso!, que no esta en !SELECTED_VM_PATH!."
+pause
+goto MENU_VM_VMWARE
+:VMWR_CADENA_OK
 
 :: Buscar si este snapshot tiene un estado de MEMORIA asociado (.vmsn/.vmem)
 :: mediante el diccionario oficial de snapshots (.vmsd, texto plano, junto
@@ -9810,9 +10204,6 @@ if "!VMDK_ISBASE_%vmw_recon_sel%!"=="1" (
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Searching memory state linked to this snapshot ^(.vmsd/.vmsn/.vmem^)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Buscando estado de memoria asociado a este snapshot ^(.vmsd/.vmsn/.vmem^)...!C_RESET!
-for %%F in ("!SELECTED_VM_VMX!") do set "VMWR_VMSD=%%~dpnF.vmsd"
-set "_VMSN_NAME="
-if exist "!VMWR_VMSD!" call :VMWARE_FIND_SNAPSHOT_MEMORY "!VMWR_VMSD!" "!vmw_recon_src_name!"
 if defined _VMSN_NAME (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Associated memory state detected: !_VMSN_NAME!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Estado de memoria asociado detectado: !_VMSN_NAME!!C_RESET!
@@ -9856,6 +10247,8 @@ if not defined vmw_recon_dest (
 call :VALIDATE_DEST_DIR "!vmw_recon_dest!" vmw_recon_dest
 if not "!_VD_OK!"=="1" goto ASK_VMW_RECON_DEST
 call :TRIM_DEST_SLASH vmw_recon_dest
+call :DEST_VS_VM vmw_recon_dest SELECTED_VM_PATH "Reconstruccion VMware"
+if not "!_DVM_OK!"=="1" goto ASK_VMW_RECON_DEST
 
 for %%F in ("!SELECTED_VM_PATH!") do set "VMWR_VMNAME=%%~nxF"
 set "VMWR_FOLDER=!VMWR_VMNAME!"
@@ -9876,10 +10269,11 @@ if not exist "!VMWR_OUT_DIR!" mkdir "!VMWR_OUT_DIR!"
 :: base, que es el que VMware bloquea mientras la VM esta encendida o
 :: suspendida (los snapshots intermedios heredan el mismo estado de uso).
 call :RESOLVE_VMWARE
+set "_vmwr_base_file="
 for /L %%k in (1,1,!vmdk_count!) do if "!VMDK_ISBASE_%%k!"=="1" set "_vmwr_base_file=!VMDK_FILE_%%k!"
 if defined _vmwr_base_file (
     for %%X in ("!_vmwr_base_file!") do set "_vmwr_base_name=%%~nxX"
-    call :VMWARE_HANDLE_DISK_LOCKED "!_vmwr_base_file!" "!_vmwr_base_name!"
+    call :VMWARE_HANDLE_DISK_LOCKED "!_vmwr_base_file!" "!_vmwr_base_name!" TODOS
     if "!VMWL_ABORT!"=="1" goto MENU_VM_VMWARE
 )
 
@@ -9895,7 +10289,7 @@ call :VMWARE_ORIGINALS_INTEGRITY "!SELECTED_VM_PATH!" "!_vmwr_base_file!" "*.vmd
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Copying full disk chain to work area ^(read-only on the original^)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Copiando cadena completa de discos a area de trabajo ^(solo lectura sobre el original^)...!C_RESET!
-robocopy "!SELECTED_VM_PATH!" "!VMWR_WORK!" *.vmdk /NFL /NDL /NJH /NJS >nul
+robocopy "!SELECTED_VM_PATH!" "!VMWR_WORK!" *.vmdk /R:1 /W:1 /NFL /NDL /NJH /NJS >nul
 set "_vmwr_rc=!errorlevel!"
 if !_vmwr_rc! geq 8 (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error copying the disks to the working area ^(robocopy code !_vmwr_rc!^).!C_RESET!
@@ -9909,7 +10303,7 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Cadena de discos copiada a: !VM
 
 :: PASO 2: consolidar, sobre la COPIA, el snapshot seleccionado
 set "vmw_recon_src=!VMWR_WORK!\!vmw_recon_src_name!"
-set "vmw_recon_out=!VMWR_OUT_DIR!\!vmw_recon_base!_reconstruido.vmdk"
+set "vmw_recon_out=!VMWR_OUT_DIR!\!vmw_recon_base!!_vmwr_suf!.vmdk"
 
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Rebuilding "!vmw_recon_src_name!" as a complete disk...!C_RESET!
@@ -9926,6 +10320,7 @@ if "!_vmwr_el!"=="2" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Reconstruction aborted by the user.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Reconstrucción abortada por el usuario.!C_RESET!
     call :LOG_EVENT "Reconstruccion VMware abortada por el usuario (CTRL+C)."
+    call :MARK_PARTIAL "!vmw_recon_out!" "Reconstruccion VMware"
     pause
     goto MENU_VM_VMWARE
 )
@@ -9939,15 +10334,16 @@ if !_vmwr_el! neq 0 (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    is present in the VM folder.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    esté presente en la carpeta de la VM.!C_RESET!
     call :LOG_EVENT "Error: Fallo al reconstruir snapshot VMware !vmw_recon_src_name!."
+    call :MARK_PARTIAL "!vmw_recon_out!" "Reconstruccion VMware"
     pause
     goto MENU_VM_VMWARE
 )
 
-if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Snapshot rebuilt successfully as a full disk.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Snapshot reconstruido exitosamente como disco completo.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Full disk rebuilt. It holds !_vmwr_que!.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Disco completo reconstruido. Contiene !_vmwr_que!.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] File generated: !vmw_recon_out!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Archivo generado: !vmw_recon_out!!C_RESET!
-call :LOG_EVENT "Snapshot VMware reconstruido: !vmw_recon_src_name! -> !vmw_recon_out!"
+call :LOG_EVENT "Disco VMware reconstruido: !vmw_recon_src_name! -> !vmw_recon_out!. Contiene !_vmwr_que!."
 
 :: PASO 3: hash del resultado como EVIDENCIA DERIVADA (distinta de la
 :: evidencia primaria, cuyo hash preservado quedo en el paso 1).
@@ -9958,39 +10354,38 @@ call :HASH_EVIDENCE FOLDER "!VMWR_OUT_DIR!" "!vmw_recon_out_name!" "!VMWR_OUT_DI
 :: .vmem) asociado a este snapshot si se detecto en el paso de busqueda -
 :: junto al disco reconstruido representan el MISMO instante (RAM + disco).
 set "_vmwr_tiene_memoria="
-if defined _VMSN_NAME (
-    echo.
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Preserving associated memory state ^(!_VMSN_NAME!^)...!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Preservando estado de memoria asociado ^(!_VMSN_NAME!^)...!C_RESET!
-    rem Carpeta "Memory", no "Memoria": es el nombre que usan los otros dos
-    rem subsistemas (VirtualBox en :VBOX_MEM y Hyper-V en :HVM_*), y un conjunto de
-    rem evidencia donde la misma clase de artefacto vive en carpetas con nombres
-    rem distintos segun el hipervisor obliga a adivinar donde buscar.
-    if not exist "!VMWR_OUT_DIR!\Memory" mkdir "!VMWR_OUT_DIR!\Memory"
-    for %%X in ("!_VMSN_NAME!") do set "_vmsn_base=%%~nX"
-    robocopy "!SELECTED_VM_PATH!" "!VMWR_OUT_DIR!\Memory" "!_VMSN_NAME!" "!_vmsn_base!.vmem" /NFL /NDL /NJH /NJS >nul
-    if exist "!VMWR_OUT_DIR!\Memory\!_VMSN_NAME!" if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] .vmsn file preserved.!C_RESET!
-    if exist "!VMWR_OUT_DIR!\Memory\!_VMSN_NAME!" if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Archivo .vmsn preservado.!C_RESET!
-    if exist "!VMWR_OUT_DIR!\Memory\!_vmsn_base!.vmem" (
-        set "_vmwr_tiene_memoria=1"
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] .vmem file ^(RAM dump^) preserved: it holds the memory!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Archivo .vmem ^(volcado de RAM^) preservado: contiene la!C_RESET!
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_OK!    as it was at the moment the snapshot was taken.!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK!    memoria tal como estaba al tomar el snapshot.!C_RESET!
-        call :HASH_EVIDENCE FOLDER "!VMWR_OUT_DIR!\Memory" "*.vmsn,*.vmem" "!VMWR_OUT_DIR!\Memory\hashes_memoria.sha256" "VMware_Snapshot_Memoria"
-        call :LOG_EVENT "Memoria de snapshot VMware preservada: !VMWR_OUT_DIR!\Memory\!_vmsn_base!.vmem"
-    ) else (
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No .vmem for this snapshot ^(VM powered off when taken^): only disk state available.!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No hay .vmem para este snapshot ^(VM apagada al tomarlo^): solo estado de disco disponible.!C_RESET!
-        call :HASH_EVIDENCE FOLDER "!VMWR_OUT_DIR!\Memory" "*.vmsn" "!VMWR_OUT_DIR!\Memory\hashes_memoria.sha256" "VMware_Snapshot_Memoria"
-    )
-)
+if not defined _VMSN_NAME goto VMWR_MEM_FIN
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Preserving associated memory state ^(!_VMSN_NAME!^)...!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Preservando estado de memoria asociado ^(!_VMSN_NAME!^)...!C_RESET!
+:: Carpeta "Memory", no "Memoria": es el nombre que usan los otros dos subsistemas
+:: (VirtualBox en :VBOX_MEM y Hyper-V en :HVM_*).
+if not exist "!VMWR_OUT_DIR!\Memory" mkdir "!VMWR_OUT_DIR!\Memory"
+for %%X in ("!_VMSN_NAME!") do set "_vmsn_base=%%~nX"
+robocopy "!VMW_MEMDIR!" "!VMWR_OUT_DIR!\Memory" "!_VMSN_NAME!" "!_vmsn_base!.vmem" /R:1 /W:1 /NFL /NDL /NJH /NJS >nul
+set "_vmwr_mrc=!errorlevel!"
+set "_vmwr_mmode="
+if !_vmwr_mrc! geq 8 set "_vmwr_mmode=PARCIAL"
+if not exist "!VMWR_OUT_DIR!\Memory\!_VMSN_NAME!" set "_vmwr_mmode=PARCIAL"
+if exist "!VMW_MEMDIR!\!_vmsn_base!.vmem" if not exist "!VMWR_OUT_DIR!\Memory\!_vmsn_base!.vmem" set "_vmwr_mmode=PARCIAL"
+if exist "!VMWR_OUT_DIR!\Memory\!_vmsn_base!.vmem" set "_vmwr_tiene_memoria=1"
+if defined _vmwr_mmode set "_vmwr_tiene_memoria="
+if defined _vmwr_mmode if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The memory of this snapshot could NOT be copied in full ^(robocopy !_vmwr_mrc!^).!C_RESET!
+if defined _vmwr_mmode if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] La memoria de este snapshot NO se pudo copiar completa ^(robocopy !_vmwr_mrc!^).!C_RESET!
+if defined _vmwr_mmode call :LOG_EVENT "Error: la memoria del snapshot (!_VMSN_NAME! y su .vmem) NO se copio completa a !VMWR_OUT_DIR!\Memory (robocopy !_vmwr_mrc!)."
+if defined _vmwr_tiene_memoria if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] .vmsn and .vmem preserved: the RAM as it was when the snapshot was taken.!C_RESET!
+if defined _vmwr_tiene_memoria if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] .vmsn y .vmem preservados: la RAM tal como estaba al tomar el snapshot.!C_RESET!
+if not defined _vmwr_mmode if not defined _vmwr_tiene_memoria if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] This snapshot has no .vmem: if the VM was running, its RAM is inside the .vmsn.!C_RESET!
+if not defined _vmwr_mmode if not defined _vmwr_tiene_memoria if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Este snapshot no tiene .vmem: si la VM estaba en marcha, su RAM va dentro del .vmsn.!C_RESET!
+if not defined _vmwr_mmode call :LOG_EVENT "Memoria de snapshot VMware preservada en !VMWR_OUT_DIR!\Memory: !_VMSN_NAME!. Con .vmem propio: !_vmwr_tiene_memoria! (1=si, vacio=no)."
+call :HASH_EVIDENCE FOLDER "!VMWR_OUT_DIR!\Memory" "*.vmsn,*.vmem" "!VMWR_OUT_DIR!\Memory\hashes_memoria.sha256" "VMware_Snapshot_Memoria" "!_vmwr_mmode!"
+:VMWR_MEM_FIN
 
 :: PASO 5: preservar también la CONFIGURACIÓN (.vmx/.vmxf/.vmsd/.nvram) -
 :: pequeña, pero sin ella VMware no puede abrir este disco reconstruido
 :: después; queda disponible por si el operador decide montarlo.
 if not exist "!VMWR_OUT_DIR!\Config" mkdir "!VMWR_OUT_DIR!\Config"
-robocopy "!SELECTED_VM_PATH!" "!VMWR_OUT_DIR!\Config" *.vmx *.vmxf *.vmsd *.nvram /NFL /NDL /NJH /NJS >nul
+robocopy "!SELECTED_VM_PATH!" "!VMWR_OUT_DIR!\Config" *.vmx *.vmxf *.vmsd *.nvram /R:1 /W:1 /NFL /NDL /NJH /NJS >nul
 if exist "!VMWR_OUT_DIR!\Config\*.vmx" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Configuration ^(.vmx/.vmxf/.vmsd/.nvram^) preserved.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Configuración ^(.vmx/.vmxf/.vmsd/.nvram^) preservada.!C_RESET!
@@ -10040,6 +10435,21 @@ if /I "!vmwr_qemu_ask!"=="S" (
 pause
 goto MENU_VM_VMWARE
 
+:: VMWR_LISTAR <n>: un disco de la lista, diciendo de que estado es.
+:VMWR_LISTAR
+set "_vmwl_col=!C_WARN!"
+if "!VMDK_ISBASE_%~1!"=="1" set "_vmwl_col=!C_OK!"
+echo !_vmwl_col! %~1. !VMDK_NAME_%~1!!C_RESET!
+if defined VMDK_DISPNAME_%~1 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    State of snapshot "!VMDK_DISPNAME_%~1!"!C_RESET!
+if defined VMDK_DISPNAME_%~1 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    Estado del snapshot "!VMDK_DISPNAME_%~1!"!C_RESET!
+if "!VMDK_ACTUAL_%~1!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    CURRENT state of the VM ^(not a snapshot^)!C_RESET!
+if "!VMDK_ACTUAL_%~1!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    Estado ACTUAL de la VM ^(no es un snapshot^)!C_RESET!
+if "!VMDK_ISBASE_%~1!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Base disk!C_RESET!
+if "!VMDK_ISBASE_%~1!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Disco base!C_RESET!
+if not "!VMDK_ISBASE_%~1!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Delta based on: !VMDK_PARENT_%~1!!C_RESET!
+if not "!VMDK_ISBASE_%~1!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Delta basado en: !VMDK_PARENT_%~1!!C_RESET!
+exit /b 0
+
 :: =====================================================
 :: VMWARE - CLONAR VM COMPLETA PARA ABRIR/REANUDAR EN VMWARE
 :: A diferencia de "Reconstruir Snapshot" (submenu de la opción 1,
@@ -10085,34 +10495,26 @@ call :SELECT_VMWARE_VM
 if !errorlevel! neq 0 goto MENU_VM_VMWARE
 
 for %%F in ("!SELECTED_VM_VMX!") do set "VMWC_VMXNAME=%%~nxF"
-
-:: Si hay varios snapshots, dejar elegir CUALES incluir (por defecto: todos,
-:: sin cambiar el comportamiento si el operador solo presiona Enter). Los
-:: ancestros necesarios para resolver cada snapshot elegido se incluyen
-:: siempre automáticamente (VMware necesita la cadena completa).
-call :VMWARE_SELECT_CLONE_SNAPSHOTS
-if "!VMWC_ABORT!"=="1" goto MENU_VM_VMWARE
-
-:: El clon debe copiar la cadena de discos en un estado consistente - se
-:: revisa que el disco base no este bloqueado (VM encendida o suspendida).
 call :RESOLVE_VMWARE
 :: Mismo aviso que en las otras dos vias del subsistema: sin vmrun no se puede
 :: comprobar el estado de la VM antes de clonar. Solo imprime si falta algo.
 call :VMWARE_TOOLS_REPORT
-:: VMWARE_SELECT_CLONE_SNAPSHOTS sale temprano (sin clasificar VMDK_ISBASE_%%k)
-:: cuando la VM tiene un solo .vmdk -sin snapshots-, por lo que ese único
-:: disco ES el base por definicion.
+:: Primero el candado y despues la eleccion de snapshots: congelar o apagar la VM cambia
+:: que discos hay y cual usa el .vmx, y la lista hecha antes quedaba vieja.
+call :VMW_LEER
 set "_vmwc_base_file="
-if !vmdk_count! leq 1 (
-    if !vmdk_count! equ 1 set "_vmwc_base_file=!VMDK_FILE_1!"
-) else (
-    for /L %%k in (1,1,!vmdk_count!) do if "!VMDK_ISBASE_%%k!"=="1" set "_vmwc_base_file=!VMDK_FILE_%%k!"
-)
+for /L %%k in (1,1,!vmdk_count!) do if "!VMDK_ISBASE_%%k!"=="1" set "_vmwc_base_file=!VMDK_FILE_%%k!"
+if not defined _vmwc_base_file if defined VMDK_FILE_1 if !vmdk_count! geq 1 set "_vmwc_base_file=!VMDK_FILE_1!"
 if defined _vmwc_base_file (
     for %%X in ("!_vmwc_base_file!") do set "_vmwc_base_name=%%~nxX"
-    call :VMWARE_HANDLE_DISK_LOCKED "!_vmwc_base_file!" "!_vmwc_base_name!"
+    call :VMWARE_HANDLE_DISK_LOCKED "!_vmwc_base_file!" "!_vmwc_base_name!" TODOS
     if "!VMWL_ABORT!"=="1" goto MENU_VM_VMWARE
 )
+
+:: Si hay varios snapshots, dejar elegir CUALES incluir (Enter = todos). Los ancestros de
+:: cada uno y los discos que usa el .vmx van siempre: sin ellos VMware no abre el clon.
+call :VMWARE_SELECT_CLONE_SNAPSHOTS
+if "!VMWC_ABORT!"=="1" goto MENU_VM_VMWARE
 
 echo.
 :ASK_VMW_CLONE_DEST
@@ -10129,6 +10531,8 @@ if not defined vmwc_dest (
 call :VALIDATE_DEST_DIR "!vmwc_dest!" vmwc_dest
 if not "!_VD_OK!"=="1" goto ASK_VMW_CLONE_DEST
 call :TRIM_DEST_SLASH vmwc_dest
+call :DEST_VS_VM vmwc_dest SELECTED_VM_PATH "Clon VMware"
+if not "!_DVM_OK!"=="1" goto ASK_VMW_CLONE_DEST
 
 for %%F in ("!SELECTED_VM_PATH!") do set "VMWC_VMNAME=%%~nxF"
 set "VMWC_FOLDER=!VMWC_VMNAME!"
@@ -10143,7 +10547,7 @@ if not exist "!VMWC_EVIDENCE!" mkdir "!VMWC_EVIDENCE!"
 call :LOG_EVENT "Clon completo VMware iniciado: VM=!SELECTED_VM_VMX!"
 :: Igual que en la reconstruccion: la compuerta es si los extents se pueden abrir
 :: negando escritura a terceros, que es lo que acredita que la fuente esta quieta.
-call :VMWARE_ORIGINALS_INTEGRITY "!SELECTED_VM_PATH!" "" "*.vmdk,*.vmsn,*.vmem,*.vmx,*.vmxf,*.vmsd,*.nvram" "!VMWC_EVIDENCE!\hashes_originales_PREcopia.sha256" "VMware_Original_PreCopia_ClonCompleto"
+call :VMWARE_ORIGINALS_INTEGRITY "!SELECTED_VM_PATH!" "" "*.vmdk,*.vmsn,*.vmss,*.vmem,*.vmx,*.vmxf,*.vmsd,*.nvram" "!VMWC_EVIDENCE!\hashes_originales_PREcopia.sha256" "VMware_Original_PreCopia_ClonCompleto"
 
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Copying VM ^(config + disks + snapshots + memory^)...!C_RESET!
@@ -10151,81 +10555,167 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Copiando VM ^(config + disco
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] This may take a while depending on the VM size ^(disks + .vmem dumps^).!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Esto puede tardar según el tamaño de la VM ^(discos + volcados .vmem^).!C_RESET!
 
-if "!VMWC_FILTER_ACTIVE!"=="1" (
-    rem Copia SELECTIVA: config siempre completa ^(pequeña^) + solo los
-    rem archivos de disco/memoria necesarios para los snapshots elegidos.
-    call :NEWGUID ACQ_GUID
-    set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
-    >"!ACQ_CMD!" echo robocopy "!SELECTED_VM_PATH!" "!VMWC_EVIDENCE!\VM" *.vmx *.vmxf *.vmsd *.nvram /R:1 /W:1 /NFL /NDL ^& if errorlevel 8 (exit 1) else (exit 0)
-    set "ACQ_TOOL_VER=robocopy in-box de !WIN_NAME! build !WIN_BUILD! - no publica version propia: su identidad es la build del SO"
-    call :ACQUIRE "VMware_ClonCompleto_Config" "!ACQ_CMD!"
-    set "_vmwc_el=!errorlevel!"
-    if "!_vmwc_el!"=="2" (
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Cloning aborted by the user.!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Clonado abortado por el usuario.!C_RESET!
-        call :LOG_EVENT "Clon completo VMware abortado por el usuario (CTRL+C)."
-        pause
-        goto MENU_VM_VMWARE
-    )
-    if !_vmwc_el! neq 0 (
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error copying the VM configuration.!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error al copiar la configuración de la VM.!C_RESET!
-        call :LOG_EVENT "Error: Fallo al copiar configuracion para clon VMware."
-        pause
-        goto MENU_VM_VMWARE
-    )
-
-    call :NEWGUID ACQ_GUID
-    set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
-    >"!ACQ_CMD!" echo robocopy "!SELECTED_VM_PATH!" "!VMWC_EVIDENCE!\VM" !VMWC_DISKFILES! !VMWC_MEMFILES! /R:1 /W:1 /NFL /NDL ^& if errorlevel 8 (exit 1) else (exit 0)
-    set "ACQ_TOOL_VER=robocopy in-box de !WIN_NAME! build !WIN_BUILD! - no publica version propia: su identidad es la build del SO"
-    call :ACQUIRE "VMware_ClonCompleto" "!ACQ_CMD!"
-    set "_vmwc_el=!errorlevel!"
-    if "!_vmwc_el!"=="2" (
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Cloning aborted by the user.!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Clonado abortado por el usuario.!C_RESET!
-        call :LOG_EVENT "Clon completo VMware abortado por el usuario (CTRL+C)."
-        pause
-        goto MENU_VM_VMWARE
-    )
-    if !_vmwc_el! neq 0 (
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error copying the VM disks/memory.!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error al copiar los discos/memoria de la VM.!C_RESET!
-        call :LOG_EVENT "Error: Fallo al copiar discos/memoria para clon VMware."
-        pause
-        goto MENU_VM_VMWARE
-    )
-    call :LOG_EVENT "Clon VMware selectivo: snapshots incluidos=!VMWC_CHOSEN_LIST! (ancestros incluidos automaticamente)"
-) else (
-    call :NEWGUID ACQ_GUID
-    set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
-    >"!ACQ_CMD!" echo robocopy "!SELECTED_VM_PATH!" "!VMWC_EVIDENCE!\VM" /E /COPY:DAT /R:1 /W:1 /NFL /NDL ^& if errorlevel 8 (exit 1) else (exit 0)
-    set "ACQ_TOOL_VER=robocopy in-box de !WIN_NAME! build !WIN_BUILD! - no publica version propia: su identidad es la build del SO"
-    call :ACQUIRE "VMware_ClonCompleto" "!ACQ_CMD!"
-    set "_vmwc_el=!errorlevel!"
-    if "!_vmwc_el!"=="2" (
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Cloning aborted by the user.!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Clonado abortado por el usuario.!C_RESET!
-        call :LOG_EVENT "Clon completo VMware abortado por el usuario (CTRL+C)."
-        pause
-        goto MENU_VM_VMWARE
-    )
-    if !_vmwc_el! neq 0 (
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error copying the complete VM.!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error al copiar la VM completa.!C_RESET!
-        call :LOG_EVENT "Error: Fallo al copiar VM completa para clon VMware."
-        pause
-        goto MENU_VM_VMWARE
-    )
+:: [v3.1.2] Tramo PLANO. Estaba dentro de un if (...) y el "(exit 1) else (exit 0)" del
+:: comando cerraba el bloque antes de tiempo: ningun modo del clon llegaba a copiar.
+set "_vmwc_inc="
+if "!VMWC_FILTER_ACTIVE!"=="1" goto VMWC_SELECTIVA
+call :VMWC_ROBOCOPY "VMware_ClonCompleto" "/E /COPY:DAT"
+if not "!_vmwc_el!"=="0" goto VMWC_CORTADO
+goto VMWC_COPIADA
+:VMWC_SELECTIVA
+:: Config siempre completa (pequena) y solo los discos y la memoria necesarios.
+call :VMWC_ROBOCOPY "VMware_ClonCompleto_Config" "*.vmx *.vmxf *.vmsd *.nvram"
+if not "!_vmwc_el!"=="0" goto VMWC_CORTADO
+:: Por lotes: una orden de mas de 1000 caracteres no cabe en el archivo de comando.
+set "_vmwc_lote="
+for /f "usebackq delims=" %%N in ("!VMWC_LISTA!") do (
+    set "_vmwc_lote=!_vmwc_lote! "%%N""
+    if not "!_vmwc_lote:~300,1!"=="" if "!_vmwc_el!"=="0" call :VMWC_ROBOCOPY "VMware_ClonCompleto" "LOTE"
 )
+if defined _vmwc_lote if "!_vmwc_el!"=="0" call :VMWC_ROBOCOPY "VMware_ClonCompleto" "LOTE"
+if not "!_vmwc_el!"=="0" goto VMWC_CORTADO
+:: robocopy devuelve exito aunque un nombre no exista: se comprueba archivo por archivo.
+for /f "usebackq delims=" %%N in ("!VMWC_LISTA!") do if not exist "!VMWC_EVIDENCE!\VM\%%N" call :VMWC_FALTA "%%N"
+call :LOG_EVENT "Clon VMware selectivo: elegidos=!VMWC_CHOSEN_LIST! (ancestros y discos en uso incluidos)"
+goto VMWC_COPIADA
 
+:VMWC_CORTADO
+if "!_vmwc_el!"=="2" if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Clone aborted by the user.!C_RESET!
+if "!_vmwc_el!"=="2" if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Clonado abortado por el usuario.!C_RESET!
+if not "!_vmwc_el!"=="2" if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error copying the VM. The clone is INCOMPLETE.!C_RESET!
+if not "!_vmwc_el!"=="2" if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error al copiar la VM. El clon está INCOMPLETO.!C_RESET!
+if "!_vmwc_el!"=="2" call :LOG_EVENT "Clon completo VMware abortado por el usuario (CTRL+C)."
+if not "!_vmwc_el!"=="2" call :LOG_EVENT "Error: Fallo al copiar la VM para el clon VMware (codigo !_vmwc_el!)."
+call :CLON_TESTIGO "la copia no termino (codigo !_vmwc_el!)"
+pause
+goto MENU_VM_VMWARE
+
+:: La memoria que la VM guarda en otra carpeta (workingDir) la copia y la juzga :VMWC_EXTERNOS.
+:VMWC_FALTA
+if defined VMW_MEMFUERA if exist "!VMW_MEMDIR!\%~1" exit /b 0
+set "_vmwc_inc=1"
+call :LOG_EVENT "Clon VMware INCOMPLETO: falta %~1 en la copia."
+exit /b 0
+
+:: VMWC_ROBOCOPY <modulo> <argumentos | LOTE>: resultado en !_vmwc_el!
+:VMWC_ROBOCOPY
+set "_vmwc_args=%~2"
+if "!_vmwc_args!"=="LOTE" set "_vmwc_args=!_vmwc_lote!"
+set "_vmwc_lote="
+call :NEWGUID ACQ_GUID
+set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
+>"!ACQ_CMD!" echo robocopy "!SELECTED_VM_PATH!" "!VMWC_EVIDENCE!\VM" !_vmwc_args! /R:1 /W:1 /NFL /NDL ^& if errorlevel 8 (exit 1) else (exit 0)
+set "ACQ_TOOL_VER=robocopy in-box de !WIN_NAME! build !WIN_BUILD! - no publica version propia: su identidad es la build del SO"
+call :ACQUIRE "%~1" "!ACQ_CMD!"
+set "_vmwc_el=!errorlevel!"
+exit /b 0
+
+:: CLON_TESTIGO <motivo> [carpeta] [origen]: deja constancia junto al clon de que no esta
+:: completo. Los dos ultimos son NOMBRES de variable; por defecto, los del clon de VMware.
+:CLON_TESTIGO
+set "_vmwt_d=!VMWC_EVIDENCE!"
+set "_vmwt_o=!SELECTED_VM_VMX!"
+if not "%~2"=="" set "_vmwt_d=!%~2!"
+if not "%~3"=="" set "_vmwt_o=!%~3!"
+call :UTCNOW _vmwt_ts COMPACT
+set "_vmwt_f=!_vmwt_d!\CLON_INCOMPLETO_PARCIAL_!_vmwt_ts!.txt"
+>"!_vmwt_f!" echo CLON INCOMPLETO - lo que hay en esta carpeta NO es la VM completa.
+>>"!_vmwt_f!" echo Origen: !_vmwt_o!
+>>"!_vmwt_f!" echo Motivo: %~1
+if defined LOG_DIR if exist "!LOG_DIR!\" >>"!LOG_DIR!\Forensic_Seal_Files.lst" echo(!_vmwt_f!
+call :LOG_EVENT "Clon INCOMPLETO de !_vmwt_o! (%~1). Testigo: !_vmwt_f!"
+exit /b 0
+
+:: VMWC_EXTERNOS: discos y memoria que la VM tiene en otra carpeta. Se copian aparte, un directorio
+:: por carpeta de origen para que un descriptor siga junto a sus piezas.
+:VMWC_EXTERNOS
+set "_vmwx_n=0"
+if "!VMW_EXT_N!"=="0" exit /b 0
+set "_vmwx_man=!VMWC_EVIDENCE!\Discos_Externos_ORIGEN.txt"
+>"!_vmwx_man!" echo DISCOS Y MEMORIA DE LA VM QUE ESTAN FUERA DE SU CARPETA
+>>"!_vmwx_man!" echo VM: !SELECTED_VM_VMX!
+for /L %%n in (1,1,!VMW_EXT_N!) do call :VMWC_EXT_UNO %%n
+exit /b 0
+:VMWC_EXT_UNO
+set "_vmwx_o=!VMW_EXT_%~1!"
+if /i "!VMW_EXTST_%~1!"=="FISICO" (
+    >>"!_vmwx_man!" echo NO COPIADO, disco fisico del equipo: !_vmwx_o!
+    call :LOG_EVENT "Clon VMware: la VM usa un disco FISICO del equipo (!_vmwx_o!), que NO se copia. Adquieralo como disco fisico."
+    set "_vmwc_inc=1"
+    exit /b 0
+)
+if /i not "!VMW_EXTST_%~1!"=="EXISTE" (
+    >>"!_vmwx_man!" echo NO ENCONTRADO: !_vmwx_o!
+    call :LOG_EVENT "Clon VMware: falta un archivo que la VM usa fuera de su carpeta: !_vmwx_o!"
+    set "_vmwc_inc=1"
+    exit /b 0
+)
+set "_cex_raiz=!VMWC_EVIDENCE!"
+set "_cex_et=VMware"
+call :CLON_COPIAR_EXT
+if not "!_cex_ok!"=="1" set "_vmwc_inc=1"
+exit /b 0
+
+:: CLON_COPIAR_EXT: copia !_vmwx_o! a !_cex_raiz!\Discos_Externos\<n>\, con un numero por carpeta
+:: de origen: dos discos con el mismo nombre no se pisan y un descriptor sigue junto a sus
+:: piezas. !_cex_et! = VMware o VirtualBox. Deja !_cex_ok!=1 si la copia tiene el mismo tamano.
+:CLON_COPIAR_EXT
+set "_cex_ok=0"
+for %%P in ("!_vmwx_o!") do set "_vmwx_dir=%%~dpP" & set "_vmwx_leaf=%%~nxP"
+set "_vmwx_id="
+for /L %%m in (1,1,!_vmwx_n!) do if /I "!VMWX_DIR_%%m!"=="!_vmwx_dir!" set "_vmwx_id=%%m"
+if not defined _vmwx_id set /a _vmwx_n+=1
+if not defined _vmwx_id set "_vmwx_id=!_vmwx_n!"
+set "VMWX_DIR_!_vmwx_id!=!_vmwx_dir!"
+set "_vmwx_d=!_cex_raiz!\Discos_Externos\!_vmwx_id!"
+if not exist "!_vmwx_d!" mkdir "!_vmwx_d!" 2>nul
+call :NEWGUID ACQ_GUID
+set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
+>"!ACQ_CMD!" echo robocopy "!_vmwx_dir:~0,-1!" "!_vmwx_d!" "!_vmwx_leaf!" /R:1 /W:1 /NFL /NDL ^& if errorlevel 8 (exit 1) else (exit 0)
+if "!_vmwx_dir:~-2!"==":\" >"!ACQ_CMD!" echo robocopy "!_vmwx_dir!." "!_vmwx_d!" "!_vmwx_leaf!" /R:1 /W:1 /NFL /NDL ^& if errorlevel 8 (exit 1) else (exit 0)
+set "ACQ_TOOL_VER=robocopy in-box de !WIN_NAME! build !WIN_BUILD! - no publica version propia: su identidad es la build del SO"
+call :ACQUIRE "!_cex_et!_ClonCompleto_Externo" "!ACQ_CMD!"
+set "_vmwx_el=!errorlevel!"
+set "_vmwx_s1="
+set "_vmwx_s2="
+for %%A in ("!_vmwx_o!") do set "_vmwx_s1=%%~zA"
+if exist "!_vmwx_d!\!_vmwx_leaf!" for %%A in ("!_vmwx_d!\!_vmwx_leaf!") do set "_vmwx_s2=%%~zA"
+if "!_vmwx_el!"=="0" if defined _vmwx_s2 if "!_vmwx_s1!"=="!_vmwx_s2!" (
+    >>"!_vmwx_man!" echo ORIGINAL: !_vmwx_o!  ^-^>  COPIA: Discos_Externos\!_vmwx_id!\!_vmwx_leaf!
+    call :LOG_EVENT "Clon !_cex_et!: archivo EXTERNO a la carpeta de la VM copiado: !_vmwx_o! -> Discos_Externos\!_vmwx_id!\!_vmwx_leaf!"
+    set "_cex_ok=1"
+    exit /b 0
+)
+>>"!_vmwx_man!" echo NO COPIADO COMPLETO: !_vmwx_o!
+call :LOG_EVENT "Clon !_cex_et!: el archivo externo !_vmwx_o! NO se copio completo (codigo !_vmwx_el!, origen !_vmwx_s1! bytes, copia !_vmwx_s2! bytes)."
+if defined _vmwx_s2 call :MARK_PARTIAL "!_vmwx_d!\!_vmwx_leaf!" "Clon !_cex_et!"
+exit /b 0
+
+:VMWC_COPIADA
+call :VMWC_EXTERNOS
+if defined VMWC_LISTA if exist "!VMWC_LISTA!" del /f /q "!VMWC_LISTA!" >nul 2>&1
+set "_vmwc_hmode="
+if not "!VMW_ORIG_HASHED!"=="1" set "_vmwc_hmode=NOVERIF"
+if defined _vmwc_inc set "_vmwc_hmode=PARCIAL"
+if defined _vmwc_inc call :CLON_TESTIGO "falta algun archivo; el detalle esta en el diario"
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] VM copied to: !VMWC_EVIDENCE!\VM!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] VM copiada a: !VMWC_EVIDENCE!\VM!C_RESET!
-call :LOG_EVENT "Clon completo VMware finalizado: !VMWC_EVIDENCE!\VM"
+if defined _vmwc_inc if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] But something is missing: the clone is INCOMPLETE. See the journal.!C_RESET!
+if defined _vmwc_inc if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Pero falta algo: el clon está INCOMPLETO. Consulte el diario.!C_RESET!
+if not "!VMW_EXT_N!"=="0" if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![CAUTION] This VM uses files OUTSIDE its folder: they are in Discos_Externos and the!C_RESET!
+if not "!VMW_EXT_N!"=="0" if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![ATENCIÓN] Esta VM usa archivos FUERA de su carpeta: están en Discos_Externos y el!C_RESET!
+if not "!VMW_EXT_N!"=="0" if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR!    .vmx of the clone still points to the ORIGINALS. Do NOT open it without first!C_RESET!
+if not "!VMW_EXT_N!"=="0" if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR!    .vmx del clon sigue apuntando a los ORIGINALES. NO lo abra sin cambiar antes!C_RESET!
+if not "!VMW_EXT_N!"=="0" if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR!    changing those paths: VMware would write on the evidence.!C_RESET!
+if not "!VMW_EXT_N!"=="0" if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR!    esas rutas: VMware escribiría sobre la evidencia.!C_RESET!
+if not "!VMW_EXT_N!"=="0" call :LOG_EVENT "ADVERTENCIA: el .vmx del clon conserva las rutas de !VMW_EXT_N! archivo(s) externos ORIGINALES. Abrirlo sin corregirlas escribiria sobre la evidencia. Relacion en !_vmwx_man!"
+if not defined _vmwc_inc call :LOG_EVENT "Clon completo VMware finalizado: !VMWC_EVIDENCE!"
+if not "!VMW_ORIG_HASHED!"=="1" call :LOG_EVENT "ADVERTENCIA: la fuente estaba EN USO durante la copia del clon: el disco que la VM escribe puede haberse copiado en un estado inconsistente."
 
 :: Hash de la COPIA (evidencia derivada: DEBERIA coincidir archivo por archivo con
 :: el hash del origen tomado antes de copiar, pero nadie lo comprueba aqui).
-call :HASH_EVIDENCE FOLDER "!VMWC_EVIDENCE!\VM" "*.vmdk,*.vmsn,*.vmem,*.vmx,*.vmxf,*.vmsd,*.nvram" "!VMWC_EVIDENCE!\hashes_copia_POSTcopia.sha256" "VMware_Copia_ClonCompleto"
+call :HASH_EVIDENCE FOLDER "!VMWC_EVIDENCE!\VM" "*.vmdk,*.vmsn,*.vmss,*.vmem,*.vmx,*.vmxf,*.vmsd,*.nvram" "!VMWC_EVIDENCE!\hashes_copia_POSTcopia.sha256" "VMware_Copia_ClonCompleto" "!_vmwc_hmode!"
+if exist "!VMWC_EVIDENCE!\Discos_Externos\" call :HASH_EVIDENCE FOLDER "!VMWC_EVIDENCE!\Discos_Externos" "*" "!VMWC_EVIDENCE!\hashes_discos_externos.sha256" "VMware_Externos_ClonCompleto" "!_vmwc_hmode!"
 
 :: El "despues" se tomaba sobre la COPIA. El ORIGEN no se volvia a hashear nunca,
 :: y aun asi la pantalla afirmaba "hash verificado antes y despues de la copia".
@@ -10234,7 +10724,7 @@ call :HASH_EVIDENCE FOLDER "!VMWC_EVIDENCE!\VM" "*.vmdk,*.vmsn,*.vmem,*.vmx,*.vm
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hashing the ORIGIN after the copy (PRE/POST of the source)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hasheando el ORIGEN después de la copia (PRE/POST del origen)...!C_RESET!
-call :HASH_EVIDENCE FOLDER "!SELECTED_VM_PATH!" "*.vmdk,*.vmsn,*.vmem,*.vmx,*.vmxf,*.vmsd,*.nvram" "!VMWC_EVIDENCE!\hashes_originales_POSTcopia.sha256" "VMware_Original_PostCopia_ClonCompleto"
+call :VMWARE_ORIGINALS_INTEGRITY "!SELECTED_VM_PATH!" "" "*.vmdk,*.vmsn,*.vmss,*.vmem,*.vmx,*.vmxf,*.vmsd,*.nvram" "!VMWC_EVIDENCE!\hashes_originales_POSTcopia.sha256" "VMware_Original_PostCopia_ClonCompleto"
 call :HASH3_CHECK "!VMWC_EVIDENCE!"
 if "!_H3_OK!"=="1" call :LOG_EVENT "Clon completo VMware: se registraron TRES listas de hash - origen PRE-copia, copia POST-copia y origen POST-copia. El framework NO las compara automaticamente: la comparacion archivo por archivo la debe hacer el analista."
 
@@ -10286,11 +10776,8 @@ goto MENU_VM_VMWARE
 :: -----------------------------------------------------------------------
 :VMWARE_CHECK_AND_STOP_IF_RUNNING
 set "VMW_STOP_ABORT=0"
-set "_vmwr_is_running="
-for /f "skip=1 delims=" %%L in ('"!VMRUN_EXE!" list 2^>nul') do (
-    if /I "%%L"=="!SELECTED_VM_VMX!" set "_vmwr_is_running=1"
-)
-if not defined _vmwr_is_running exit /b 0
+call :VMW_LEER
+if /i not "!VMW_EST!"=="ENCENDIDA" exit /b 0
 
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![CAUTION] This VM is currently POWERED ON.!C_RESET!
@@ -10346,23 +10833,22 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Esperando a que el sistema op
 set "_vmwr_wait=0"
 :VMWR_STOP_WAIT_LOOP
 call :WAIT 3
-set "_vmwr_still_running="
-for /f "skip=1 delims=" %%L in ('"!VMRUN_EXE!" list 2^>nul') do (
-    if /I "%%L"=="!SELECTED_VM_VMX!" set "_vmwr_still_running=1"
-)
-if not defined _vmwr_still_running goto VMWR_STOP_CONFIRMED
+rem Se da por apagada solo con el estado APAGADA: que vmrun deje de listarla no basta,
+rem porque tampoco la lista si vmrun falla o si el disco sigue retenido.
+call :VMW_LEER
+if /i "!VMW_EST!"=="APAGADA" goto VMWR_STOP_CONFIRMED
 set /a _vmwr_wait+=3
 if !_vmwr_wait! lss 60 goto VMWR_STOP_WAIT_LOOP
 
-if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The VM is still powered on after 60 seconds of waiting.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] La VM sigue encendida tras 60 segundos de espera.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The VM is not powered off after waiting 60 seconds ^(state: !VMW_EST!^).!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] La VM no consta apagada tras 60 segundos de espera ^(estado: !VMW_EST!^).!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] ACPI shutdown may require manual confirmation inside the guest!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] El apagado ACPI puede requerir confirmación manual dentro del guest!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] ^(e.g. "save changes" dialogs or applications that block closing^),!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] ^(ej. dialogos de "guardar cambios" o aplicaciones que bloquean el cierre^),!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] or VMware Tools is not responding. Power it off manually and retry.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] o VMware Tools no esta respondiendo. Apaguela manualmente y reintente.!C_RESET!
-call :LOG_EVENT "Advertencia: VM sigue encendida tras vmrun stop soft + 60s de espera - !SELECTED_VM_VMX!"
+call :LOG_EVENT "Advertencia: la VM no consta apagada tras vmrun stop soft + 60s de espera (estado medido: !VMW_EST!) - !SELECTED_VM_VMX!"
 set "VMW_STOP_ABORT=1"
 exit /b 0
 
@@ -10376,6 +10862,10 @@ exit /b 0
 :: VMWARE_HANDLE_DISK_LOCKED
 :: %1 = ruta completa al .vmdk base -se le agrega ".lck" para verificar-.
 :: %2 = nombre a mostrar al operador (solo el nombre de archivo).
+:: %3 = TODOS (opcional) en las vias que copian la carpeta de la VM con robocopy:
+::      reconstruir un snapshot y clonar. Se sondean todos los .vmdk y, si nadie
+::      escribe en ellos, se ofrece seguir: robocopy no necesita el candado, y sin esa
+::      opcion una VM suspendida no tenia mas salida que cancelar.
 :: Usa !SELECTED_VM_VMX! y !VMRUN_EXE! ya definidos por el llamador.
 ::
 :: El problema real NO es que el archivo no se pueda leer: VMware comparte la
@@ -10402,6 +10892,7 @@ exit /b 0
 :VMWARE_HANDLE_DISK_LOCKED
 set "_vwl_path=%~1"
 set "_vwl_name=%~2"
+set "_vwl_todos=%~3"
 set "VMWL_ABORT=0"
 set "VMWL_FROZEN=0"
 set "VMWL_QUIESCED=0"
@@ -10423,7 +10914,8 @@ set "_vwl_canfreeze=0"
 if "!_vwl_hasvmrun!"=="1" if "!_vwl_hasqemu!"=="1" set "_vwl_canfreeze=1"
 
 :VWL_CHECK
-if not exist "!_vwl_path!.lck" exit /b 0
+if not defined _vwl_todos if not exist "!_vwl_path!.lck" exit /b 0
+if defined _vwl_todos if not exist "!SELECTED_VM_PATH!\*.vmdk.lck" exit /b 0
 
 :: El candado por si solo NO dice si alguien esta ESCRIBIENDO: VMware lo retiene
 :: con la VM suspendida, y tambien puede quedar huerfano tras un cuelgue de
@@ -10431,9 +10923,11 @@ if not exist "!_vwl_path!.lck" exit /b 0
 :: anterior afirmaba siempre "el guest tiene paginas sucias en RAM y el archivo
 :: cambia mientras se lee" - falso con la VM suspendida y falso con un candado
 :: obsoleto, que son precisamente los dos casos en que la lectura es consistente.
-call :VMWARE_PROBE_QUIESCENT "!_vwl_path!"
+call :VMWARE_PROBE_QUIESCENT "!_vwl_path!" !_vwl_todos!
 set "_vwl_pq=!_VMWQ_QUIESCED!"
 set "_vwl_pn=!_VMWQ_PROBED!"
+set "_vwl_seguir=0"
+if defined _vwl_todos if "!_vwl_pq!"=="1" set "_vwl_seguir=1"
 
 echo.
 if "!_vwl_pq!"=="1" goto VWL_DESC_QUIESCENT
@@ -10462,8 +10956,8 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_OK!    a VMware/host crash. In both cases 
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK!    HUERFANO de un cuelgue de VMware o del host. La fuente esta quiescente:!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK!    with qemu-img is consistent and needs NO snapshot and NO shutdown.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK!    leerla con qemu-img es consistente y no necesita snapshot ni apagado.!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Recommended: cancel with [0] and choose HOT acquisition in the engine menu.!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Recomendado: cancele con [0] y elija la adquisición EN CALIENTE en el menu de motor.!C_RESET!
+if "!_vwl_seguir!"=="0" if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Recommended: cancel with [0] and choose HOT acquisition in the engine menu.!C_RESET!
+if "!_vwl_seguir!"=="0" if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Recomendado: cancele con [0] y elija la adquisición EN CALIENTE en el menu de motor.!C_RESET!
 call :LOG_EVENT "Candado VMware retenido sobre !_vwl_path! pero la sonda de escritura sobre !_vwl_pn! extent(s) sale limpia: no hay nadie escribiendo (VM suspendida o candado huerfano). No se afirma smear."
 :VWL_DESC_DONE
 echo.
@@ -10491,12 +10985,22 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![3] I will stop it myself - retry the
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![3] La detengo yo - reintentar la verificación!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![0] Cancel!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![0] Cancelar!C_RESET!
+if "!_vwl_seguir!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![4] Continue: nobody is writing to the disks   ^(RECOMMENDED^)!C_RESET!
+if "!_vwl_seguir!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![4] Continuar: nadie escribe en los discos   ^(RECOMENDADO^)!C_RESET!
 :VWL_ASK
 set "_vwl_opt="
-if /i "!FORENSIC_LANG!"=="EN" set /p _vwl_opt="!C_PROMPT!Option [1]: !C_RESET!"
-if /i not "!FORENSIC_LANG!"=="EN" set /p _vwl_opt="!C_PROMPT!Opción [1]: !C_RESET!"
-if not defined _vwl_opt if "!_vwl_canfreeze!"=="1" set "_vwl_opt=1"
-if not defined _vwl_opt set "_vwl_opt=3"
+rem El texto anunciaba siempre [1] aunque sin qemu-img o sin vmrun el valor era 3.
+set "_vwl_def=3"
+if "!_vwl_canfreeze!"=="1" set "_vwl_def=1"
+if "!_vwl_seguir!"=="1" set "_vwl_def=4"
+if /i "!FORENSIC_LANG!"=="EN" set /p _vwl_opt="!C_PROMPT!Option [!_vwl_def!]: !C_RESET!"
+if /i not "!FORENSIC_LANG!"=="EN" set /p _vwl_opt="!C_PROMPT!Opción [!_vwl_def!]: !C_RESET!"
+if not defined _vwl_opt set "_vwl_opt=!_vwl_def!"
+if "!_vwl_opt!"=="4" if "!_vwl_seguir!"=="1" (
+    call :LOG_EVENT "Candado VMware presente en !SELECTED_VM_PATH!, pero ninguno de los !_vwl_pn! .vmdk esta abierto para escritura: se copia sin apagar ni congelar nada, por decision del operador."
+    set "VMWL_QUIESCED=1"
+    exit /b 0
+)
 if "!_vwl_opt!"=="0" (
     set "VMWL_ABORT=1"
     call :LOG_EVENT "Adquisicion VMware cancelada: disco en uso sin resolver - !_vwl_path!"
@@ -10728,6 +11232,22 @@ set "_vha_stateshort=ENCENDIDA durante la adquisicion."
 if "!_vha_susp!"=="1" set "_vha_statehdr=MAQUINA SUSPENDIDA DURANTE LA ADQUISICION - FUENTE QUIESCENTE"
 if "!_vha_susp!"=="1" set "_vha_statetxt=SUSPENDIDA durante toda la lectura: sin ejecucion, sin paginas sucias y sin escrituras al disco."
 if "!_vha_susp!"=="1" set "_vha_stateshort=SUSPENDIDA durante la adquisicion (fuente quiescente)."
+rem CANDADO o EN USO: ni encendida ni suspendida estan acreditadas. Se trata como fuente
+rem en uso, que es el supuesto peor, pero no se escribe que la maquina estuviera en marcha.
+set "_vha_nac=0"
+if /i "!VMW_VMSTATE!"=="CANDADO" set "_vha_nac=1"
+if /i "!VMW_VMSTATE!"=="EN USO" set "_vha_nac=1"
+if "!_vha_nac!"=="1" set "_vha_statehdr=DISCO CON CANDADO DE VMWARE - ESTADO DE LA MAQUINA NO ACREDITADO"
+if "!_vha_nac!"=="1" set "_vha_statetxt=NO ACREDITADO. El disco tenia candado de VMware y no se pudo comprobar si la maquina estaba en marcha. Se documenta como fuente en uso."
+if "!_vha_nac!"=="1" set "_vha_stateshort=NO ACREDITADO: disco con candado de VMware, se trata como fuente en uso."
+set "_vha_tit_en=HOT DISK ACQUISITION - THE MACHINE STAYS POWERED ON"
+set "_vha_tit_es=ADQUISICIÓN DE DISCO EN CALIENTE - LA MÁQUINA SIGUE ENCENDIDA"
+set "_vha_fin_en=HOT ACQUISITION COMPLETED - MACHINE POWERED ON DURING THE READ"
+set "_vha_fin_es=ADQUISICIÓN EN CALIENTE COMPLETADA - MÁQUINA ENCENDIDA DURANTE LA LECTURA"
+if "!_vha_nac!"=="1" set "_vha_tit_en=DISK IN USE - STATE OF THE MACHINE NOT ESTABLISHED"
+if "!_vha_nac!"=="1" set "_vha_tit_es=ADQUISICIÓN DE UN DISCO EN USO - ESTADO DE LA MÁQUINA NO ACREDITADO"
+if "!_vha_nac!"=="1" set "_vha_fin_en=ACQUISITION COMPLETED - DISK IN USE, STATE OF THE MACHINE NOT ESTABLISHED"
+if "!_vha_nac!"=="1" set "_vha_fin_es=ADQUISICIÓN COMPLETADA - DISCO EN USO, ESTADO DE LA MÁQUINA NO ACREDITADO"
 
 if not exist "!QEMU_IMG!" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] qemu-img.exe not found: hot acquisition is not possible.!C_RESET!
@@ -10739,8 +11259,8 @@ if not exist "!_vha_dir!" mkdir "!_vha_dir!" >nul 2>&1
 
 echo.
 echo !C_BORDER!!SUBLINE!!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" if not "!_vha_susp!"=="1" echo !C_ACCENT!  HOT DISK ACQUISITION - THE MACHINE STAYS POWERED ON!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" if not "!_vha_susp!"=="1" echo !C_ACCENT!  ADQUISICIÓN DE DISCO EN CALIENTE - LA MÁQUINA SIGUE ENCENDIDA!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" if not "!_vha_susp!"=="1" echo !C_ACCENT!  !_vha_tit_en!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" if not "!_vha_susp!"=="1" echo !C_ACCENT!  !_vha_tit_es!!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" if "!_vha_susp!"=="1" echo !C_ACCENT!  DISK ACQUISITION WITH THE VM SUSPENDED - QUIESCENT SOURCE!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" if "!_vha_susp!"=="1" echo !C_ACCENT!  ADQUISICIÓN DE DISCO CON LA VM SUSPENDIDA - FUENTE QUIESCENTE!C_RESET!
 echo !C_BORDER!!SUBLINE!!C_RESET!
@@ -10800,7 +11320,7 @@ for %%F in ("!_vha_src!") do set "_vha_srcdir=%%~dpF"
 :: disco" es falsa en ese caso y el hash del descriptor es, de hecho, el hash de
 :: todo el disco. Se detecta por presencia de extents en lugar de suponerlo.
 set "_vha_hasext=0"
-for %%E in ("!_vha_srcdir!!_vha_name!-s*.vmdk" "!_vha_srcdir!!_vha_name!-flat*.vmdk") do set "_vha_hasext=1"
+for %%E in ("!_vha_srcdir!!_vha_name!-s*.vmdk" "!_vha_srcdir!!_vha_name!-f*.vmdk") do set "_vha_hasext=1"
 set "_vha_dscsize=0"
 for %%Z in ("!_vha_src!") do set "_vha_dscsize=%%~zZ"
 
@@ -11066,7 +11586,9 @@ rem ahi se sigue implicitamente que cualquier lector de solo lectura funcionaria
 rem Esa prediccion la FALSA este mismo framework, que documenta que certutil y
 rem Get-FileHash -share solo READ- no pueden hashear los extents de una VM viva. Lo
 rem medido con CreateFileW en este proyecto es que gobierna el share mode del LECTOR.
->>"!_vha_report!" echo Candado VMware       : el descriptor mantiene su carpeta ".lck". Es un candado
+set "_vha_lcktxt=el descriptor mantiene su carpeta ".lck". Es un candado"
+if not exist "!_vha_src!.lck" set "_vha_lcktxt=el descriptor NO tiene carpeta ".lck". Cuando la hay es"
+>>"!_vha_report!" echo Candado VMware       : !_vha_lcktxt!
 >>"!_vha_report!" echo                        COOPERATIVO de VMware, no un bloqueo del sistema
 >>"!_vha_report!" echo                        operativo. Lo que gobierna el acceso real es el SHARE
 >>"!_vha_report!" echo                        MODE QUE SOLICITA EL LECTOR. Medido con CreateFileW
@@ -11253,8 +11775,8 @@ call :LOG_EVENT "Informe de adquisicion en caliente generado: !_vha_report!"
 
 echo.
 echo !C_BORDER!!SUBLINE!!C_RESET!
-if /i "!FORENSIC_LANG!"=="EN" if not "!_vha_susp!"=="1" echo !C_OK!  HOT ACQUISITION COMPLETED - MACHINE POWERED ON DURING THE READ!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" if not "!_vha_susp!"=="1" echo !C_OK!  ADQUISICIÓN EN CALIENTE COMPLETADA - MÁQUINA ENCENDIDA DURANTE LA LECTURA!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" if not "!_vha_susp!"=="1" echo !C_OK!  !_vha_fin_en!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" if not "!_vha_susp!"=="1" echo !C_OK!  !_vha_fin_es!!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" if "!_vha_susp!"=="1" echo !C_OK!  ACQUISITION COMPLETED - THE VM WAS SUSPENDED DURING THE READ!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" if "!_vha_susp!"=="1" echo !C_OK!  ADQUISICIÓN COMPLETADA - LA VM ESTUVO SUSPENDIDA DURANTE LA LECTURA!C_RESET!
 echo !C_BORDER!!SUBLINE!!C_RESET!
@@ -11404,7 +11926,7 @@ for %%D in ("!_vha_src!") do >>"!_vhr_out!" echo   %%~nxD   bytes=%%~zD   mtime_
 >>"!_vhr_out!" echo.
 >>"!_vhr_out!" echo --- EXTENTS ^(contienen los datos reales del disco^) ---
 for %%E in ("!_vha_srcdir!!_vha_name!-s*.vmdk") do >>"!_vhr_out!" echo   %%~nxE   bytes=%%~zE   mtime_local=%%~tE
-for %%E in ("!_vha_srcdir!!_vha_name!-flat*.vmdk") do >>"!_vhr_out!" echo   %%~nxE   bytes=%%~zE   mtime_local=%%~tE
+for %%E in ("!_vha_srcdir!!_vha_name!-f*.vmdk") do >>"!_vhr_out!" echo   %%~nxE   bytes=%%~zE   mtime_local=%%~tE
 exit /b 0
 
 :: -----------------------------------------------------------------------
@@ -11426,32 +11948,10 @@ exit /b 0
 :VMWARE_SELECT_CLONE_SNAPSHOTS
 set "VMWC_ABORT=0"
 set "VMWC_FILTER_ACTIVE=0"
-set "VMWC_DISKFILES="
-set "VMWC_MEMFILES="
 set "VMWC_CHOSEN_LIST="
-
-set "vmdk_count=0"
-for %%D in ("!SELECTED_VM_PATH!\*.vmdk") do (
-    echo %%~nxD | findstr /R /I /C:"-s[0-9][0-9]*\.vmdk" /C:"-flat\.vmdk" /C:"-delta\.vmdk" >nul
-    if !errorlevel! neq 0 (
-        set /a vmdk_count+=1
-        set "VMDK_FILE_!vmdk_count!=%%~fD"
-        set "VMDK_NAME_!vmdk_count!=%%~nxD"
-    )
-)
+set "VMWC_LISTA="
+call :VMW_LEER
 if !vmdk_count! leq 1 exit /b 0
-
-for %%F in ("!SELECTED_VM_VMX!") do set "_vmwc_vmsd=%%~dpnF.vmsd"
-for /L %%k in (1,1,!vmdk_count!) do (
-    call :VMWARE_CLASSIFY_VMDK "!VMDK_FILE_%%k!"
-    set "VMDK_ISBASE_%%k=!_VMDK_ISBASE!"
-    set "VMDK_PARENT_%%k=!_VMDK_PARENTHINT!"
-    set "VMDK_DISPNAME_%%k="
-    if "!_VMDK_ISBASE!"=="0" (
-        call :VMWARE_FIND_SNAPSHOT_MEMORY "!_vmwc_vmsd!" "!VMDK_NAME_%%k!"
-        set "VMDK_DISPNAME_%%k=!_VMSN_DISPLAYNAME!"
-    )
-)
 
 set "_vmwc_snaps=0"
 for /L %%k in (1,1,!vmdk_count!) do if "!VMDK_ISBASE_%%k!"=="0" set /a _vmwc_snaps+=1
@@ -11461,18 +11961,7 @@ echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE!Detected !_vmwc_snaps! snapshot^(s^):!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE!Se detectaron !_vmwc_snaps! snapshot^(s^):!C_RESET!
 echo.
-for /L %%k in (1,1,!vmdk_count!) do (
-    if "!VMDK_ISBASE_%%k!"=="1" (
-        if /i "!FORENSIC_LANG!"=="EN" echo !C_OK! %%k. !VMDK_NAME_%%k! ^(Base disk^)!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK! %%k. !VMDK_NAME_%%k! ^(Disco base^)!C_RESET!
-    ) else (
-        if defined VMDK_DISPNAME_%%k (
-            echo !C_WARN! %%k. !VMDK_NAME_%%k! - "!VMDK_DISPNAME_%%k!" ^(Snapshot^)!C_RESET!
-        ) else (
-            echo !C_WARN! %%k. !VMDK_NAME_%%k! ^(Snapshot^)!C_RESET!
-        )
-    )
-)
+for /L %%k in (1,1,!vmdk_count!) do call :VMWR_LISTAR %%k
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] The base disk and the required ancestors of each chosen snapshot!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] El disco base y los ancestros necesarios de cada snapshot elegido!C_RESET!
@@ -11517,12 +12006,14 @@ for %%k in (%_vmwc_list%) do set "VMDK_CHOSEN_%%k=1"
 :: Incluir ancestros de cada elegido, recorriendo parentFileNameHint hasta
 :: llegar a la base (bucle de punto fijo: repite hasta que no cambie nada).
 for /L %%k in (1,1,!vmdk_count!) do set "VMDK_NEEDED_%%k=!VMDK_CHOSEN_%%k!"
+:: El disco que usa el .vmx va siempre: sin el, el clon apunta a un archivo que no existe.
+for /L %%k in (1,1,!vmdk_count!) do if "!VMDK_ACTUAL_%%k!"=="1" set "VMDK_NEEDED_%%k=1"
 :VMWC_ANCESTOR_LOOP
 set "_vmwc_changed=0"
 for /L %%k in (1,1,!vmdk_count!) do (
     if "!VMDK_NEEDED_%%k!"=="1" if "!VMDK_ISBASE_%%k!"=="0" (
         for /L %%j in (1,1,!vmdk_count!) do (
-            if /I "!VMDK_NAME_%%j!"=="!VMDK_PARENT_%%k!" if "!VMDK_NEEDED_%%j!"=="0" (
+            if /I "!VMDK_KEY_%%j!"=="!VMDK_PARENT_%%k!" if "!VMDK_NEEDED_%%j!"=="0" (
                 set "VMDK_NEEDED_%%j=1"
                 set "_vmwc_changed=1"
             )
@@ -11534,37 +12025,228 @@ if "!_vmwc_changed!"=="1" goto VMWC_ANCESTOR_LOOP
 :: El/los discos base siempre se incluyen (raiz de cualquier cadena).
 for /L %%k in (1,1,!vmdk_count!) do if "!VMDK_ISBASE_%%k!"=="1" set "VMDK_NEEDED_%%k=1"
 
-:: Construir listas de archivos: descriptor + extents de cada disco
-:: NECESARIO (elegidos + ancestros); memoria .vmsn/.vmem SOLO para los
-:: elegidos EXPLICITAMENTE (vía el diccionario oficial .vmsd, igual que en
-:: la reconstrucción de snapshots).
-for %%F in ("!SELECTED_VM_VMX!") do set "_vmwc_vmsd=%%~dpnF.vmsd"
-
+:: Lista de archivos, uno por linea: descriptor y piezas de cada disco NECESARIO, y la
+:: memoria de los elegidos. La del estado suspendido va si se eligio el disco actual.
+call :NEWGUID _vmwc_lg
+set "VMWC_LISTA=!TEMP!\forensic_vmwclon_!_vmwc_lg!.tmp"
+type nul >"!VMWC_LISTA!"
+set "_vmwc_sact=0"
 for /L %%k in (1,1,!vmdk_count!) do (
-    if "!VMDK_NEEDED_%%k!"=="1" (
-        set "VMWC_DISKFILES=!VMWC_DISKFILES! "!VMDK_NAME_%%k!""
-        for %%X in ("!VMDK_NAME_%%k!") do set "_vmwc_base=%%~nX"
-        if exist "!SELECTED_VM_PATH!\!_vmwc_base!-flat.vmdk" set "VMWC_DISKFILES=!VMWC_DISKFILES! "!_vmwc_base!-flat.vmdk""
-        if exist "!SELECTED_VM_PATH!\!_vmwc_base!-delta.vmdk" set "VMWC_DISKFILES=!VMWC_DISKFILES! "!_vmwc_base!-delta.vmdk""
-        for %%S in ("!SELECTED_VM_PATH!\!_vmwc_base!-s*.vmdk") do set "VMWC_DISKFILES=!VMWC_DISKFILES! "%%~nxS""
-    )
+    if "!VMDK_NEEDED_%%k!"=="1" call :VMWC_PIEZAS %%k
     if "!VMDK_CHOSEN_%%k!"=="1" (
         set "VMWC_CHOSEN_LIST=!VMWC_CHOSEN_LIST!!VMDK_NAME_%%k!, "
-        if exist "!_vmwc_vmsd!" (
-            call :VMWARE_FIND_SNAPSHOT_MEMORY "!_vmwc_vmsd!" "!VMDK_NAME_%%k!"
-            if defined _VMSN_NAME (
-                set "VMWC_MEMFILES=!VMWC_MEMFILES! "!_VMSN_NAME!""
-                for %%V in ("!_VMSN_NAME!") do set "_vmwc_vmembase=%%~nV"
-                if exist "!SELECTED_VM_PATH!\!_vmwc_vmembase!.vmem" set "VMWC_MEMFILES=!VMWC_MEMFILES! "!_vmwc_vmembase!.vmem""
-            )
+        if "!VMDK_ACTUAL_%%k!"=="1" set "_vmwc_sact=1"
+        if defined VMDK_VMSN_%%k for %%V in ("!VMDK_VMSN_%%k!") do (
+            >>"!VMWC_LISTA!" echo(%%~nxV
+            if exist "!SELECTED_VM_PATH!\%%~nV.vmem" >>"!VMWC_LISTA!" echo(%%~nV.vmem
         )
     )
 )
+if "!_vmwc_sact!"=="1" if "!VMW_META_OK!"=="1" for /f "usebackq tokens=1-5 delims=|" %%A in ("!_vmmeta!") do if "%%A"=="MEM" if "%%E"=="1" >>"!VMWC_LISTA!" echo(%%B
 
 set "VMWC_FILTER_ACTIVE=1"
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Will be included: !VMWC_CHOSEN_LIST!^(and their required ancestors^).!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Se incluiran: !VMWC_CHOSEN_LIST!^(y sus ancestros necesarios^).!C_RESET!
+exit /b 0
+
+:: VMWC_PIEZAS <n>: anade a !VMWC_LISTA! el descriptor y los extents de un disco.
+:VMWC_PIEZAS
+if not "!VMW_META_OK!"=="1" goto VMWC_PIEZAS_LOTE
+for /f "usebackq tokens=1-4 delims=|" %%A in ("!_vmmeta!") do if "%%A"=="PIEZA" if /I "%%B"=="!VMDK_NAME_%~1!" >>"!VMWC_LISTA!" echo(%%D
+exit /b 0
+:VMWC_PIEZAS_LOTE
+>>"!VMWC_LISTA!" echo(!VMDK_NAME_%~1!
+for %%X in ("!VMDK_NAME_%~1!") do set "_vmwc_base=%%~nX"
+for %%S in ("!SELECTED_VM_PATH!\!_vmwc_base!-flat.vmdk" "!SELECTED_VM_PATH!\!_vmwc_base!-delta.vmdk" "!SELECTED_VM_PATH!\!_vmwc_base!-s*.vmdk" "!SELECTED_VM_PATH!\!_vmwc_base!-f0*.vmdk") do if exist "%%~fS" >>"!VMWC_LISTA!" echo(%%~nxS
+exit /b 0
+
+:: -----------------------------------------------------------------------
+:: [v3.1.2] LECTURA DE UNA VM DE VMWARE
+:: Una sola lectura para los cuatro modulos. Antes cada uno enumeraba los discos por su
+:: cuenta con findstr y for /f, y de ahi salian tres fallos medidos en las pruebas:
+::   - los nombres con tilde o ene no casaban (VMware escribe en windows-1252);
+::   - el descriptor de un disco monolitico se buscaba en TODO el disco;
+::   - una VM suspendida sin candado -Workstation 26- se daba por apagada.
+:: Lo resuelve Sistema\lib\vm_meta.ps1. Sin PowerShell se usa :VMWLE_LOTE, que lee lo
+:: mismo con findstr y conserva esas limitaciones.
+:: -----------------------------------------------------------------------
+:: VMW_META <accion>: ejecuta el lector y deja su salida en el archivo !_vmmeta!.
+:: !VMW_META_OK!=1 solo si termina en FIN; una salida cortada no se usa.
+:VMW_META
+set "VMW_META_OK=0"
+if defined _vmmeta if exist "!_vmmeta!" del /f /q "!_vmmeta!" >nul 2>&1
+set "_vmmeta="
+if not defined PS_AVAILABLE exit /b 0
+if not exist "!VMMETA_PS1!" exit /b 0
+call :NEWGUID _vmm_g
+set "_vmmeta=!TEMP!\forensic_vmmeta_!_vmm_g!.tmp"
+powershell -NoProfile -ExecutionPolicy Bypass -File "!VMMETA_PS1!" -Accion %~1 >"!_vmmeta!" 2>nul
+for /f "usebackq delims=" %%L in ("!_vmmeta!") do if "%%L"=="FIN" set "VMW_META_OK=1"
+exit /b 0
+
+:: VMW_LISTA: guarda la salida de "vmrun list". Sin vmrun, AMB_LISTA queda vacia.
+:VMW_LISTA
+set "AMB_LISTA="
+if not exist "!VMRUN_EXE!" exit /b 0
+call :NEWGUID _vml_g
+if not defined _vmlista set "_vmlista=!TEMP!\forensic_vmrunlist_!_vml_g!.tmp"
+"!VMRUN_EXE!" list >"!_vmlista!" 2>nul
+set "AMB_LISTA=!_vmlista!"
+exit /b 0
+
+:: VMW_LEER: lee la VM de !SELECTED_VM_VMX! y deja
+::   VMW_EST     ENCENDIDA, SUSPENDIDA, APAGADA, o lo que se pudo medir sin llegar a eso:
+::               CANDADO (hay .vmdk.lck, vmrun no la ve encendida y no hay estado suspendido)
+::               EN USO  (hay candado y no hay vmrun con que preguntar)
+::   VMW_VMSS    archivo del estado suspendido, si existe ahora mismo
+::   VMW_MEMMB   memsize del .vmx      VMW_MEMDIR  carpeta de los archivos de memoria
+::   vmdk_count  y por cada disco de la carpeta: VMDK_FILE, NAME, KEY, ISBASE, CID, PARENT,
+::               ACTUAL (1 = es el que usa el .vmx), VMSN y DISPNAME (snapshot cuyo estado
+::               ES ese disco)
+::   VMW_EXT_N   archivos que la VM usa FUERA de su carpeta: VMW_EXT_n y VMW_EXTST_n
+::               (EXISTE, FALTA o FISICO)
+:VMW_LEER
+set "VMW_EST="
+set "VMW_VMSS="
+set "VMW_MEMMB="
+set "VMW_MEMDIR=!SELECTED_VM_PATH!"
+set "VMW_MEMFUERA="
+set "VMW_EXT_N=0"
+set "vmdk_count=0"
+call :RESOLVE_VMWARE
+call :VMW_LISTA
+set "AMB_VMX=!SELECTED_VM_VMX!"
+set "AMB_DIR=!SELECTED_VM_PATH!"
+call :VMW_META vm
+if not "!VMW_META_OK!"=="1" goto VMWLE_LOTE
+for /f "usebackq tokens=1-8 delims=|" %%A in ("!_vmmeta!") do (
+    if "%%A"=="ESTADO" set "VMW_EST=%%B"
+    if "%%A"=="VMSTATE" if "%%C"=="EXISTE" set "VMW_VMSS=%%B"
+    if "%%A"=="MEMSIZE" if not "%%B"=="-" set "VMW_MEMMB=%%B"
+    if "%%A"=="MEMDIR" set "VMW_MEMDIR=%%B"
+    if "%%A"=="MEMFUERA" set "VMW_MEMFUERA=1"
+    if "%%A"=="EXTERNO" (
+        set /a VMW_EXT_N+=1
+        set "VMW_EXTST_!VMW_EXT_N!=%%B"
+        set "VMW_EXT_!VMW_EXT_N!=%%C"
+    )
+    if "%%A"=="DISCO" (
+        set /a vmdk_count+=1
+        set "VMDK_FILE_!vmdk_count!=!SELECTED_VM_PATH!\%%B"
+        set "VMDK_NAME_!vmdk_count!=%%B"
+        set "VMDK_KEY_!vmdk_count!=%%B"
+        set "VMDK_ISBASE_!vmdk_count!=%%C"
+        set "VMDK_CID_!vmdk_count!=%%D"
+        set "VMDK_ACTUAL_!vmdk_count!=%%E"
+        set "VMDK_PARENT_!vmdk_count!=%%F"
+        set "VMDK_VMSN_!vmdk_count!=%%G"
+        set "VMDK_DISPNAME_!vmdk_count!=%%H"
+    )
+)
+call :VMWLE_GUIONES
+exit /b 0
+
+:: El lector escribe "-" en los campos vacios porque "delims=|" junta los separadores.
+:VMWLE_GUIONES
+for /L %%k in (1,1,!vmdk_count!) do (
+    if "!VMDK_CID_%%k!"=="-" set "VMDK_CID_%%k="
+    if "!VMDK_PARENT_%%k!"=="-" set "VMDK_PARENT_%%k="
+    if "!VMDK_VMSN_%%k!"=="-" set "VMDK_VMSN_%%k="
+    if "!VMDK_DISPNAME_%%k!"=="-" set "VMDK_DISPNAME_%%k="
+)
+exit /b 0
+
+:: VMW_SUMA_EXTERNOS: anade a la lista de discos los que la VM usa desde otra carpeta. Solo
+:: para adquirir discos de uno en uno: clonar y reconstruir copian la carpeta de la VM.
+:VMW_SUMA_EXTERNOS
+if not "!VMW_META_OK!"=="1" exit /b 0
+for /f "usebackq tokens=1-8 delims=|" %%A in ("!_vmmeta!") do if "%%A"=="DISCOEXT" (
+    set /a vmdk_count+=1
+    set "VMDK_FILE_!vmdk_count!=%%B"
+    set "VMDK_NAME_!vmdk_count!=%%~nxB"
+    set "VMDK_KEY_!vmdk_count!=%%B"
+    set "VMDK_ISBASE_!vmdk_count!=%%C"
+    set "VMDK_CID_!vmdk_count!=%%D"
+    set "VMDK_ACTUAL_!vmdk_count!=%%E"
+    set "VMDK_PARENT_!vmdk_count!=%%F"
+    set "VMDK_VMSN_!vmdk_count!=%%G"
+    set "VMDK_DISPNAME_!vmdk_count!=%%H"
+)
+call :VMWLE_GUIONES
+exit /b 0
+
+:VMWLE_LOTE
+:: Respaldo sin PowerShell (o si el lector no termino). Los extents se descartan por el
+:: nombre: "-s" o "-f" seguidos de TRES digitos o mas, para no perder un "web-s1.vmdk".
+call :LOG_EVENT "VMware: no se pudo usar vm_meta.ps1; se leen .vmx, .vmsd y descriptores con findstr. Los nombres con tildes pueden no reconocerse y no se buscan discos fuera de la carpeta."
+for %%F in ("!SELECTED_VM_VMX!") do set "_vmwle_vmsd=%%~dpnF.vmsd"
+for %%D in ("!SELECTED_VM_PATH!\*.vmdk") do (
+    echo %%~nxD | findstr /R /I /C:"-[sf][0-9][0-9][0-9][0-9]*\.vmdk" /C:"-flat\.vmdk" /C:"-delta\.vmdk" /C:"-ctk\.vmdk" /C:"-sesparse\.vmdk" >nul
+    if !errorlevel! neq 0 (
+        set /a vmdk_count+=1
+        set "VMDK_FILE_!vmdk_count!=%%~fD"
+        set "VMDK_NAME_!vmdk_count!=%%~nxD"
+        set "VMDK_KEY_!vmdk_count!=%%~nxD"
+        set "VMDK_ACTUAL_!vmdk_count!=0"
+        <"!SELECTED_VM_VMX!" findstr /I /C:"%%~nxD" >nul 2>&1
+        if !errorlevel! equ 0 set "VMDK_ACTUAL_!vmdk_count!=1"
+    )
+)
+for /L %%k in (1,1,!vmdk_count!) do (
+    call :VMWARE_CLASSIFY_VMDK "!VMDK_FILE_%%k!"
+    set "VMDK_ISBASE_%%k=!_VMDK_ISBASE!"
+    set "VMDK_PARENT_%%k=!_VMDK_PARENTHINT!"
+    set "VMDK_CID_%%k=!_VMDK_CID!"
+    call :VMWARE_FIND_SNAPSHOT_MEMORY "!_vmwle_vmsd!" "!VMDK_NAME_%%k!"
+    set "VMDK_VMSN_%%k=!_VMSN_NAME!"
+    set "VMDK_DISPNAME_%%k=!_VMSN_DISPLAYNAME!"
+)
+for /f "tokens=1,* delims==" %%A in ('findstr /I /B /C:"memsize" /C:"checkpoint.vmState" ^<"!SELECTED_VM_VMX!"') do (
+    set "_vmwle_k=%%A"
+    set "_vmwle_v=%%B"
+    set "_vmwle_k=!_vmwle_k: =!"
+    if "!_vmwle_v:~0,1!"==" " set "_vmwle_v=!_vmwle_v:~1!"
+    set "_vmwle_v=!_vmwle_v:"=!"
+    if /i "!_vmwle_k!"=="memsize" set "VMW_MEMMB=!_vmwle_v!"
+    if /i "!_vmwle_k!"=="checkpoint.vmState" if defined _vmwle_v if exist "!SELECTED_VM_PATH!\!_vmwle_v!" set "VMW_VMSS=!_vmwle_v!"
+)
+set "_vmwle_lista=0"
+if not defined AMB_LISTA goto VMWLE_LOTE_EST
+<"!AMB_LISTA!" findstr /I /C:"Total running VMs" >nul 2>&1
+if errorlevel 1 goto VMWLE_LOTE_EST
+set "_vmwle_lista=1"
+for /f "usebackq skip=1 delims=" %%L in ("!AMB_LISTA!") do if /I "%%L"=="!SELECTED_VM_VMX!" set "VMW_EST=ENCENDIDA"
+if defined VMW_EST exit /b 0
+:VMWLE_LOTE_EST
+set "_vmwle_lck=0"
+if exist "!SELECTED_VM_PATH!\*.vmdk.lck" set "_vmwle_lck=1"
+set "VMW_EST=APAGADA"
+if "!_vmwle_lck!"=="1" set "VMW_EST=CANDADO"
+if defined VMW_VMSS set "VMW_EST=SUSPENDIDA"
+if "!_vmwle_lista!"=="0" if "!_vmwle_lck!"=="1" set "VMW_EST=EN USO"
+exit /b 0
+
+:: VMW_ESTADO_TXT <estado>: texto en color para la lista de maquinas -> !_svm_state!
+:VMW_ESTADO_TXT
+set "_svm_state=!C_WARN!%~1!C_RESET!"
+if /i "!FORENSIC_LANG!"=="EN" goto VMWET_EN
+if /i "%~1"=="APAGADA" set "_svm_state=!C_DIM!Apagada!C_RESET!"
+if /i "%~1"=="ENCENDIDA" set "_svm_state=!C_OK!Encendida!C_RESET!"
+if /i "%~1"=="SUSPENDIDA" set "_svm_state=!C_WARN!Suspendida!C_RESET!"
+if /i "%~1"=="CANDADO" set "_svm_state=!C_WARN!Disco con candado - vmrun no la ve encendida!C_RESET!"
+if /i "%~1"=="EN USO" set "_svm_state=!C_WARN!Encendida o suspendida - sin vmrun no se distingue!C_RESET!"
+if /i "%~1"=="NO ENCONTRADA" set "_svm_state=!C_ERR!El .vmx ya no esta en esa ruta!C_RESET!"
+if /i "%~1"=="ILEGIBLE" set "_svm_state=!C_ERR!No se pudo leer el .vmx!C_RESET!"
+exit /b 0
+:VMWET_EN
+if /i "%~1"=="APAGADA" set "_svm_state=!C_DIM!Powered off!C_RESET!"
+if /i "%~1"=="ENCENDIDA" set "_svm_state=!C_OK!Running!C_RESET!"
+if /i "%~1"=="SUSPENDIDA" set "_svm_state=!C_WARN!Suspended!C_RESET!"
+if /i "%~1"=="CANDADO" set "_svm_state=!C_WARN!Disk locked - vmrun does not see it running!C_RESET!"
+if /i "%~1"=="EN USO" set "_svm_state=!C_WARN!Running or suspended - cannot tell without vmrun!C_RESET!"
+if /i "%~1"=="NO ENCONTRADA" set "_svm_state=!C_ERR!The .vmx is no longer at that path!C_RESET!"
+if /i "%~1"=="ILEGIBLE" set "_svm_state=!C_ERR!The .vmx could not be read!C_RESET!"
 exit /b 0
 
 :SELECT_VMWARE_VM
@@ -11602,6 +12284,7 @@ for %%F in ("!_svm_manual!") do set "SELECTED_VM_PATH=%%~dpF"
 if "!SELECTED_VM_PATH:~-1!"=="\" set "SELECTED_VM_PATH=!SELECTED_VM_PATH:~0,-1!"
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] VM given manually: !SELECTED_VM_VMX!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] VM indicada manualmente: !SELECTED_VM_VMX!!C_RESET!
+for %%N in ("!SELECTED_VM_VMX!") do call :LOG_CTX "VMWARE" "%%~nN"
 call :LOG_EVENT "VM de VMware indicada MANUALMENTE por el operador, fuera del inventario de Workstation: !SELECTED_VM_VMX!"
 exit /b 0
 :VMW_MANUAL_NOFILE
@@ -11614,84 +12297,59 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] El archivo debe ser un .vmx ^(
 goto VMW_MANUAL_VMX
 
 :VMW_INV_PARSE
+:: Lista y estado en una sola lectura. Se quitan los repetidos por la ruta del .vmx y no por
+:: la carpeta: con dos maquinas en la misma carpeta la segunda desaparecia de la lista.
+call :RESOLVE_VMWARE
+call :VMW_LISTA
+set "AMB_INV=%APPDATA%\VMware\inventory.vmls"
+call :VMW_META inventario
+if not "!VMW_META_OK!"=="1" goto VMW_INV_LOTE
+for /f "usebackq tokens=1-3 delims=|" %%A in ("!_vmmeta!") do if "%%A"=="VM" (
+    set /a vm_count+=1
+    set "VM_STATE_!vm_count!=%%B"
+    set "VM_VMX_!vm_count!=%%~fC"
+    set "VM_NAME_!vm_count!=%%~nC"
+    set "VM_PATH_!vm_count!=%%~dpC"
+)
+goto VMW_INV_HAY
 
-:: "tokens=1,*" y no "tokens=2": con "tokens=2 delims==" una ruta que contuviera
-:: un "=" se cortaba en ese caracter y la VM quedaba con una ruta truncada, es
-:: decir invisible. Con "1,*" el segundo token es TODO lo que sigue al primer "=".
+:VMW_INV_LOTE
+:: Respaldo sin PowerShell. "tokens=1,*" y no "tokens=2": con "tokens=2 delims==" una ruta
+:: que contuviera un "=" se cortaba en ese caracter y la VM quedaba con una ruta truncada.
 for /f "tokens=1,* delims==" %%A in ('findstr /I ".vmx" ^<"%APPDATA%\VMware\inventory.vmls"') do (
     for %%F in (%%B) do (
-        set "vp=%%~dpF"
-        if "!vp:~-1!"=="\" set "vp=!vp:~0,-1!"
-        
         set "is_dup=0"
-        if !vm_count! gtr 0 (
-            for /L %%k in (1,1,!vm_count!) do (
-                if /I "!VM_PATH_%%k!"=="!vp!" set "is_dup=1"
-            )
-        )
+        for /L %%k in (1,1,!vm_count!) do if /I "!VM_VMX_%%k!"=="%%~fF" set "is_dup=1"
         if "!is_dup!"=="0" (
             set /a vm_count+=1
-            set "VM_PATH_!vm_count!=!vp!"
+            set "VM_PATH_!vm_count!=%%~dpF"
             set "VM_NAME_!vm_count!=%%~nF"
             set "VM_VMX_!vm_count!=%%~fF"
         )
     )
 )
+for /L %%i in (1,1,!vm_count!) do (
+    set "VM_STATE_%%i=APAGADA"
+    if exist "!VM_PATH_%%i!*.vmdk.lck" set "VM_STATE_%%i=CANDADO"
+    if not defined AMB_LISTA if "!VM_STATE_%%i!"=="CANDADO" set "VM_STATE_%%i=EN USO"
+    if not exist "!VM_VMX_%%i!" set "VM_STATE_%%i=NO ENCONTRADA"
+    if defined AMB_LISTA for /f "usebackq skip=1 delims=" %%L in ("!AMB_LISTA!") do if /I "%%L"=="!VM_VMX_%%i!" set "VM_STATE_%%i=ENCENDIDA"
+)
 
+:VMW_INV_HAY
 if !vm_count! equ 0 (
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] No virtual machines found in the inventory.!C_RESET!
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] No virtual machines were found in the inventory.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] No se encontraron máquinas virtuales en el inventario.!C_RESET!
 )
 if !vm_count! equ 0 goto VMW_MANUAL_VMX
 
-:: Detectar cuales están ENCENDIDAS ahora mismo (comando oficial "vmrun
-:: list", sin pipes - evita la clase de bug de comillas de rutas-con-
-:: espacios+pipe ya corregida en otras partes de este script) para
-:: mostrarlo junto a cada VM en la lista, antes de elegir.
-call :RESOLVE_VMWARE
-call :NEWGUID _svm_guid
-set "_svm_running=!TEMP!\forensic_running_!_svm_guid!.tmp"
-type nul > "!_svm_running!"
-set "_svm_hasvmrun=0"
-if exist "!VMRUN_EXE!" set "_svm_hasvmrun=1"
-if exist "!VMRUN_EXE!" for /f "skip=1 delims=" %%L in ('"!VMRUN_EXE!" list 2^>nul') do echo %%L>>"!_svm_running!"
-
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Virtual Machines detected in your inventory:!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Virtual machines found in your inventory:!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Máquinas Virtuales detectadas en tu inventario:!C_RESET!
 for /L %%i in (1,1,!vm_count!) do (
-    set "_svm_state=!C_DIM!Apagada!C_RESET!"
-    if /i "!FORENSIC_LANG!"=="EN" set "_svm_state=!C_DIM!Powered off!C_RESET!"
-    <"!_svm_running!" findstr /I /X /C:"!VM_VMX_%%i!" >nul 2>&1
-    if !errorlevel! equ 0 (
-        set "_svm_state=!C_OK!Encendida!C_RESET!"
-        if /i "!FORENSIC_LANG!"=="EN" set "_svm_state=!C_OK!Running!C_RESET!"
-    ) else (
-        rem No esta en "vmrun list" (que solo reporta VMs ENCENDIDAS). Puede
-        rem seguir estando suspendida: en ese caso VMware retiene el bloqueo
-        rem del disco (".vmdk.lck") hasta que se reanude. NOTA: la línea
-        rem "checkpoint.vmState" del .vmx NO sirve para esto -verificado en
-        rem pruebas reales-: VMware la deja como referencia obsoleta incluso
-        rem después de apagar la VM normalmente, sin limpiarla. El bloqueo
-        rem del disco es la única señal que reflaja el estado ACTUAL.
-        rem El candado ".lck" de VMware es una CARPETA junto al archivo, y un
-        rem "for" con comodin NO enumera directorios: el bucle anterior no ponia
-        rem la bandera NUNCA y el estado "Suspendida" era inalcanzable (medido
-        rem con .bat de prueba contra una VM viva: "for" no enumera, "if exist"
-        rem si). Con "if exist" el comodin encuentra la carpeta.
-        set "_svm_haslock=0"
-        if exist "!VM_PATH_%%i!\*.vmdk.lck" set "_svm_haslock=1"
-        rem Tres estados, sin mezclarlos: "vmrun list" solo reporta ENCENDIDAS,
-        rem asi que "no listada + candado de disco" es SUSPENDIDA (o en uso).
-        rem Sin vmrun no se puede separar encendida de suspendida y se dice asi
-        rem en lugar de elegir una de las dos.
-        if "!_svm_haslock!"=="1" if "!_svm_hasvmrun!"=="1" set "_svm_state=!C_WARN!Suspendida/en uso!C_RESET!"
-        if "!_svm_haslock!"=="1" if "!_svm_hasvmrun!"=="1" if /i "!FORENSIC_LANG!"=="EN" set "_svm_state=!C_WARN!Suspended/in use!C_RESET!"
-        if "!_svm_haslock!"=="1" if "!_svm_hasvmrun!"=="0" set "_svm_state=!C_WARN!Encendida o suspendida - sin vmrun no se distingue!C_RESET!"
-        if "!_svm_haslock!"=="1" if "!_svm_hasvmrun!"=="0" if /i "!FORENSIC_LANG!"=="EN" set "_svm_state=!C_WARN!Running or suspended - cannot tell without vmrun!C_RESET!"
-    )
+    if "!VM_PATH_%%i:~-1!"=="\" set "VM_PATH_%%i=!VM_PATH_%%i:~0,-1!"
+    call :VMW_ESTADO_TXT "!VM_STATE_%%i!"
     echo  %%i. !VM_NAME_%%i! [!VM_PATH_%%i!] - !_svm_state!
 )
-del "!_svm_running!" >nul 2>&1
 echo.
 :: "M" existe porque el inventario solo cubre las VMs registradas en Workstation
 :: bajo ESTA cuenta: las de Player y las traidas de un medio externo no estan ahi.
@@ -11725,37 +12383,26 @@ if "!SELECTED_VM_PATH!"=="" (
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Selección inválida.!C_RESET!
     goto PROMPT_VM_SEL
 )
-exit /b 0
+if exist "!SELECTED_VM_VMX!" exit /b 0
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] That .vmx is not there any more: !SELECTED_VM_VMX!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Ese .vmx ya no está ahí: !SELECTED_VM_VMX!!C_RESET!
+goto PROMPT_VM_SEL
 
 :: -----------------------------------------------------------------------
 :: VMWARE_COUNT_SNAPSHOT_DELTAS
-:: %1 = carpeta de la VM.
 :: Cuenta snapshots SIN vmrun, por CONTENIDO: un descriptor cuyo parentCID no
 :: sea ffffffff es, por definicion del formato VMDK, un diferencial de snapshot.
 :: Existe para no tener que afirmar "no hay snapshots" cuando lo unico cierto es
-:: que no se pudo preguntar a VMware. Solo cubre lo que hay en la carpeta.
+:: que no se pudo preguntar a VMware. Solo cubre lo que hay en la carpeta de la VM.
 :: Salidas: !_VMWCD_COUNT! (numero de diferenciales, o DESCONOCIDO si no habia
 :: ningun descriptor legible) y !_VMWCD_TOTAL! (descriptores examinados).
 :: -----------------------------------------------------------------------
 :VMWARE_COUNT_SNAPSHOT_DELTAS
-setlocal enabledelayedexpansion
-set "_vmwcd_dir=%~1"
-set "_vmwcd_n=0"
-set "_vmwcd_delta=0"
-if not exist "!_vmwcd_dir!" goto VMWCD_END
-:: Se examinan SOLO descriptores: los extents (-sNNN / -flat / -delta) no
-:: declaran parentCID y contarlos duplicaria cada disco.
-for %%D in ("!_vmwcd_dir!\*.vmdk") do (
-    echo %%~nxD | findstr /R /I /C:"-s[0-9][0-9]*\.vmdk" /C:"-flat\.vmdk" /C:"-delta\.vmdk" >nul
-    if !errorlevel! neq 0 (
-        set /a _vmwcd_n+=1
-        call :VMWARE_CLASSIFY_VMDK "%%~fD"
-        if "!_VMDK_ISBASE!"=="0" set /a _vmwcd_delta+=1
-    )
-)
-:VMWCD_END
-if "!_vmwcd_n!"=="0" set "_vmwcd_delta=DESCONOCIDO"
-endlocal & set "_VMWCD_COUNT=%_vmwcd_delta%" & set "_VMWCD_TOTAL=%_vmwcd_n%"
+call :VMW_LEER
+set "_VMWCD_TOTAL=!vmdk_count!"
+set "_VMWCD_COUNT=0"
+for /L %%k in (1,1,!vmdk_count!) do if "!VMDK_ISBASE_%%k!"=="0" set /a _VMWCD_COUNT+=1
+if "!vmdk_count!"=="0" set "_VMWCD_COUNT=DESCONOCIDO"
 exit /b 0
 
 :: -----------------------------------------------------------------------
@@ -11793,14 +12440,16 @@ set "VMW_ORIG_HASHED=1"
 if not exist "!_voi_dir!\*.vmdk.lck" goto VOI_HASH
 if not defined _voi_base for %%D in ("!_voi_dir!\*.vmdk") do if not defined _voi_base set "_voi_base=%%~fD"
 if not defined _voi_base goto VOI_REF
-call :VMWARE_PROBE_QUIESCENT "!_voi_base!"
+rem [v3.1.2] Se sondean TODOS los .vmdk de la carpeta y no solo el base: con un snapshot
+rem ya tomado, la VM en marcha escribe en el diferencial y el base sale limpio siempre.
+call :VMWARE_PROBE_QUIESCENT "!_voi_base!" TODOS
 if "!_VMWQ_QUIESCED!"=="1" goto VOI_HASH
 goto VOI_REF
 
 :VOI_HASH
 echo.
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Hashing the original files before copying...!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Hasheando los archivos originales antes de copiar...!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Hashing the original files...!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Hasheando los archivos originales...!C_RESET!
 call :HASH_EVIDENCE FOLDER "!_voi_dir!" "!_voi_wild!" "!_voi_out!" "!_voi_label!"
 exit /b 0
 
@@ -11879,6 +12528,25 @@ if not exist "!_vxd_vmx!" goto VXD_END
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Virtual disks declared in the .vmx:!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Discos virtuales declarados en el .vmx:!C_RESET!
+rem [v3.1.2] vm_meta.ps1 lee el .vmx con su codificacion y senala los discos que estan
+rem fuera de la carpeta, los que faltan y los discos FISICOS del equipo.
+set "AMB_VMX=!_vxd_vmx!"
+for %%P in ("!_vxd_vmx!") do set "AMB_DIR=%%~dpP"
+set "_vmmeta="
+call :VMW_META vm
+set "_vxd_raro=0"
+if "!VMW_META_OK!"=="1" for /f "usebackq tokens=1-6 delims=|" %%A in ("!_vmmeta!") do if "%%A"=="DISCOVMX" (
+    set /a _vxd_n+=1
+    set "_vxd_dev=%%B"
+    set "_vxd_val=%%E"
+    set "_vxd_mode=%%F"
+    if "%%F"=="-" set "_vxd_mode="
+    if not "%%C"=="INTERNO" set "_vxd_val=%%E  [%%C - %%D]"
+    if not "%%C%%D"=="INTERNOEXISTE" set /a _vxd_raro+=1
+    call :VXD_MOSTRAR
+)
+if defined _vmmeta if exist "!_vmmeta!" del /f /q "!_vmmeta!" >nul 2>&1
+if "!VMW_META_OK!"=="1" goto VXD_END
 for /f "usebackq tokens=1,* delims==" %%K in ("!_vxd_vmx!") do (
     set "_vxd_key=%%K"
     set "_vxd_keyt=!_vxd_key: =!"
@@ -11913,6 +12581,7 @@ if not "!_vxd_np!"=="0" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] the VM is powered off. Powering it off DESTROYS that data: acquire hot.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] apagar la VM. Apagarla DESTRUYE esos datos: adquiera en caliente.!C_RESET!
 )
+if defined _vxd_raro if not "!_vxd_raro!"=="0" call :LOG_EVENT "En !_vxd_vmx! hay !_vxd_raro! disco(s) fuera de la carpeta de la VM, ausentes o fisicos: no van con una copia de la carpeta."
 call :LOG_EVENT "Composicion de discos leida del .vmx !_vxd_vmx!: !_vxd_n! disco(s) .vmdk, de los cuales !_vxd_indep! en modo independiente y !_vxd_np! en modo nonpersistent."
 endlocal
 exit /b 0
@@ -11938,6 +12607,7 @@ for /f "usebackq tokens=1,* delims==" %%A in ("!_vxd_vmx!") do (
 )
 if defined _vxd_mode if "!_vxd_mode:~0,1!"==" " set "_vxd_mode=!_vxd_mode:~1!"
 if defined _vxd_mode set "_vxd_mode=!_vxd_mode:"=!"
+:VXD_MOSTRAR
 set "_vxd_modetxt=dependiente - por defecto: entra en los snapshots"
 if /i "!FORENSIC_LANG!"=="EN" set "_vxd_modetxt=dependent - default: included in snapshots"
 if defined _vxd_mode set "_vxd_modetxt=!_vxd_mode!"
@@ -11986,7 +12656,7 @@ exit /b 0
 :VMWS_COPY_ONE
 rem El exito NO se deduce del codigo de robocopy -0 significa tambien "no se
 rem copio nada"-, se comprueba que el archivo esta en el destino.
-robocopy "%~1" "%~2" "%~3" /NFL /NDL /NJH /NJS /NC /NS >nul
+robocopy "%~1" "%~2" "%~3" /R:1 /W:1 /NFL /NDL /NJH /NJS /NC /NS >nul
 if exist "%~2\%~3" set /a _vmws_n+=1
 exit /b 0
 
@@ -12005,6 +12675,10 @@ exit /b 0
 :: snapshot queda abierto para escritura POR DISENO.
 :: FileShare.Read es lo que hace util la sonda: al negar escritura a terceros,
 :: la apertura falla si alguien tiene el extent abierto para ESCRIBIR.
+:: %2 = TODOS (opcional): sondea todos los .vmdk de la carpeta. Lo piden las vias que
+:: copian la carpeta entera, donde tambien importa el diferencial que esta en uso.
+:: [v3.1.2] Los extents se toman del propio descriptor (vm_meta.ps1): por el nombre
+:: se escapaban los planos partidos, "-f001.vmdk", y la sonda salia limpia sin mirarlos.
 :: Salidas: !_VMWQ_QUIESCED! (1 solo si se sondeo algo Y todo salio limpio) y
 :: !_VMWQ_PROBED! (cuantos archivos se sondearon; 0 = no se comprobo nada).
 :: -----------------------------------------------------------------------
@@ -12015,9 +12689,26 @@ set "_vmwq_probed=0"
 set "_vmwq_busy=0"
 set "_vmwq_q=0"
 if not defined PS_AVAILABLE goto VMWQ_END
+if not exist "!VMMETA_PS1!" goto VMWQ_NOMBRES
+set "_vmmeta="
+set "AMB_DISCO=!_vmwq_src!"
+set "AMB_TODOS="
+if /i "%~2"=="TODOS" set "AMB_TODOS=1"
+call :VMW_META sonda
+if "!VMW_META_OK!"=="1" for /f "usebackq tokens=1-3 delims=|" %%A in ("!_vmmeta!") do if "%%A"=="SONDA" set "_vmwq_probed=%%B" & set "_vmwq_busy=%%C"
+if defined _vmmeta del /f /q "!_vmmeta!" >nul 2>&1
+if "!VMW_META_OK!"=="1" goto VMWQ_VEREDICTO
+:VMWQ_NOMBRES
 for %%F in ("!_vmwq_src!") do set "_vmwq_dir=%%~dpF"
 for %%F in ("!_vmwq_src!") do set "_vmwq_base=%%~nF"
-for %%E in ("!_vmwq_dir!!_vmwq_base!-s*.vmdk" "!_vmwq_dir!!_vmwq_base!-flat*.vmdk") do (
+if /i "%~2"=="TODOS" for %%E in ("!_vmwq_dir!*.vmdk") do (
+    set /a _vmwq_probed+=1
+    set "AMB_PROBE_PATH=%%~fE"
+    powershell -NoProfile -Command "try{$s=[IO.File]::Open($env:AMB_PROBE_PATH,'Open','Read','Read');$s.Close();exit 0}catch{exit 1}" >nul 2>&1
+    if errorlevel 1 set /a _vmwq_busy+=1
+)
+if /i "%~2"=="TODOS" goto VMWQ_VEREDICTO
+for %%E in ("!_vmwq_dir!!_vmwq_base!-s*.vmdk" "!_vmwq_dir!!_vmwq_base!-f*.vmdk") do (
     set /a _vmwq_probed+=1
     rem [v3.1 - AUD S-01] La ruta viaja por variable de ENTORNO, no incrustada en
     rem un literal '...': el nombre del archivo lo controla quien preparo la
@@ -12032,6 +12723,7 @@ if "!_vmwq_probed!"=="0" (
     powershell -NoProfile -Command "try{$s=[IO.File]::Open($env:AMB_PROBE_PATH,'Open','Read','Read');$s.Close();exit 0}catch{exit 1}" >nul 2>&1
     if errorlevel 1 (set /a _vmwq_busy+=1) else (set /a _vmwq_probed+=1)
 )
+:VMWQ_VEREDICTO
 rem Cero archivos sondeados NO es una comprobacion superada.
 if not "!_vmwq_probed!"=="0" if "!_vmwq_busy!"=="0" set "_vmwq_q=1"
 :VMWQ_END
@@ -12063,9 +12755,12 @@ set "_c_isbase=1"
 for /f "usebackq tokens=1,* delims==" %%K in (`findstr /B /I /C:"CID=" /C:"parentCID=" /C:"parentFileNameHint=" ^<%1 2^>nul`) do (
     set "_c_key=%%K"
     set "_c_val=%%L"
-    if /I "!_c_key!"=="CID" set "_c_cid=!_c_val!"
-    if /I "!_c_key!"=="parentCID" set "_c_parentcid=!_c_val!"
-    if /I "!_c_key!"=="parentFileNameHint" set "_c_parenthint=!_c_val!"
+    rem Vale la PRIMERA aparicion: en un disco de un solo archivo el descriptor va al
+    rem principio y lo que venga despues son datos del invitado, que pueden contener
+    rem estas mismas palabras.
+    if /I "!_c_key!"=="CID" if not defined _c_cid set "_c_cid=!_c_val!"
+    if /I "!_c_key!"=="parentCID" if not defined _c_parentcid set "_c_parentcid=!_c_val!"
+    if /I "!_c_key!"=="parentFileNameHint" if not defined _c_parenthint set "_c_parenthint=!_c_val!"
 )
 :: El hint viene entre comillas dobles en el descriptor: "archivo.vmdk"
 if defined _c_parenthint set "_c_parenthint=!_c_parenthint:"=!"
@@ -12101,7 +12796,7 @@ for /L %%k in (1,1,!vmdk_count!) do (
             echo !C_TEXT!!_p_indent!└── !VMDK_NAME_%%k!!C_RESET!
         )
         set /a _p_next=_p_depth+1
-        call :VMDK_PRINT_CHILDREN "!VMDK_NAME_%%k!" !_p_next!
+        call :VMDK_PRINT_CHILDREN "!VMDK_KEY_%%k!" !_p_next!
     )
 )
 endlocal
@@ -12309,6 +13004,7 @@ set "_hvr_name=%~1"
 :: rompe la sintaxis PowerShell si se interpola sin duplicar la comilla.
 set "_hvr_name_ps=!_hvr_name:'=''!"
 set "HVR_ABORT=0"
+set "HVR_NOTA="
 
 :HVR_CHECK
 :: -ErrorAction SilentlyContinue dejaba _hvr_state vacio ante CUALQUIER fallo
@@ -12448,6 +13144,7 @@ goto HVR_CHECK
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] VM powered off successfully.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] VM apagada correctamente.!C_RESET!
 call :LOG_EVENT "VM Hyper-V apagada via Stop-VM: !_hvr_name!"
+set "HVR_NOTA=Antes de esta adquisicion la VM !_hvr_name! estaba en marcha y se apago desde el framework con Stop-VM (de !_HVR_TS1! a !_HVR_TS2!)."
 exit /b 0
 
 :HVR_STATE_UNKNOWN
@@ -12576,7 +13273,7 @@ exit /b 0
 :: -----------------------------------------------------------------------
 :HV_ENUM_VMS
 set "HV_COUNT=0"
-for /f "tokens=1,2,3,4,* delims=|" %%A in ('powershell -NoProfile -Command "Hyper-V\Get-VM | ForEach-Object { $sn = $_.Name; foreach ($c in [System.IO.Path]::GetInvalidFileNameChars()) { $sn = $sn.Replace($c, [char]95) }; $sn = $sn.Replace([char]33, [char]95).TrimEnd([char]32, [char]46); if (-not $sn) { $sn = 'VM_' + $_.Id.ToString() }; $cv = ''; if ($_.Version) { $cv = [string]$_.Version }; if (-not $cv) { $cv = 'no disponible' }; $_.State.ToString() + '|' + $(if ($_.Name.Contains([string][char]33)) { 'BANG' } else { 'OK' }) + '|' + $sn + '|' + $cv + '|' + $_.Name }" 2^>nul') do (
+for /f "tokens=1,2,3,4,* delims=|" %%A in ('powershell -NoProfile -Command "$todas = @(Hyper-V\Get-VM); $todas | ForEach-Object { $nm = $_.Name; $k = 0; try { $k = @($todas | Where-Object { $_.Name -like $nm }).Count } catch { }; $fl = 'OK'; if ($k -ne 1) { $fl = 'DUP' }; if ($nm.Contains([string][char]33)) { $fl = 'BANG' }; $sn = $_.Name; foreach ($c in [System.IO.Path]::GetInvalidFileNameChars()) { $sn = $sn.Replace($c, [char]95) }; $sn = $sn.Replace([char]33, [char]95).TrimEnd([char]32, [char]46); if (-not $sn) { $sn = 'VM_' + $_.Id.ToString() }; $cv = ''; if ($_.Version) { $cv = [string]$_.Version }; if (-not $cv) { $cv = 'no disponible' }; $_.State.ToString() + '|' + $fl + '|' + $sn + '|' + $cv + '|' + $_.Name }" 2^>nul') do (
     set /a HV_COUNT+=1
     set "HV_STATE_!HV_COUNT!=%%A"
     set "HV_FLAG_!HV_COUNT!=%%B"
@@ -12584,6 +13281,15 @@ for /f "tokens=1,2,3,4,* delims=|" %%A in ('powershell -NoProfile -Command "Hype
     set "HV_VER_!HV_COUNT!=%%D"
     set "HV_NAME_!HV_COUNT!=%%E"
 )
+exit /b 0
+
+:: [v3.1.2] HV_CARPETA <variable con el nombre>: _hv_carp = carpeta de la VM. Vacia si es la
+:: carpeta comun del host, donde conviven varias VM.
+:HV_CARPETA
+set "_hv_carp="
+set "AMB_HV_NOM=!%~1!"
+for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "$v = @(Hyper-V\Get-VM | Where-Object { $_.Name -eq $env:AMB_HV_NOM }); if ($v.Count -eq 1) { $p = [string]$v[0].Path; if (@(Hyper-V\Get-VM | Where-Object { [string]$_.Path -eq $p }).Count -eq 1 -and $p.TrimEnd('\') -ne ([string](Hyper-V\Get-VMHost).VirtualMachinePath).TrimEnd('\')) { $p } }" 2^>nul`) do set "_hv_carp=%%P"
+set "AMB_HV_NOM="
 exit /b 0
 
 :: -----------------------------------------------------------------------
@@ -12725,7 +13431,22 @@ pause
 goto HV_MENU_SHOW
 
 :: --- HYPER-V: ADQUISICIÓN DE DISCOS ---
+:: [v3.1.2] Hyper-V admite dos VM con el mismo nombre, y las ordenes van por nombre: Stop-VM y
+:: Save-VM alcanzaban a las dos. Lo mismo con un nombre que lleve comodines ([ ] * ?).
+:HV_SEL_DUP
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] That name matches more than one VM on this host (or contains wildcards).!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Ese nombre corresponde a más de una VM de este equipo (o lleva comodines).!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Acting by name would also reach the others: nothing has been done.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Actuar por nombre alcanzaría también a las otras: no se ha hecho nada.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Rename one of them in Hyper-V Manager (its disks are not touched) and retry.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Renombre una en Hyper-V Manager (no toca sus discos) y vuelva a intentarlo.!C_RESET!
+call :LOG_EVENT "RECHAZADO: el nombre de la VM elegida no la identifica de forma unica en este host. No se realiza ninguna accion."
+pause
+goto HV_MENU_SHOW
+
 :HV_DISK
+set "DEST="
 :: Los .vhdx y la configuracion se obtienen copiandolos. La deteccion mira el
 :: PATH, asi que la compuerta tambien cubre un host con System32 fuera del PATH.
 if not defined HAS_ROBOCOPY call :ROBOCOPY_MISSING "Hyper-V - adquisicion de discos virtuales"
@@ -12794,6 +13515,7 @@ set "HV_VMNAME=!HV_NAME_%hv_sel%!"
 call :LOG_CTX "HYPER-V" "!HV_VMNAME!"
 if not defined HV_VMNAME goto HV_PROMPT_DISK_SEL
 if "!HV_FLAG_%hv_sel%!"=="BANG" goto HV_SEL_BANG
+if "!HV_FLAG_%hv_sel%!"=="DUP" goto HV_SEL_DUP
 :: Escapado para PowerShell (comilla simple duplicada) - ver nota en HV_HANDLE_VM_RUNNING.
 set "HV_VMNAME_PS=!HV_VMNAME:'=''!"
 
@@ -12838,6 +13560,9 @@ if "!HV_BANG_PATH!"=="1" (
 call :VALIDATE_DEST_DIR "!hv_dest!" hv_dest
 if not "!_VD_OK!"=="1" goto ASK_HV_DEST
 call :TRIM_DEST_SLASH hv_dest
+call :HV_CARPETA HV_VMNAME
+call :DEST_VS_VM hv_dest _hv_carp "Discos Hyper-V"
+if not "!_DVM_OK!"=="1" goto ASK_HV_DEST
 
 :: La carpeta llevaba solo el nombre de la VM, y los archivos de disco y de
 :: estado se llaman por GUID: repetir la adquisicion de la MISMA VM hacia que
@@ -12849,6 +13574,7 @@ set "DEST=!HV_EVIDENCE!"
 if not exist "!HV_EVIDENCE!\Disks" mkdir "!HV_EVIDENCE!\Disks"
 
 call :LOG_EVENT "Adquisicion de discos Hyper-V iniciada: !HV_VMNAME! -> !HV_EVIDENCE!"
+if defined HVR_NOTA call :LOG_EVENT "!HVR_NOTA!"
 
 :: Detectar checkpoints/snapshots ANTES de enumerar discos (comando oficial:
 :: Get-VMSnapshot) y preguntar al operador como proceder.
@@ -12951,23 +13677,27 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Obteniendo discos asociados 
 
 call :NEWGUID HV_PS_GUID
 set "HV_PS_TEMP=!TEMP!\forensic_!HV_PS_GUID!.ps1"
-:: El nombre del checkpoint lo escribe el analista y los apostrofos son
-:: frecuentes ("Ana's baseline"): sin duplicar la comilla el literal PowerShell
-:: quedaba roto, el script no se ejecutaba, se leian 0 discos y la pantalla
-:: decia "No se encontraron discos asociados a esta VM", que es falso.
-set "HV_CHOSEN_SNAP_NAME_PS=!HV_CHOSEN_SNAP_NAME:'=''!"
+:: [v3.1.2] Los nombres de la VM y del checkpoint van por ENTORNO, no escritos en el
+:: .ps1. Este archivo sale en UTF-8 sin BOM y PowerShell 5.1 lo lee como ANSI: una VM
+:: con tilde o ene no se encontraba. Ademas, con el checkpoint vacio (cadena completa
+:: o solo la base) la sustitucion de comillas de cmd dejaba el texto '='', el script no
+:: compilaba y NO se copiaba ningun disco (D-14 de las pruebas reales del 13/12/2026).
 (
-echo Import-Module Hyper-V -ErrorAction Stop
-echo $vmName = '!HV_VMNAME_PS!'
+echo $ErrorActionPreference = 'Stop'
+echo Import-Module Hyper-V
+echo $vmName = $env:HV_VMNAME
 echo $mode = !HV_SNAP_MODE!
-echo $chosenSnap = '!HV_CHOSEN_SNAP_NAME_PS!'
+echo $chosenSnap = $env:HV_CHOSEN_SNAP_NAME
 echo $paths = @^(^)
 echo $passthru = @^(^)
+echo $cortadas = @^(^)
 echo function Get-VhdChain^($p^) {
 echo     $chain = @^($p^)
 echo     $cur = $p
 echo     while ^($true^) {
-echo         try { $info = Hyper-V\Get-VHD -Path $cur -ErrorAction Stop } catch { break }
+rem Si Get-VHD falla no se sabe si ese disco depende de otro: se avisa en vez de dar
+rem por entera una cadena que se corto ahi.
+echo         try { $info = Hyper-V\Get-VHD -Path $cur -ErrorAction Stop } catch { $script:cortadas += $cur; break }
 echo         if ^($info.ParentPath^) { $chain += $info.ParentPath; $cur = $info.ParentPath } else { break }
 echo     }
 echo     return $chain
@@ -12988,16 +13718,17 @@ echo     $script:passthru += "PASSTHRU|$ctl|DiskNumber=$num"
 echo     return $false
 echo }
 echo if ^($mode -eq 3^) {
-echo     $snap = Hyper-V\Get-VMSnapshot -VMName $vmName -Name $chosenSnap -ErrorAction SilentlyContinue
-echo     if ^($snap^) {
-echo         $snapDisks = $snap ^| Hyper-V\Get-VMHardDiskDrive -ErrorAction SilentlyContinue
-echo         foreach ^($d in $snapDisks^) { if ^(Add-DiskEntry $d^) { $paths += Get-VhdChain $d.Path } }
-echo     }
+echo     $snap = @^(Hyper-V\Get-VMSnapshot -VMName $vmName ^| Where-Object { $_.Name -eq $chosenSnap }^)
+echo     if ^($snap.Count -eq 0^) { throw 'checkpoint no encontrado' }
+echo     $snapDisks = @^($snap ^| Hyper-V\Get-VMHardDiskDrive^)
+echo     foreach ^($d in $snapDisks^) { if ^(Add-DiskEntry $d^) { $paths += Get-VhdChain $d.Path } }
 echo } elseif ^($mode -eq 2^) {
-echo     $disks = Hyper-V\Get-VMHardDiskDrive -VMName $vmName -ErrorAction SilentlyContinue
+echo     $disks = @^(Hyper-V\Get-VMHardDiskDrive -VMName $vmName^)
 echo     foreach ^($d in $disks^) {
 echo         if ^(Add-DiskEntry $d^) {
-echo             $chain = Get-VhdChain $d.Path
+rem Con un solo disco en la cadena la funcion devuelve un texto, no una lista, y
+rem [-1] daba su ULTIMA LETRA: por eso se fuerza la lista con @^(...^).
+echo             $chain = @^(Get-VhdChain $d.Path^)
 echo             $paths += $chain[-1]
 echo         }
 echo     }
@@ -13007,31 +13738,46 @@ echo     # devuelve el .avhdx activo cuando hay checkpoints; copiar solo ese
 echo     # diferencial ^(a veces unos pocos MB de deltas^) sin su .vhdx base
 echo     # entregaba un disco que no se puede montar ni analizar, y ademas hacia
 echo     # fallar siempre la consolidacion posterior por falta del padre.
-echo     $disks = Hyper-V\Get-VMHardDiskDrive -VMName $vmName -ErrorAction SilentlyContinue
+echo     $disks = @^(Hyper-V\Get-VMHardDiskDrive -VMName $vmName^)
 echo     foreach ^($d in $disks^) { if ^(Add-DiskEntry $d^) { $paths += Get-VhdChain $d.Path } }
 echo }
-echo foreach ^($pt in $passthru^) { Write-Output $pt }
-echo if ^($paths.Count -gt 0^) { $paths ^| Sort-Object -Unique ^| ForEach-Object { $_ } } elseif ^($passthru.Count -eq 0^) { Write-Output 'NONE' }
+echo $passthru ^| Where-Object { $_ } ^| ForEach-Object { Write-Output $_ }
+echo $cortadas ^| Where-Object { $_ } ^| Sort-Object -Unique ^| ForEach-Object { Write-Output "CORTADA|$_" }
+echo $paths ^| Where-Object { $_ } ^| Sort-Object -Unique ^| ForEach-Object { Write-Output "DISCO|$_" }
+echo Write-Output 'FIN'
 ) > "!HV_PS_TEMP!"
 
+:: Cada linea lleva su etiqueta y la ultima es FIN: un script que falla a medias ya no
+:: se confunde con una VM sin discos, ni el texto de un error con la ruta de un disco.
 set "hv_disk_count=0"
 set "hv_passthru_count=0"
+set "hv_cut_count=0"
+set "hv_list_ok="
 set "HV_PT_ABORT="
 for /f "usebackq tokens=1,2,* delims=|" %%P in (`powershell -NoProfile -ExecutionPolicy Bypass -File "!HV_PS_TEMP!"`) do (
+    if "%%P"=="FIN" set "hv_list_ok=1"
+    if "%%P"=="CORTADA" (
+        set /a hv_cut_count+=1
+        if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The chain of this disk could not be read, it may depend on another one: %%Q!C_RESET!
+        if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se pudo leer la cadena de este disco, puede depender de otro: %%Q!C_RESET!
+        call :LOG_EVENT "Get-VHD no pudo leer %%Q (!HV_VMNAME!): no se sabe si depende de otro disco, asi que la cadena puede estar incompleta."
+    )
     if "%%P"=="PASSTHRU" (
         set /a hv_passthru_count+=1
         set "HV_PT_!hv_passthru_count!=%%Q %%R"
         if /i "!FORENSIC_LANG!"=="EN" echo  !C_ERR![-] PASS-THROUGH physical disk: controller %%Q, %%R!C_RESET!
         if /i not "!FORENSIC_LANG!"=="EN" echo  !C_ERR![-] Disco fisico de PASO A TRAVES: controlador %%Q, %%R!C_RESET!
         call :LOG_EVENT "Disco de paso a traves detectado en !HV_VMNAME!: %%Q %%R - NO es un archivo VHD/VHDX y NO se copia desde este modulo."
-    ) else if /I not "%%P"=="NONE" (
+    )
+    if "%%P"=="DISCO" (
         set /a hv_disk_count+=1
-        set "HV_DISK_!hv_disk_count!=%%P"
-        if /i "!FORENSIC_LANG!"=="EN" echo  !C_OK![+] Disk !hv_disk_count!: %%P!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo  !C_OK![+] Disco !hv_disk_count!: %%P!C_RESET!
+        set "HV_DISK_!hv_disk_count!=%%Q"
+        if /i "!FORENSIC_LANG!"=="EN" echo  !C_OK![+] Disk !hv_disk_count!: %%Q!C_RESET!
+        if /i not "!FORENSIC_LANG!"=="EN" echo  !C_OK![+] Disco !hv_disk_count!: %%Q!C_RESET!
     )
 )
 del "!HV_PS_TEMP!" >nul 2>&1
+if not defined hv_list_ok goto HV_DISK_LIST_FAILED
 
 if !hv_passthru_count! gtr 0 call :HV_WARN_PASSTHRU
 if defined HV_PT_ABORT goto HV_MENU_SHOW
@@ -13068,7 +13814,18 @@ if defined hv_copy_abort (
 if !hv_copy_done! equ 0 goto HV_DISK_COPY_NONE
 if !hv_copy_fail! gtr 0 goto HV_DISK_COPY_PARTIAL
 if !hv_copy_done! lss !hv_disk_count! goto HV_DISK_COPY_PARTIAL
+if !hv_cut_count! gtr 0 goto HV_DISK_COPY_PARTIAL
 goto HV_DISK_COPY_OK
+
+:HV_DISK_LIST_FAILED
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Hyper-V did not finish answering which disks !HV_VMNAME! has. Nothing was copied.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Hyper-V no termino de responder que discos tiene !HV_VMNAME!. No se copio nada.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] It does NOT mean that the VM has no disks. Check the Hyper-V module and the privileges, and retry.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] NO significa que la VM no tenga discos. Revise el modulo de Hyper-V y los permisos, y reintente.!C_RESET!
+call :LOG_EVENT "Error: la consulta de discos a Hyper-V no termino para !HV_VMNAME!. No se copio nada y NO se afirma que la VM no tenga discos."
+pause
+goto HV_MENU_SHOW
 
 :HV_DISK_COPY_NONE
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No disk could be copied ^(0 of !hv_disk_count!^).!C_RESET!
@@ -13087,7 +13844,9 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    whole set is treated as a FAILURE
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    analizar: el conjunto se trata como FALLO, no como éxito parcial.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Neither consolidation nor RAW conversion is offered: there is nothing coherent to convert.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] No se ofrece consolidacion ni conversion RAW: no hay un conjunto coherente que convertir.!C_RESET!
-call :LOG_EVENT "FALLO DEL CONJUNTO: adquisicion de discos Hyper-V incompleta para !HV_VMNAME! - copiados !hv_copy_done! de !hv_disk_count!, fallidos !hv_copy_fail!. La cadena entregada NO es analizable."
+if !hv_cut_count! gtr 0 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The chain of !hv_cut_count! disk^(s^) could not be read: a link may be missing.!C_RESET!
+if !hv_cut_count! gtr 0 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No se pudo leer la cadena de !hv_cut_count! disco^(s^): puede faltar un eslabon.!C_RESET!
+call :LOG_EVENT "FALLO DEL CONJUNTO: adquisicion de discos Hyper-V incompleta para !HV_VMNAME! - copiados !hv_copy_done! de !hv_disk_count!, fallidos !hv_copy_fail!, cadenas sin leer !hv_cut_count!. NO se puede dar por analizable la cadena entregada."
 :: Se hashea lo que SI se copio -son archivos que existen y hay que poder
 :: identificarlos- pero con el contexto PARCIAL para que ni la pantalla ni el
 :: archivo de hashes sugieran una adquisicion terminada.
@@ -13153,8 +13912,18 @@ if defined hv_cfgfolder if exist "!hv_cfgfolder!\Virtual Machines" (
     rem /W:30-: un archivo denegado o bloqueado dejaba el framework aparentemente
     rem congelado durante DIAS y sin dialogo de CTRL+C. Con /R:1 /W:1 falla rapido
     rem y el errorlevel se comprueba de verdad: robocopy 0-7 es exito, >=8 error.
-    robocopy "!hv_cfgfolder!\Virtual Machines" "!HV_EVIDENCE!\Config" /E /R:1 /W:1 /NFL /NDL /NJH /NJS >nul
-    set "_hvcfg_el=!errorlevel!"
+    rem [v3.1.2] Esa carpeta es comun a todas las VM en la ubicacion por defecto: se copian solo
+    rem los archivos con el Id de esta VM. Antes entraban la configuracion y la memoria de otras.
+    set "_hvcfg_id="
+    for /f "usebackq delims=" %%C in (`powershell -NoProfile -Command "(Hyper-V\Get-VM -Name '!HV_VMNAME_PS!' -ErrorAction SilentlyContinue).Id.ToString()"`) do set "_hvcfg_id=%%C"
+    set "_hvcfg_el=16"
+    if defined _hvcfg_id robocopy "!hv_cfgfolder!\Virtual Machines" "!HV_EVIDENCE!\Config" "!_hvcfg_id!.*" /R:1 /W:1 /NFL /NDL /NJH /NJS >nul
+    if defined _hvcfg_id set "_hvcfg_el=!errorlevel!"
+    if defined _hvcfg_id if exist "!hv_cfgfolder!\Virtual Machines\!_hvcfg_id!\" (
+        robocopy "!hv_cfgfolder!\Virtual Machines\!_hvcfg_id!" "!HV_EVIDENCE!\Config\!_hvcfg_id!" /E /R:1 /W:1 /NFL /NDL /NJH /NJS >nul
+        if !errorlevel! geq 8 set "_hvcfg_el=!errorlevel!"
+    )
+    if not exist "!HV_EVIDENCE!\Config\*.vmcx" if not exist "!HV_EVIDENCE!\Config\*.xml" set "_hvcfg_el=16"
     if !_hvcfg_el! geq 8 (
         if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error copying the configuration ^(robocopy !_hvcfg_el!^): it is NOT preserved.!C_RESET!
         if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error al copiar la configuración ^(robocopy !_hvcfg_el!^): NO queda preservada.!C_RESET!
@@ -13162,7 +13931,7 @@ if defined hv_cfgfolder if exist "!hv_cfgfolder!\Virtual Machines" (
     ) else (
         if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Configuration ^(.vmcx/.vmrs/.xml^) preserved in: !HV_EVIDENCE!\Config!C_RESET!
         if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Configuración ^(.vmcx/.vmrs/.xml^) preservada en: !HV_EVIDENCE!\Config!C_RESET!
-        call :LOG_EVENT "Configuracion Hyper-V preservada: !HV_EVIDENCE!\Config (origen: !hv_cfgfolder!\Virtual Machines)"
+        call :LOG_EVENT "Configuracion Hyper-V preservada: !HV_EVIDENCE!\Config (origen: !hv_cfgfolder!\Virtual Machines, solo los archivos de su Id !_hvcfg_id!)"
         call :HASH_EVIDENCE FOLDER "!HV_EVIDENCE!\Config" "*.vmcx,*.vmrs,*.vmgs,*.xml,*.bin,*.vsv" "!HV_EVIDENCE!\Config\hashes.sha256" "HyperV_Configuracion"
     )
 )
@@ -13259,6 +14028,7 @@ goto HV_MENU_SHOW
 ::     expresa del operador; se ofrece Start-VM al terminar.
 :: =====================================================
 :HV_MEM
+set "DEST="
 :: El .bin/.vsv/.vmrs del estado guardado se obtiene copiandolo.
 if not defined HAS_ROBOCOPY call :ROBOCOPY_MISSING "Hyper-V - volcado de memoria"
 if not defined HAS_ROBOCOPY goto HV_MENU_SHOW
@@ -13313,8 +14083,10 @@ call :NORM_SEL hvm_sel
 set "HVM_VMNAME=!HV_NAME_%hvm_sel%!"
 if not defined HVM_VMNAME goto HVM_PROMPT_SEL
 if "!HV_FLAG_%hvm_sel%!"=="BANG" goto HV_SEL_BANG
+if "!HV_FLAG_%hvm_sel%!"=="DUP" goto HV_SEL_DUP
 :: Escapado para PowerShell (comilla simple duplicada) - ver nota en HV_HANDLE_VM_RUNNING.
 set "HVM_VMNAME_PS=!HVM_VMNAME:'=''!"
+call :LOG_CTX "HYPER-V" "!HVM_VMNAME!"
 set "HVM_STATE=!HV_STATE_%hvm_sel%!"
 set "HVM_VER=!HV_VER_%hvm_sel%!"
 set "HVM_SAFE=!HV_SAFE_%hvm_sel%!"
@@ -13375,6 +14147,9 @@ if "!HV_BANG_PATH!"=="1" (
 call :VALIDATE_DEST_DIR "!hvm_dest!" hvm_dest
 if not "!_VD_OK!"=="1" goto ASK_HVM_DEST
 call :TRIM_DEST_SLASH hvm_dest
+call :HV_CARPETA HVM_VMNAME
+call :DEST_VS_VM hvm_dest _hv_carp "Memoria Hyper-V"
+if not "!_DVM_OK!"=="1" goto ASK_HVM_DEST
 
 :: Los archivos de estado se llaman por GUID de VM o de checkpoint: sin marca de
 :: tiempo en la carpeta, una segunda adquisicion Save-VM de la MISMA VM hacia que
@@ -13510,39 +14285,48 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Locating saved state files...!C_
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Localizando archivos de estado guardado...!C_RESET!
 call :NEWGUID HVM_PS_GUID
 set "HVM_PS_TEMP=!TEMP!\forensic_!HVM_PS_GUID!.ps1"
+:: [v3.1.2] El nombre de la VM llega por ENTORNO. Escrito en el .ps1 (UTF-8 sin BOM, que
+:: PowerShell 5.1 lee como ANSI), uno con tilde o ene no era el de la VM: Save-VM la
+:: detenia, la busqueda no la encontraba y se volvia al menu con la VM parada.
 (
-echo Import-Module Hyper-V -ErrorAction Stop
-echo $vm = Hyper-V\Get-VM -Name '!HVM_VMNAME_PS!' -ErrorAction SilentlyContinue
-echo if ^(-not $vm^) { Write-Output 'NONE'; exit }
+echo $ErrorActionPreference = 'Stop'
+echo Import-Module Hyper-V
+echo $vm = Hyper-V\Get-VM -Name $env:HVM_VMNAME
+echo if ^(-not $vm^) { Write-Output 'SINVM'; exit }
 echo $vmId = $vm.Id.ToString^(^)
+echo $names = @^("$vmId.bin", "$vmId.vsv", "$vmId.vmrs", "$vmId.vmgs"^)
 echo $searchDirs = @^($vm.SnapshotFileLocation, $vm.ConfigurationLocation, $vm.Path^) ^| Where-Object { $_ } ^| Select-Object -Unique
 echo $found = @^(^)
 echo foreach ^($d in $searchDirs^) {
-echo     if ^(Test-Path $d^) {
-echo         $found += Get-ChildItem -Path $d -Recurse -Include "$vmId.bin","$vmId.vsv","$vmId.vmrs","$vmId.VMRS","$vmId.vmgs" -ErrorAction SilentlyContinue
+echo     if ^(Test-Path -LiteralPath $d^) {
+echo         $found += @^(Get-ChildItem -LiteralPath $d -Recurse -ErrorAction SilentlyContinue ^| Where-Object { -not $_.PSIsContainer -and $names -contains $_.Name } ^| ForEach-Object { $_.FullName }^)
 echo     }
 echo }
-echo if ^($found.Count -eq 0^) { Write-Output 'NONE'; exit }
-echo $found ^| Select-Object -ExpandProperty FullName -Unique
+echo $found ^| Where-Object { $_ } ^| Sort-Object -Unique ^| ForEach-Object { Write-Output "ARCHIVO|$_" }
+echo Write-Output 'FIN'
 ) > "!HVM_PS_TEMP!"
 
 set "hvm_file_count=0"
-for /f "usebackq delims=" %%P in (`powershell -NoProfile -ExecutionPolicy Bypass -File "!HVM_PS_TEMP!"`) do (
-    if /I not "%%P"=="NONE" (
+set "hvm_has_ram=0"
+set "hvm_list_ok="
+for /f "usebackq tokens=1,* delims=|" %%P in (`powershell -NoProfile -ExecutionPolicy Bypass -File "!HVM_PS_TEMP!"`) do (
+    if "%%P"=="FIN" set "hvm_list_ok=1"
+    if "%%P"=="ARCHIVO" (
         set /a hvm_file_count+=1
-        set "HVM_FILE_!hvm_file_count!=%%P"
-        if /i "!FORENSIC_LANG!"=="EN" echo  !C_OK![+] Found: %%P!C_RESET!
-        if /i not "!FORENSIC_LANG!"=="EN" echo  !C_OK![+] Encontrado: %%P!C_RESET!
+        set "HVM_FILE_!hvm_file_count!=%%Q"
+        if /i "!FORENSIC_LANG!"=="EN" echo  !C_OK![+] Found: %%Q!C_RESET!
+        if /i not "!FORENSIC_LANG!"=="EN" echo  !C_OK![+] Encontrado: %%Q!C_RESET!
     )
 )
 del "!HVM_PS_TEMP!" >nul 2>&1
 
 if !hvm_file_count! equ 0 (
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No saved state files found ^(.bin/.vsv/.vmrs^).!C_RESET!
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No saved state files were found ^(.bin/.vsv/.vmrs^).!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se encontraron archivos de estado guardado ^(.bin/.vsv/.vmrs^).!C_RESET!
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] The VM was saved but the files were not located automatically.!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] La VM se guardo pero los archivos no se localizaron automáticamente.!C_RESET!
-    call :LOG_EVENT "Error: archivos de estado no localizados para !HVM_VMNAME!"
+    if not defined hvm_list_ok if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The query to Hyper-V did not finish: it does not mean that they do not exist.!C_RESET!
+    if not defined hvm_list_ok if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La consulta a Hyper-V no termino: no significa que no existan.!C_RESET!
+    if "!HVM_METHOD!"=="SAVE" call :HVM_AVISO_SAVED
+    call :LOG_EVENT "Error: archivos de estado no localizados para !HVM_VMNAME!. Metodo: !HVM_METHOD!. Si el metodo fue SAVE, la VM permanece DETENIDA en estado Saved y su RAM solo existe en el host: arrancarla la destruye."
     pause
     goto HV_MENU_SHOW
 )
@@ -13550,20 +14334,16 @@ if !hvm_file_count! equ 0 (
 
 :: La busqueda acepta como "archivos de estado" tambien .vmgs y .vsv, que NO
 :: llevan RAM: el .vmgs es el estado del invitado de una Gen2 y el .vsv el estado
-:: de dispositivos. Un checkpoint que solo produjera esos daba hvm_file_count>0 y
-:: la pantalla decia "Volcado de memoria completado" y acto seguido "No se
-:: encontro .vmrs ni .bin en la carpeta Memory para convertir": dos mensajes
-:: contradictorios sobre la misma actuacion. Se clasifica por extension y solo se
-:: declara volcado de memoria si hay un archivo PORTADOR de memoria.
+:: de dispositivos. Se clasifica por extension y solo se declara volcado de memoria
+:: si hay un archivo PORTADOR de memoria.
+:: [v3.1.2] Se cuenta lo que quedo COPIADO en la evidencia (:HVM_COPY_FILE_ITEM), no lo
+:: encontrado: si fallaba el .vmrs se decia "Volcado de memoria completado" y se ofrecia
+:: arrancar la VM, que es justo lo que destruye el unico ejemplar de esa RAM.
 set "hvm_vmrs_count=0"
 set "hvm_bin_count=0"
 set "hvm_vsv_count=0"
 set "hvm_aux_count=0"
-for /L %%i in (1,1,!hvm_file_count!) do call :HVM_CLASSIFY_FILE "!HVM_FILE_%%i!"
-:: Un .bin sin su .vsv no se puede abrir con la API oficial: no cuenta como RAM.
-set "hvm_has_ram=0"
-if !hvm_vmrs_count! gtr 0 set "hvm_has_ram=1"
-if !hvm_bin_count! gtr 0 if !hvm_vsv_count! gtr 0 set "hvm_has_ram=1"
+set "hvm_copy_fail=0"
 
 :: Copiar cada archivo encontrado a la carpeta de evidencia (vía :ACQUIRE,
 :: CTRL+C cancelable con dialogo de confirmación, igual que el resto del framework).
@@ -13573,24 +14353,26 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Copiando archivos de estado 
 set "hvm_copy_ok=0"
 set "hvm_copy_abort="
 for /L %%i in (1,1,!hvm_file_count!) do call :HVM_COPY_FILE_ITEM %%i
+:: Un .bin sin su .vsv no se puede abrir con la API oficial: no cuenta como RAM.
+set "hvm_has_ram=0"
+if !hvm_vmrs_count! gtr 0 set "hvm_has_ram=1"
+if !hvm_bin_count! gtr 0 if !hvm_vsv_count! gtr 0 set "hvm_has_ram=1"
 
 if defined hvm_copy_abort (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Copy aborted by the user.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Copia abortada por el usuario.!C_RESET!
     rem La VM queda en Saved: se dice, porque el operador tiene que saber que su
     rem sujeto sigue detenido aunque la copia no se completara.
-    if "!HVM_METHOD!"=="SAVE" if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The VM is still STOPPED in Saved state. Resume it from Hyper-V Manager.!C_RESET!
-    if "!HVM_METHOD!"=="SAVE" if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La VM sigue DETENIDA en estado Saved. Reanúdela desde Hyper-V Manager.!C_RESET!
-    call :LOG_EVENT "Copia de memoria Hyper-V abortada por el usuario (CTRL+C). VM: !HVM_VMNAME!. Metodo: !HVM_METHOD!. Si el metodo fue SAVE, la VM permanece DETENIDA en estado Saved."
+    if "!HVM_METHOD!"=="SAVE" call :HVM_AVISO_SAVED
+    call :LOG_EVENT "Copia de memoria Hyper-V abortada por el usuario (CTRL+C). VM: !HVM_VMNAME!. Metodo: !HVM_METHOD!. Si el metodo fue SAVE, la VM permanece DETENIDA en estado Saved. RAM en la evidencia: !hvm_has_ram! (1=si, 0=no); si es 0, arrancarla la destruye."
     pause
     goto HV_MENU_SHOW
 )
 if not "!hvm_copy_ok!"=="1" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No state file could be copied.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se pudo copiar ningún archivo de estado.!C_RESET!
-    if "!HVM_METHOD!"=="SAVE" if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The VM is still STOPPED in Saved state. Resume it from Hyper-V Manager.!C_RESET!
-    if "!HVM_METHOD!"=="SAVE" if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La VM sigue DETENIDA en estado Saved. Reanúdela desde Hyper-V Manager.!C_RESET!
-    call :LOG_EVENT "Error: Ningun archivo de memoria copiado para !HVM_VMNAME!. Metodo: !HVM_METHOD!. Si el metodo fue SAVE, la VM permanece DETENIDA en estado Saved."
+    if "!HVM_METHOD!"=="SAVE" call :HVM_AVISO_SAVED
+    call :LOG_EVENT "Error: Ningun archivo de memoria copiado para !HVM_VMNAME!. Metodo: !HVM_METHOD!. Si el metodo fue SAVE, la VM permanece DETENIDA en estado Saved y su RAM solo existe en el host: arrancarla la destruye."
     pause
     goto HV_MENU_SHOW
 )
@@ -13599,9 +14381,11 @@ echo.
 if "!hvm_has_ram!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Memory dump completed in: !HVM_EVIDENCE!\Memory!C_RESET!
 if "!hvm_has_ram!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Volcado de memoria completado en: !HVM_EVIDENCE!\Memory!C_RESET!
 if "!hvm_has_ram!"=="1" call :LOG_EVENT "Volcado de memoria Hyper-V finalizado: !HVM_VMNAME! (portadores de RAM: !hvm_vmrs_count! .vmrs, !hvm_bin_count! .bin con !hvm_vsv_count! .vsv)"
+if !hvm_copy_fail! gtr 0 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] !hvm_copy_fail! state file^(s^) could NOT be copied: see the journal.!C_RESET!
+if !hvm_copy_fail! gtr 0 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] !hvm_copy_fail! archivo^(s^) de estado NO se pudieron copiar: vea el diario.!C_RESET!
 if not "!hvm_has_ram!"=="1" (
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The state files were copied, but NONE of them carries the guest RAM.!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Los archivos de estado se copiaron, pero NINGUNO lleva la RAM del invitado.!C_RESET!
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The guest RAM is NOT in the evidence: none of the copied files carries it.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] La RAM del invitado NO esta en la evidencia: ninguno de los archivos copiados la lleva.!C_RESET!
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Copied: !hvm_vmrs_count! .vmrs, !hvm_bin_count! .bin, !hvm_vsv_count! .vsv, !hvm_aux_count! .vmgs!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Copiados: !hvm_vmrs_count! .vmrs, !hvm_bin_count! .bin, !hvm_vsv_count! .vsv, !hvm_aux_count! .vmgs!C_RESET!
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] .vsv holds device state and .vmgs the Gen2 guest state: neither contains memory.!C_RESET!
@@ -13614,7 +14398,7 @@ if not "!hvm_has_ram!"=="1" (
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Revise los archivos a mano. Reintente con la VM en marcha ^(Save-VM^),!C_RESET!
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    or dump the RAM inside the guest with DumpIt/winpmem.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    o volque la RAM DENTRO del invitado con DumpIt/winpmem.!C_RESET!
-    call :LOG_EVENT "NO SE OBTUVO MEMORIA para !HVM_VMNAME!: se copiaron !hvm_file_count! archivo/s de estado pero ninguno es portador de RAM (!hvm_vmrs_count! .vmrs, !hvm_bin_count! .bin, !hvm_vsv_count! .vsv, !hvm_aux_count! .vmgs). NO se declara volcado de memoria."
+    call :LOG_EVENT "NO SE OBTUVO MEMORIA para !HVM_VMNAME!: de !hvm_file_count! archivo/s de estado, !hvm_copy_fail! no se copiaron y ninguno de los copiados es portador de RAM (!hvm_vmrs_count! .vmrs, !hvm_bin_count! .bin, !hvm_vsv_count! .vsv, !hvm_aux_count! .vmgs). NO se declara volcado de memoria."
 )
 
 :: Documentar el formato REAL (verificado contra doc Microsoft y comunidad DFIR:
@@ -13628,6 +14412,7 @@ rem decide si espera .bin/.vsv o .vmrs. Se anade lo REALMENTE encontrado, que no
 rem depende de la version del modulo.
 echo ARCHIVOS REALMENTE COPIADOS EN ESTA ADQUISICIÓN:
 echo   .vmrs: !hvm_vmrs_count!   .bin: !hvm_bin_count!   .vsv: !hvm_vsv_count!   .vmgs: !hvm_aux_count!
+echo   Encontrados en el host y NO copiados: !hvm_copy_fail!
 echo   Portador de memoria RAM presente: !hvm_has_ram! ^(1=si, 0=no^)
 echo   Si "Config versión" dice "no disponible", este host no expone la propiedad
 echo   Version ^(Windows 8/8.1/2012/2012R2^): use el recuento de arriba para saber
@@ -13703,7 +14488,10 @@ if /I "!hvm_conv!"=="S" call :HVM_CONVERT_RAW
 
 :: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09). Incluye el .raw
 :: generado (si la conversión se realizo) ademas de los archivos de estado.
-call :HASH_EVIDENCE FOLDER "!HVM_EVIDENCE!\Memory" "*.bin,*.vsv,*.vmrs,*.VMRS,*.vmgs,*.raw" "!HVM_EVIDENCE!\Memory\hashes.txt" "HyperV_Memoria"
+set "_hvm_hmode="
+if !hvm_copy_fail! gtr 0 set "_hvm_hmode=PARCIAL"
+if not "!hvm_has_ram!"=="1" set "_hvm_hmode=PARCIAL"
+call :HASH_EVIDENCE FOLDER "!HVM_EVIDENCE!\Memory" "*.bin,*.vsv,*.vmrs,*.VMRS,*.vmgs,*.raw" "!HVM_EVIDENCE!\Memory\hashes.txt" "HyperV_Memoria" "!_hvm_hmode!"
 
 :: La reanudacion de la VM YA SE HIZO, justo despues de copiar el estado y antes de
 :: convertir y hashear (subrutina :HVM_RESUME_VM). Ver alli el motivo.
@@ -13722,6 +14510,23 @@ goto HV_MENU_SHOW
 :: ---------------------------------------------------------------------------
 :HVM_RESUME_VM
 echo.
+set "_hvm_pausa="
+if /i "!HVM_STATE!"=="Paused" set "_hvm_pausa=1"
+if /i "!HVM_STATE!"=="PausedCritical" set "_hvm_pausa=1"
+if not "!hvm_has_ram!"=="1" goto HVM_RESUME_RIESGO
+if not defined _hvm_pausa goto HVM_RESUME_ASK
+:: [v3.1.2] Estaba en PAUSA: arrancarla sin mas la dejaba en marcha, que no era su estado.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![!] This VM was PAUSED before the acquisition, not running.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Esta VM estaba en PAUSA antes de la adquisición, no en marcha.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Returning it to that state means starting it and pausing it at once.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Devolverla a ese estado exige arrancarla y pausarla enseguida.!C_RESET!
+set "hvm_resume="
+if /i "!FORENSIC_LANG!"=="EN" set /p hvm_resume="!C_PROMPT!Start it and pause it again? [Y/N, Enter=N]: !C_RESET!"
+if /i not "!FORENSIC_LANG!"=="EN" set /p hvm_resume="!C_PROMPT!¿Arrancarla y volver a pausarla? [S/N, Enter=N]: !C_RESET!"
+if /i "!hvm_resume!"=="Y" set "hvm_resume=S"
+if /I not "!hvm_resume!"=="S" goto HVM_RESUME_NO
+goto HVM_RESUME_YA
+:HVM_RESUME_ASK
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] The state is already copied: the VM no longer needs to stay stopped.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] El estado ya está copiado: la VM no necesita seguir detenida.!C_RESET!
 set "hvm_resume="
@@ -13730,6 +14535,22 @@ if /i not "!FORENSIC_LANG!"=="EN" set /p hvm_resume="!C_PROMPT!¿Reanudar la má
 rem El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!hvm_resume!"=="Y" set "hvm_resume=S"
 if /I not "!hvm_resume!"=="S" goto HVM_RESUME_NO
+goto HVM_RESUME_YA
+:: [v3.1.2] Sin la RAM en la evidencia, arrancar la VM la destruye: el unico ejemplar es
+:: el estado guardado del host y Hyper-V lo descarta al iniciar. Por defecto, no.
+:HVM_RESUME_RIESGO
+call :HVM_AVISO_SAVED
+set "hvm_resume="
+if /i "!FORENSIC_LANG!"=="EN" set /p hvm_resume="!C_PROMPT!Start it anyway and LOSE that RAM? [Y/N, Enter=N]: !C_RESET!"
+if /i not "!FORENSIC_LANG!"=="EN" set /p hvm_resume="!C_PROMPT!¿Arrancarla de todos modos y PERDER esa RAM? [S/N, Enter=N]: !C_RESET!"
+if /i "!hvm_resume!"=="Y" set "hvm_resume=S"
+if /I "!hvm_resume!"=="S" call :LOG_EVENT "El operador decide arrancar !HVM_VMNAME! aunque su RAM NO se copio: el estado guardado del host se pierde con el arranque."
+if /I "!hvm_resume!"=="S" goto HVM_RESUME_YA
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The VM is left STOPPED in Saved state, with its RAM only on the host.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La VM queda DETENIDA en estado Saved, con su RAM solo en el host.!C_RESET!
+call :LOG_EVENT "!HVM_VMNAME! permanece DETENIDA en estado Saved: su RAM NO esta en la evidencia y arrancarla la destruiria."
+exit /b 0
+:HVM_RESUME_YA
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Resuming the virtual machine...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Reanudando la máquina virtual...!C_RESET!
 call :UTCNOW _HVMR_TS1
@@ -13738,14 +14559,28 @@ set "_hvmr_el=!errorlevel!"
 call :UTCNOW _HVMR_TS2
 call :LOG_CMD "HyperV_Resume" "Start-VM -Name ""!HVM_VMNAME!""" "!_hvmr_el!" "!_HVMR_TS1!" "!_HVMR_TS2!" "" ""
 if not "!_hvmr_el!"=="0" goto HVM_RESUME_FAIL
+if not defined _hvm_pausa goto HVM_RESUME_FIN
+powershell -NoProfile -Command "Hyper-V\Suspend-VM -Name '!HVM_VMNAME_PS!' -ErrorAction Stop" 2>nul
+set "_hvmp_el=!errorlevel!"
+call :UTCNOW _HVMR_TS3
+call :LOG_CMD "HyperV_Pausa" "Suspend-VM -Name ""!HVM_VMNAME!""" "!_hvmp_el!" "!_HVMR_TS2!" "!_HVMR_TS3!" "" ""
+if "!_hvmp_el!"=="0" call :LOG_EVENT "!HVM_VMNAME! devuelta a PAUSA, su estado anterior. Estuvo en marcha entre !_HVMR_TS1! y !_HVMR_TS3!. RAM en la evidencia: !hvm_has_ram! (1=si, 0=no)."
+if "!_hvmp_el!"=="0" exit /b 0
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The VM is RUNNING: it could not be paused again. Pause it in Hyper-V Manager.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] La VM está EN MARCHA: no se pudo volver a pausar. Páusela en Hyper-V Manager.!C_RESET!
+call :LOG_EVENT "ALTERACION: !HVM_VMNAME! estaba en PAUSA y queda EN MARCHA: Suspend-VM fallo (codigo !_hvmp_el!)."
+exit /b 0
+:HVM_RESUME_FIN
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Virtual machine started. The conversion continues with it running.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Máquina virtual iniciada. La conversión continúa con ella en marcha.!C_RESET!
+if not "!hvm_has_ram!"=="1" call :LOG_EVENT "VM reanudada via Start-VM: !HVM_VMNAME!. Su RAM NO se habia copiado: el estado guardado ya no existe."
+if not "!hvm_has_ram!"=="1" exit /b 0
 call :LOG_EVENT "VM reanudada via Start-VM: !HVM_VMNAME!. El estado guardado ya estaba copiado en la carpeta de evidencia, asi que la conversion a RAW y el hasheo se hacen sobre la copia, con la VM ya operativa. Tiempo de parada del sujeto: Save-VM mas la copia."
 exit /b 0
 :HVM_RESUME_FAIL
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Could not resume the VM automatically. Start it from Hyper-V Manager.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se pudo reanudar la VM automáticamente. Iníciela desde Hyper-V Manager.!C_RESET!
-call :LOG_EVENT "AVISO: no se pudo reanudar !HVM_VMNAME! automaticamente (codigo !_hvmr_el!). La VM sigue DETENIDA en estado Saved y debe iniciarse a mano. La evidencia ya estaba copiada."
+call :LOG_EVENT "AVISO: no se pudo reanudar !HVM_VMNAME! automaticamente (codigo !_hvmr_el!). La VM sigue DETENIDA en estado Saved y debe iniciarse a mano. RAM en la evidencia: !hvm_has_ram! (1=si, 0=no)."
 exit /b 0
 :HVM_RESUME_NO
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The VM is left STOPPED in Saved state, by operator decision.!C_RESET!
@@ -13934,6 +14769,20 @@ if /i "!_hpc_ext!"==".bin" if not "!_hvtype!"=="vmrs" (
 )
 exit /b 0
 
+:: HVM_AVISO_SAVED - la VM quedo detenida; si su RAM no esta en la evidencia, se dice que
+:: arrancarla destruye el unico ejemplar.
+:HVM_AVISO_SAVED
+if "!hvm_has_ram!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The VM is still STOPPED in Saved state. Its RAM is already in the evidence.!C_RESET!
+if "!hvm_has_ram!"=="1" if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La VM sigue DETENIDA en estado Saved. Su RAM ya esta en la evidencia.!C_RESET!
+if "!hvm_has_ram!"=="1" exit /b 0
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![ATTENTION] The VM is still STOPPED ^(Saved^) and its RAM is ONLY on the host.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![ATENCIÓN] La VM sigue DETENIDA ^(Saved^) y su RAM SOLO esta en el host.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Starting it makes Hyper-V discard that state: the RAM would be lost.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Al arrancarla, Hyper-V descarta ese estado: la RAM se perderia.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] First copy its .vmrs ^(or .bin and .vsv^) by hand from the folder of the VM.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Copie antes a mano su .vmrs ^(o .bin y .vsv^) desde la carpeta de la VM.!C_RESET!
+exit /b 0
+
 :: Subrutina: copia un archivo de estado guardado (%1 = indice)
 :HVM_COPY_FILE_ITEM
 if defined hvm_copy_abort exit /b
@@ -13942,6 +14791,7 @@ if not exist "!hvm_copy_src!" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] File not found: !hvm_copy_src!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Archivo no encontrado: !hvm_copy_src!!C_RESET!
     call :LOG_EVENT "Error: Archivo de estado no encontrado: !hvm_copy_src!"
+    set /a hvm_copy_fail+=1
     exit /b
 )
 for %%F in ("!hvm_copy_src!") do (
@@ -13956,18 +14806,28 @@ set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
 set "ACQ_TOOL_VER=robocopy in-box de !WIN_NAME! build !WIN_BUILD! - no publica version propia: su identidad es la build del SO"
 call :ACQUIRE "HyperV_CopiaMemoria - !_hvmc_file!" "!ACQ_CMD!"
 set "_hvmc_el=!errorlevel!"
-if "!_hvmc_el!"=="2" (
-    set "hvm_copy_abort=1"
-    exit /b
-)
-if "!_hvmc_el!"=="0" (
-    set "hvm_copy_ok=1"
-    call :LOG_EVENT "Archivo de estado copiado: !hvm_copy_src!"
-) else (
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error copying: !hvm_copy_src!!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error al copiar: !hvm_copy_src!!C_RESET!
-    call :LOG_EVENT "Error: Fallo al copiar archivo de estado: !hvm_copy_src!"
-)
+set "_hvmc_cp=!HVM_EVIDENCE!\Memory\!_hvmc_file!"
+if "!_hvmc_el!"=="2" set "hvm_copy_abort=1"
+if "!_hvmc_el!"=="2" goto HVMC_RESTO
+:: Solo cuenta lo que esta en la evidencia y mide lo mismo que en el host.
+set "_hvmc_s1="
+set "_hvmc_s2="
+if exist "!hvm_copy_src!" for %%F in ("!hvm_copy_src!") do set "_hvmc_s1=%%~zF"
+if exist "!_hvmc_cp!" for %%F in ("!_hvmc_cp!") do set "_hvmc_s2=%%~zF"
+if not "!_hvmc_el!"=="0" goto HVMC_FALLO
+if not defined _hvmc_s2 goto HVMC_FALLO
+if not "!_hvmc_s1!"=="!_hvmc_s2!" goto HVMC_FALLO
+set "hvm_copy_ok=1"
+call :HVM_CLASSIFY_FILE "!_hvmc_file!"
+call :LOG_EVENT "Archivo de estado copiado: !hvm_copy_src! (!_hvmc_s2! bytes)"
+exit /b
+:HVMC_FALLO
+set /a hvm_copy_fail+=1
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error copying: !hvm_copy_src!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error al copiar: !hvm_copy_src!!C_RESET!
+call :LOG_EVENT "Error: Fallo al copiar archivo de estado: !hvm_copy_src! (codigo !_hvmc_el!, origen !_hvmc_s1! bytes, copia !_hvmc_s2! bytes)"
+:HVMC_RESTO
+if exist "!_hvmc_cp!" call :MARK_PARTIAL "!_hvmc_cp!" "Copia del estado guardado de Hyper-V"
 exit /b
 
 
@@ -14024,24 +14884,20 @@ call :LOG_EVENT "Consolidacion iniciada desde discos adquiridos: !HV_VMNAME!"
 :: TODA la cadena), se VERIFICAN las postcondiciones y se hace por cada disco.
 call :NEWGUID HVC_GUID
 set "HVC_MERGE_PS=!TEMP!\forensic_!HVC_GUID!.ps1"
-:: [v3.1 - AUD S-02] Las rutas van a literales '...' de PowerShell: se duplica la
-:: comilla simple. Sin esto, un destino con apostrofo (O'Brien) rompia el script
-:: de consolidacion y un nombre preparado podia inyectar codigo.
-set "_hvc_q_disks=!HV_DISKS_DIR:'=''!"
-set "_hvc_q_work=!HV_CONS_WORK:'=''!"
-set "_hvc_q_cons=!HV_CONS_DIR:'=''!"
-set "_hvc_q_pref=!hvc_cons_prefix:'=''!"
+:: [v3.1 - AUD S-02] Las rutas no se escriben en el script: llegan por ENTORNO. Asi ni
+:: un apostrofo (O'Brien) lo rompe, ni un nombre preparado inyecta codigo, ni una tilde
+:: se pierde (el .ps1 sale en UTF-8 sin BOM y PowerShell 5.1 lo lee como ANSI).
 > "!HVC_MERGE_PS!" echo Import-Module Hyper-V -ErrorAction Stop
->> "!HVC_MERGE_PS!" echo $disksDir = '!_hvc_q_disks!'
->> "!HVC_MERGE_PS!" echo $workDir = '!_hvc_q_work!'
->> "!HVC_MERGE_PS!" echo $consDir = '!_hvc_q_cons!'
->> "!HVC_MERGE_PS!" echo $consPrefix = '!_hvc_q_pref!'
+>> "!HVC_MERGE_PS!" echo $disksDir = $env:HV_DISKS_DIR
+>> "!HVC_MERGE_PS!" echo $workDir = $env:HV_CONS_WORK
+>> "!HVC_MERGE_PS!" echo $consDir = $env:HV_CONS_DIR
+>> "!HVC_MERGE_PS!" echo $consPrefix = $env:hvc_cons_prefix
 >> "!HVC_MERGE_PS!" echo $diskExt = @('.vhdx','.vhd','.vhds','.avhdx','.avhd')
 >> "!HVC_MERGE_PS!" echo $diffExt = @('.avhdx','.avhd')
 >> "!HVC_MERGE_PS!" echo(
 >> "!HVC_MERGE_PS!" echo function Get-DiskFiles($dir) {
 >> "!HVC_MERGE_PS!" echo     $r = @()
->> "!HVC_MERGE_PS!" echo     foreach ($f in @(Get-ChildItem -Path $dir -Recurse -ErrorAction SilentlyContinue)) {
+>> "!HVC_MERGE_PS!" echo     foreach ($f in @(Get-ChildItem -LiteralPath $dir -Recurse -ErrorAction SilentlyContinue)) {
 >> "!HVC_MERGE_PS!" echo         if ($f.PSIsContainer) { continue }
 >> "!HVC_MERGE_PS!" echo         if ($diskExt -contains $f.Extension.ToLower()) { $r += $f }
 >> "!HVC_MERGE_PS!" echo     }
@@ -14067,12 +14923,16 @@ set "_hvc_q_pref=!hvc_cons_prefix:'=''!"
 >> "!HVC_MERGE_PS!" echo         $m = [regex]::Match($text, '([A-Za-z]:\\[^^\x00]+?\.(avhdx^|avhd^|vhdx^|vhds^|vhd))', 'IgnoreCase')
 >> "!HVC_MERGE_PS!" echo         if ($m.Success) { return $m.Value }
 >> "!HVC_MERGE_PS!" echo     } catch { }
->> "!HVC_MERGE_PS!" echo     return $null
+>> "!HVC_MERGE_PS!" echo     # Sin respuesta no se da por base: un .avhdx ilegible constaba como ya consolidado.
+>> "!HVC_MERGE_PS!" echo     return '?'
 >> "!HVC_MERGE_PS!" echo }
 >> "!HVC_MERGE_PS!" echo(
->> "!HVC_MERGE_PS!" echo $srcAll = Get-DiskFiles $disksDir
->> "!HVC_MERGE_PS!" echo $srcDiff = @($srcAll ^| Where-Object { $diffExt -contains $_.Extension.ToLower() })
+>> "!HVC_MERGE_PS!" echo if (-not (Test-Path -LiteralPath $disksDir -PathType Container)) { Write-Output "INFO|No se puede leer la carpeta $disksDir"; Write-Output 'MERGE_FAIL'; exit }
+>> "!HVC_MERGE_PS!" echo $srcAll = @(Get-DiskFiles $disksDir)
+>> "!HVC_MERGE_PS!" echo $srcDiff = @($srcAll ^| Where-Object { ($diffExt -contains $_.Extension.ToLower()) -or (@($null, '?') -notcontains (Get-ParentDeclared $_.FullName)) })
 >> "!HVC_MERGE_PS!" echo if ($srcDiff.Count -eq 0) { Write-Output 'NO_CHAIN'; exit }
+>> "!HVC_MERGE_PS!" echo $dup = @($srcAll ^| Group-Object { $_.Name.ToLower() } ^| Where-Object { $_.Count -gt 1 })
+>> "!HVC_MERGE_PS!" echo if ($dup.Count -gt 0) { Write-Output "INFO|Hay varios discos llamados $($dup[0].Name): en Working se pisarian. Consolidelos a mano, cada cadena en su carpeta."; Write-Output 'MERGE_FAIL'; exit }
 >> "!HVC_MERGE_PS!" echo(
 >> "!HVC_MERGE_PS!" echo Write-Output 'INFO^|Copiando discos a la carpeta de trabajo (la evidencia en Disks no se toca)'
 >> "!HVC_MERGE_PS!" echo foreach ($d in $srcAll) {
@@ -14093,6 +14953,7 @@ set "_hvc_q_pref=!hvc_cons_prefix:'=''!"
 >> "!HVC_MERGE_PS!" echo     $pn = $parentOf[$f.Name]
 >> "!HVC_MERGE_PS!" echo     if (-not $pn) { continue }
 >> "!HVC_MERGE_PS!" echo     $np = Join-Path $workDir $pn
+>> "!HVC_MERGE_PS!" echo     if ($pn -eq '?') { $broken += "no se pudo determinar si $($f.Name) tiene disco padre ni cual es"; continue }
 >> "!HVC_MERGE_PS!" echo     if (-not (Test-Path -LiteralPath $np)) { $broken += "$($f.Name) necesita $pn y no esta en Working"; continue }
 >> "!HVC_MERGE_PS!" echo     try {
 >> "!HVC_MERGE_PS!" echo         Hyper-V\Set-VHD -Path $f.FullName -ParentPath $np -IgnoreIdMismatch -ErrorAction Stop
@@ -14313,27 +15174,41 @@ for %%F in ("!hv_copy_src!") do (
     set "_hvc_file=%%~nxF"
 )
 if "!_hvc_dir:~-1!"=="\" set "_hvc_dir=!_hvc_dir:~0,-1!"
+set "_hvc_dst=!HV_EVIDENCE!\Disks"
+if exist "!_hvc_dst!\!_hvc_file!" call :HV_DISK_HOMONIMO %1
 call :NEWGUID ACQ_GUID
 set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
 :: Robocopy 0-7 = exito; se mapea a 0/1 dentro del comando para el wrapper.
->"!ACQ_CMD!" echo robocopy "!_hvc_dir!" "!HV_EVIDENCE!\Disks" "!_hvc_file!" !RBC_J! /R:1 /W:1 /NJH /NJS /NDL /NC /NS ^& if errorlevel 8 (exit 1) else (exit 0)
+>"!ACQ_CMD!" echo robocopy "!_hvc_dir!" "!_hvc_dst!" "!_hvc_file!" !RBC_J! /R:1 /W:1 /NJH /NJS /NDL /NC /NS ^& if errorlevel 8 (exit 1) else (exit 0)
 set "ACQ_TOOL_VER=robocopy in-box de !WIN_NAME! build !WIN_BUILD! - no publica version propia: su identidad es la build del SO"
 call :ACQUIRE "HyperV_CopiaDisco - !_hvc_file!" "!ACQ_CMD!"
 set "_hvc_el=!errorlevel!"
 if "!_hvc_el!"=="2" (
     set "hv_copy_abort=1"
+    if exist "!_hvc_dst!\!_hvc_file!" call :MARK_PARTIAL "!_hvc_dst!\!_hvc_file!" "Copia de disco Hyper-V"
     exit /b
 )
 if "!_hvc_el!"=="0" (
     set /a hv_copy_done+=1
-    call :LOG_EVENT "Disco copiado: !hv_copy_src!"
+    call :LOG_EVENT "Disco copiado: !hv_copy_src! -> !_hvc_dst!\!_hvc_file!"
 ) else (
     set /a hv_copy_fail+=1
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error copying: !hv_copy_src!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error al copiar: !hv_copy_src!!C_RESET!
     call :LOG_EVENT "Error: Fallo al copiar disco: !hv_copy_src!"
+    if exist "!_hvc_dst!\!_hvc_file!" call :MARK_PARTIAL "!_hvc_dst!\!_hvc_file!" "Copia de disco Hyper-V"
 )
 exit /b
+
+:: [v3.1.2] Dos discos de la misma VM pueden llamarse igual en carpetas distintas: el
+:: segundo pisaba al primero en Disks y se contaban los dos como copiados.
+:HV_DISK_HOMONIMO
+set "_hvc_dst=!HV_EVIDENCE!\Disks\Disco_%1"
+if not exist "!_hvc_dst!" mkdir "!_hvc_dst!"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Another disk is already called !_hvc_file!: this one is stored in Disks\Disco_%1!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Ya hay otro disco llamado !_hvc_file!: este se guarda en Disks\Disco_%1!C_RESET!
+call :LOG_EVENT "Dos discos de !HV_VMNAME! se llaman !_hvc_file!: el de !_hvc_dir! se guarda en Disks\Disco_%1 para no pisar al anterior."
+exit /b 0
 
 :: =====================================================
 :: HYPER-V - CLONAR VM COMPLETA
@@ -14344,6 +15219,7 @@ exit /b
 :: restaurar cualquier checkpoint desde su propio administrador.
 :: =====================================================
 :HV_CLONE_FULL
+set "DEST="
 :: Tanto el clon como la preservacion parcial por ubicaciones son copias.
 if not defined HAS_ROBOCOPY call :ROBOCOPY_MISSING "Hyper-V - clon completo de la VM"
 if not defined HAS_ROBOCOPY goto HV_MENU_SHOW
@@ -14394,8 +15270,10 @@ call :NORM_SEL hvc_sel
 set "HVC_VMNAME=!HV_NAME_%hvc_sel%!"
 if not defined HVC_VMNAME goto HVC_PROMPT_SEL
 if "!HV_FLAG_%hvc_sel%!"=="BANG" goto HV_SEL_BANG
+if "!HV_FLAG_%hvc_sel%!"=="DUP" goto HV_SEL_DUP
 :: Escapado para PowerShell (comilla simple duplicada) - ver nota en HV_HANDLE_VM_RUNNING.
 set "HVC_VMNAME_PS=!HVC_VMNAME:'=''!"
+call :LOG_CTX "HYPER-V" "!HVC_VMNAME!"
 
 call :HV_HANDLE_VM_RUNNING "!HVC_VMNAME!"
 if "!HVR_ABORT!"=="1" goto HV_MENU_SHOW
@@ -14440,6 +15318,9 @@ if "!HV_BANG_PATH!"=="1" (
 call :VALIDATE_DEST_DIR "!hvc_dest!" hvc_dest
 if not "!_VD_OK!"=="1" goto ASK_HVC_DEST
 call :TRIM_DEST_SLASH hvc_dest
+call :HV_CARPETA HVC_VMNAME
+call :DEST_VS_VM hvc_dest _hv_carp "Clon Hyper-V"
+if not "!_DVM_OK!"=="1" goto ASK_HVC_DEST
 
 :: Marca de tiempo UTC en la carpeta: Export-VM se niega a escribir sobre una
 :: exportacion previa de la misma VM, y sin la marca una segunda actuacion sobre
@@ -14453,6 +15334,7 @@ echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Hashing original files before copying ^(integrity verification^)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Hasheando archivos originales antes de copiar ^(verificación de integridad^)...!C_RESET!
 call :LOG_EVENT "Clon completo Hyper-V iniciado: VM=!HVC_VMNAME! carpeta=!HVC_VMFOLDER!"
+if defined HVR_NOTA call :LOG_EVENT "!HVR_NOTA!"
 call :HASH_EVIDENCE FOLDER "!HVC_VMFOLDER!" "*.vhdx,*.vhd,*.vhds,*.avhdx,*.avhd,*.vmcx,*.vmrs,*.vmgs,*.xml,*.bin,*.vsv" "!HVC_EVIDENCE!\hashes_originales_PREcopia.sha256" "HyperV_Original_PreCopia_ClonCompleto"
 
 echo.
@@ -14512,9 +15394,22 @@ call :LOG_EVENT "Error: Export-VM fallo para !HVC_VMNAME! (codigo !_hvc2_el!). S
 call :NEWGUID HVC_LOC_GUID
 set "HVC_LOC_PS=!TEMP!\forensic_!HVC_LOC_GUID!.ps1"
 > "!HVC_LOC_PS!" echo Import-Module Hyper-V -ErrorAction Stop
->> "!HVC_LOC_PS!" echo $vmName = '!HVC_VMNAME_PS!'
+>> "!HVC_LOC_PS!" echo $vmName = $env:HVC_VMNAME
 >> "!HVC_LOC_PS!" echo try { $vm = Hyper-V\Get-VM -Name $vmName -ErrorAction Stop } catch { Write-Output 'LOCERR'; exit 1 }
 >> "!HVC_LOC_PS!" echo $all = @(Hyper-V\Get-VM -ErrorAction SilentlyContinue)
+>> "!HVC_LOC_PS!" echo function Cadena($m) {
+>> "!HVC_LOC_PS!" echo     foreach ($d in @(Hyper-V\Get-VMHardDiskDrive -VM $m -ErrorAction SilentlyContinue)) {
+>> "!HVC_LOC_PS!" echo         $c = $d.Path; $g = 0
+>> "!HVC_LOC_PS!" echo         while ($c -and $g -lt 128) {
+>> "!HVC_LOC_PS!" echo             $g++; Write-Output $c; $i = $null
+>> "!HVC_LOC_PS!" echo             try { $i = Hyper-V\Get-VHD -Path $c -ErrorAction Stop } catch { }
+>> "!HVC_LOC_PS!" echo             if ($i) { $c = $i.ParentPath } else { $c = $null }
+>> "!HVC_LOC_PS!" echo         }
+>> "!HVC_LOC_PS!" echo     }
+>> "!HVC_LOC_PS!" echo }
+>> "!HVC_LOC_PS!" echo $mios = @(Cadena $vm)
+>> "!HVC_LOC_PS!" echo $ajenas = @{}
+>> "!HVC_LOC_PS!" echo foreach ($o in $all) { if ($o.Id -ne $vm.Id) { $ajenas[[string]$o.Id] = @(Cadena $o ^| ForEach-Object { Split-Path $_ -Parent }) } }
 >> "!HVC_LOC_PS!" echo $locs = @()
 >> "!HVC_LOC_PS!" echo foreach ($p in @($vm.Path, $vm.ConfigurationLocation, $vm.SnapshotFileLocation, $vm.CheckpointFileLocation)) {
 >> "!HVC_LOC_PS!" echo     if ($p) { $locs += $p }
@@ -14543,18 +15438,27 @@ set "HVC_LOC_PS=!TEMP!\forensic_!HVC_LOC_GUID!.ps1"
 >> "!HVC_LOC_PS!" echo     $shared = $false
 >> "!HVC_LOC_PS!" echo     foreach ($o in $all) {
 >> "!HVC_LOC_PS!" echo         if ($o.Id -eq $vm.Id) { continue }
->> "!HVC_LOC_PS!" echo         foreach ($op in @($o.Path, $o.ConfigurationLocation, $o.SnapshotFileLocation, $o.CheckpointFileLocation)) {
+>> "!HVC_LOC_PS!" echo         foreach ($op in (@($o.Path, $o.ConfigurationLocation, $o.SnapshotFileLocation, $o.CheckpointFileLocation) + $ajenas[[string]$o.Id])) {
 >> "!HVC_LOC_PS!" echo             if (-not $op) { continue }
 >> "!HVC_LOC_PS!" echo             $ot = $op.TrimEnd('\')
 >> "!HVC_LOC_PS!" echo             if ($ot -eq $l) { $shared = $true }
 >> "!HVC_LOC_PS!" echo             elseif ($ot.StartsWith($l + '\', 'OrdinalIgnoreCase')) { $shared = $true }
 >> "!HVC_LOC_PS!" echo         }
 >> "!HVC_LOC_PS!" echo     }
->> "!HVC_LOC_PS!" echo     if ($shared) { Write-Output "SHARED|$l" } else { Write-Output "OWN|$l" }
+>> "!HVC_LOC_PS!" echo     if (-not $shared) { Write-Output "OWN|$l"; continue }
+>> "!HVC_LOC_PS!" echo     Write-Output "SHARED|$l"
+>> "!HVC_LOC_PS!" echo     # De una carpeta compartida solo salen los archivos de esta VM: sus discos y su Id.
+>> "!HVC_LOC_PS!" echo     foreach ($p in $mios) { if ((Split-Path $p -Parent) -eq $l) { Write-Output "FILE|$p" } }
+>> "!HVC_LOC_PS!" echo     foreach ($s in @($l, (Join-Path $l 'Virtual Machines'))) {
+>> "!HVC_LOC_PS!" echo         foreach ($p in @(Get-ChildItem -LiteralPath $s -ErrorAction SilentlyContinue)) {
+>> "!HVC_LOC_PS!" echo             if (-not $p.PSIsContainer -and $p.BaseName -eq [string]$vm.Id) { Write-Output "FILE|$($p.FullName)" }
+>> "!HVC_LOC_PS!" echo         }
+>> "!HVC_LOC_PS!" echo     }
 >> "!HVC_LOC_PS!" echo }
 >> "!HVC_LOC_PS!" echo(
 set "hvc_own_count=0"
 set "hvc_shared_count=0"
+set "hvc_file_count=0"
 for /f "usebackq tokens=1,* delims=|" %%A in (`powershell -NoProfile -ExecutionPolicy Bypass -File "!HVC_LOC_PS!"`) do (
     if "%%A"=="OWN" (
         set /a hvc_own_count+=1
@@ -14562,6 +15466,9 @@ for /f "usebackq tokens=1,* delims=|" %%A in (`powershell -NoProfile -ExecutionP
     ) else if "%%A"=="SHARED" (
         set /a hvc_shared_count+=1
         set "HVC_SHARED_!hvc_shared_count!=%%B"
+    ) else if "%%A"=="FILE" (
+        set /a hvc_file_count+=1
+        set "HVC_FILE_!hvc_file_count!=%%B"
     )
 )
 del "!HVC_LOC_PS!" >nul 2>&1
@@ -14579,9 +15486,10 @@ if !hvc_shared_count! gtr 0 (
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Las carpetas compartidas NO se copian en bloque: hacerlo meteria!C_RESET!
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    configurations inside this VM evidence folder ^(cross contamination^).!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    configuraciones de otras VMs en esta carpeta de evidencia ^(contaminacion cruzada^).!C_RESET!
-    call :LOG_EVENT "Preservacion parcial: !hvc_shared_count! ubicacion/es de !HVC_VMNAME! son compartidas con otras VMs y NO se copian en bloque."
+    call :LOG_EVENT "Preservacion parcial: !hvc_shared_count! ubicacion/es de !HVC_VMNAME! son compartidas con otras VMs y NO se copian en bloque: solo los !hvc_file_count! archivos que son de esta VM."
 )
-if !hvc_own_count! equ 0 (
+set /a "_hvc_tot=hvc_own_count+hvc_file_count"
+if !_hvc_tot! equ 0 (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No exclusive location to preserve. Export the VM manually with Export-VM.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No hay ninguna ubicacion exclusiva que preservar. Exporte la VM a mano con Export-VM.!C_RESET!
     call :LOG_EVENT "Preservacion parcial no realizada para !HVC_VMNAME!: no hay ubicaciones exclusivas."
@@ -14604,6 +15512,7 @@ set "hvc_fb_done=0"
 set "hvc_fb_fail=0"
 set "hvc_fb_abort="
 for /L %%i in (1,1,!hvc_own_count!) do call :HVC_FALLBACK_COPY %%i
+for /L %%i in (1,1,!hvc_file_count!) do call :HVC_FALLBACK_FILE %%i
 if defined hvc_fb_abort (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Partial preservation aborted by the user.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Preservacion parcial abortada por el usuario.!C_RESET!
@@ -14611,9 +15520,9 @@ if defined hvc_fb_abort (
     pause
     goto HV_MENU_SHOW
 )
-if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Locations preserved: !hvc_fb_done! of !hvc_own_count! ^(!hvc_fb_fail! failed^).!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Ubicaciones preservadas: !hvc_fb_done! de !hvc_own_count! ^(!hvc_fb_fail! con error^).!C_RESET!
-call :LOG_EVENT "Preservacion parcial de !HVC_VMNAME!: !hvc_fb_done! de !hvc_own_count! ubicaciones exclusivas copiadas, !hvc_fb_fail! con error. NO es una exportacion importable."
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Locations and files preserved: !hvc_fb_done! of !_hvc_tot! ^(!hvc_fb_fail! failed^).!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Ubicaciones y archivos preservados: !hvc_fb_done! de !_hvc_tot! ^(!hvc_fb_fail! con error^).!C_RESET!
+call :LOG_EVENT "Preservacion parcial de !HVC_VMNAME!: !hvc_fb_done! de !_hvc_tot! ubicaciones exclusivas o archivos sueltos copiados, !hvc_fb_fail! con error. NO es una exportacion importable."
 set "HVC_IMPORT_HINT="
 call :HASH_EVIDENCE FOLDER "!HVC_EVIDENCE!" "*.vhdx,*.vhd,*.vhds,*.avhdx,*.avhd,*.vmcx,*.vmrs,*.vmgs,*.xml,*.bin,*.vsv" "!HVC_EVIDENCE!\hashes_copia_POSTcopia.sha256" "HyperV_Copia_ClonCompleto_PARCIAL" PARCIAL
 
@@ -14683,6 +15592,32 @@ goto HV_MENU_SHOW
 :: con /R:1 /W:1 para que un archivo bloqueado no cuelgue la ejecucion durante
 :: dias con los reintentos por defecto de robocopy.
 :: -----------------------------------------------------------------------
+:: Un archivo de esta VM que vive en una carpeta compartida con otras.
+:HVC_FALLBACK_FILE
+if defined hvc_fb_abort exit /b
+for %%F in ("!HVC_FILE_%1!") do (
+    set "_hff_dir=%%~dpF"
+    set "_hff_leaf=%%~nxF"
+)
+set "_hff_dst=!HVC_EVIDENCE!\Preservacion_Parcial\Compartidas\%1"
+if not exist "!_hff_dst!" mkdir "!_hff_dst!"
+call :NEWGUID ACQ_GUID
+set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
+>"!ACQ_CMD!" echo robocopy "!_hff_dir!." "!_hff_dst!" "!_hff_leaf!" /COPY:DAT /R:1 /W:1 /NFL /NDL ^& if errorlevel 8 (exit 1) else (exit 0)
+set "ACQ_TOOL_VER=robocopy in-box de !WIN_NAME! build !WIN_BUILD! - no publica version propia: su identidad es la build del SO"
+call :ACQUIRE "HyperV_PreservacionParcial - !_hff_leaf!" "!ACQ_CMD!"
+set "_hfb_el=!errorlevel!"
+if "!_hfb_el!"=="2" set "hvc_fb_abort=1"
+if "!_hfb_el!"=="2" exit /b
+if "!_hfb_el!"=="0" if exist "!_hff_dst!\!_hff_leaf!" (
+    set /a hvc_fb_done+=1
+    call :LOG_EVENT "Preservacion parcial: archivo de carpeta compartida copiado !HVC_FILE_%1! -> !_hff_dst!"
+    exit /b
+)
+set /a hvc_fb_fail+=1
+call :LOG_EVENT "Error: no se pudo preservar !HVC_FILE_%1!"
+exit /b
+
 :HVC_FALLBACK_COPY
 if defined hvc_fb_abort exit /b
 set "_hfb_src=!HVC_OWN_%1!"
@@ -14874,6 +15809,7 @@ exit /b 0
 :: DOCKER - OPCIÓN 2: ADQUIRIR FILESYSTEM
 :: =====================================================
 :DOCKER_FS
+set "DEST="
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Acquire Container Filesystem (docker export)!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Adquirir Filesystem del Contenedor (docker export)!C_RESET!
@@ -14903,6 +15839,18 @@ set "DEST=!DK_EVIDENCE!"
 if not exist "!DK_EVIDENCE!\ContainerExport" mkdir "!DK_EVIDENCE!\ContainerExport"
 
 set "dk_tar_path=!DK_EVIDENCE!\ContainerExport\!DK_FOLDER!_filesystem.tar"
+set "dk_insp_path=!DK_EVIDENCE!\ContainerExport\docker_inspect.json"
+:: [v3.1.2] Una segunda exportacion al mismo destino sobrescribia el .tar y el .json ya
+:: hasheados. Si queda cualquiera de los dos, los nuevos llevan la hora UTC en el nombre.
+set "_dkfs_prev="
+if exist "!dk_tar_path!" set "_dkfs_prev=1"
+if exist "!dk_insp_path!" set "_dkfs_prev=1"
+if not defined _dkfs_prev goto DKFS_NOMBRE_OK
+call :UTCNOW _dkfs_ts COMPACT
+set "dk_tar_path=!DK_EVIDENCE!\ContainerExport\!DK_FOLDER!_filesystem_!_dkfs_ts!.tar"
+set "dk_insp_path=!DK_EVIDENCE!\ContainerExport\docker_inspect_!_dkfs_ts!.json"
+call :LOG_EVENT "Docker export: ya habia una exportacion de !DK_FOLDER! en este destino. No se toca; la nueva se guarda como !DK_FOLDER!_filesystem_!_dkfs_ts!.tar."
+:DKFS_NOMBRE_OK
 
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Exporting filesystem of !DK_SEL_NAME!...!C_RESET!
@@ -14920,7 +15868,7 @@ if not defined _dkfs_run set "_dkfs_run=desconocido"
 :: 'docker inspect' completo es el artefacto de metadata mas valioso del modulo
 :: (imagen base y su digest, Created, Cmd, Entrypoint, Env, montajes, red) y solo se
 :: consultaba para leer volumenes. Se PRESERVA junto a la evidencia.
-docker inspect "!DK_SEL_ID!" > "!DK_EVIDENCE!\ContainerExport\docker_inspect.json" 2>&1
+docker inspect "!DK_SEL_ID!" > "!dk_insp_path!" 2>&1
 call :LOG_EVENT "Docker export iniciado: !DK_SEL_NAME! (!DK_SEL_ID!) con State.Running=!_dkfs_run! en el instante del export. Metadata completa preservada en docker_inspect.json. LIMITACION DEL METODO: toda la adquisicion pasa por el demonio Docker del propio host analizado, cuya integridad es una dependencia del metodo."
 if /I not "!_dkfs_run!"=="true" goto DKFS_STATE_DONE
 :: El aviso de 3 lineas salia por pantalla en cada export. Queda solo en el
@@ -14938,6 +15886,7 @@ if "!_dk_el!"=="2" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Export aborted by the user.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Exportación abortada por el usuario.!C_RESET!
     call :LOG_EVENT "Docker export abortado por el usuario (CTRL+C)."
+    if exist "!dk_tar_path!" call :MARK_PARTIAL "!dk_tar_path!" "Docker_ExportFS"
     pause
     goto DK_MENU_SHOW
 )
@@ -14945,6 +15894,7 @@ if !_dk_el! neq 0 (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error exporting the container filesystem.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error al exportar el filesystem del contenedor.!C_RESET!
     call :LOG_EVENT "Error: docker export fallo para !DK_SEL_NAME!"
+    if exist "!dk_tar_path!" call :MARK_PARTIAL "!dk_tar_path!" "Docker_ExportFS"
     pause
     goto DK_MENU_SHOW
 )
@@ -14968,6 +15918,7 @@ goto DK_MENU_SHOW
 :: DOCKER - OPCIÓN 3: ADQUIRIR VOLÚMENES
 :: =====================================================
 :DOCKER_VOLUMES
+set "DEST="
 :: El contenido del volumen se preserva copiandolo desde el host.
 if not defined HAS_ROBOCOPY call :ROBOCOPY_MISSING "Docker - adquisicion de volumenes del contenedor"
 if not defined HAS_ROBOCOPY goto DK_MENU_SHOW
@@ -15003,12 +15954,22 @@ call :LOG_EVENT "Docker volumenes: inspeccionando !DK_SEL_NAME! (!DK_SEL_ID!)"
 :: Obtener mounts vía PowerShell para parseo seguro
 call :NEWGUID DK_VOL_GUID
 set "DK_VOL_PS=!TEMP!\forensic_!DK_VOL_GUID!.ps1"
-> "!DK_VOL_PS!" echo $json = docker inspect "!DK_SEL_ID!" 2^>$null ^| ConvertFrom-Json
->> "!DK_VOL_PS!" echo $mounts = $json[0].Mounts
->> "!DK_VOL_PS!" echo if (-not $mounts -or $mounts.Count -eq 0) { Write-Output 'NO_VOLUMES'; exit }
+> "!DK_VOL_PS!" echo $o = docker inspect "!DK_SEL_ID!" 2^>$null
+>> "!DK_VOL_PS!" echo $rc = $LASTEXITCODE; $json = $null
+>> "!DK_VOL_PS!" echo try { $json = @(($o -join "`n") ^| ConvertFrom-Json) } catch { }
+>> "!DK_VOL_PS!" echo if ($rc -ne 0 -or -not $json -or -not $json[0].Id) { Write-Output "ERROR_INSPECT $rc"; exit }
+>> "!DK_VOL_PS!" echo $mounts = @($json[0].Mounts ^| Where-Object { $_ })
+>> "!DK_VOL_PS!" echo if ($mounts.Count -eq 0) { Write-Output 'NO_VOLUMES'; exit }
 >> "!DK_VOL_PS!" echo foreach ($m in $mounts) {
 >> "!DK_VOL_PS!" echo     $name = if ($m.Name) { $m.Name } else { $m.Destination -replace '[/\\:]','_' }
->> "!DK_VOL_PS!" echo     Write-Output "$($name)|$($m.Source)|$($m.Destination)|$($m.Type)"
+>> "!DK_VOL_PS!" echo     $src = [string]$m.Source; $k = 'N'; $dir = '-'; $leaf = '-'
+>> "!DK_VOL_PS!" echo     if ($m.Type -eq 'bind' -and $src -match '^^(/run/desktop/mnt/host^|/host_mnt)/([a-zA-Z])(/.*)?$') { $cand = $matches[2].ToUpper() + ':' + ([string]$matches[3]).Replace('/', '\') + $(if (-not $matches[3]) { '\' }); if (Test-Path -LiteralPath $cand) { $src = $cand } }
+>> "!DK_VOL_PS!" echo     if ($src -and -not $src.StartsWith('/')) {
+>> "!DK_VOL_PS!" echo         if (Test-Path -LiteralPath $src -PathType Leaf) { $k = 'A'; $dir = [IO.Path]::GetDirectoryName($src).TrimEnd('\'); $leaf = [IO.Path]::GetFileName($src) }
+>> "!DK_VOL_PS!" echo         elseif (Test-Path -LiteralPath $src -PathType Container) { $k = 'C' }
+>> "!DK_VOL_PS!" echo     }
+>> "!DK_VOL_PS!" echo     if (-not $src) { $src = '-' }
+>> "!DK_VOL_PS!" echo     Write-Output "$($name)|$($src)|$($m.Destination)|$($m.Type)|$k|$dir|$leaf"
 >> "!DK_VOL_PS!" echo }
 
 echo.
@@ -15017,12 +15978,15 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Detectando volúmenes montado
 
 set "dk_vol_count=0"
 set "dk_no_vols=0"
+set "dk_vol_insp="
 for /f "usebackq delims=" %%L in (`powershell -NoProfile -ExecutionPolicy Bypass -File "!DK_VOL_PS!"`) do (
     rem Comparacion directa, NO 'echo %%L^|findstr': la linea trae los '^|'
     rem separadores de campo (nombre^|origen^|destino^|tipo) y al pasarlos por echo^|
     rem cmd los interpretaba como pipes de comando -> errores "no se reconoce".
     if "%%L"=="NO_VOLUMES" (
         set "dk_no_vols=1"
+    ) else for /f "tokens=1,2" %%E in ("%%L") do if "%%E"=="ERROR_INSPECT" (
+        set "dk_vol_insp=%%F"
     ) else (
         set /a dk_vol_count+=1
         set "DK_VOL_LINE_!dk_vol_count!=%%L"
@@ -15037,9 +16001,12 @@ if "!dk_no_vols!"=="1" (
     pause
     goto DK_MENU_SHOW
 )
+:: [v3.1.2] Si "docker inspect" falla no se sabe si hay montajes: antes constaba que no.
 if !dk_vol_count! equ 0 (
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] No volumes detected.!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] No se detectaron volúmenes.!C_RESET!
+    if not defined dk_vol_insp set "dk_vol_insp=sin respuesta"
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] 'docker inspect' failed: the mounts of this container could NOT be listed.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] 'docker inspect' falló: NO se pudieron enumerar los montajes del contenedor.!C_RESET!
+    call :LOG_EVENT "Docker volumenes: NO se pudieron enumerar los montajes de !DK_SEL_NAME! (docker inspect: !dk_vol_insp!). No se afirma que no los tenga."
     pause
     goto DK_MENU_SHOW
 )
@@ -15062,7 +16029,9 @@ if defined dk_vol_abort (
     goto DK_MENU_SHOW
 )
 :: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
-call :HASH_EVIDENCE FOLDER "!DK_EVIDENCE!\Volumes" "*" "!dk_hash_file!" "Docker_Volumenes"
+set "_dkv_hm="
+if not "!dk_vol_skip!"=="0" set "_dkv_hm=PARCIAL"
+call :HASH_EVIDENCE FOLDER "!DK_EVIDENCE!\Volumes" "*" "!dk_hash_file!" "Docker_Volumenes" "!_dkv_hm!"
 :: Mensaje HONESTO: no se afirma "completado" si algun volumen fallo. Se dice
 :: cuantos se copiaron de cuantos, para que el perito no crea que capturo todo.
 if "!dk_vol_skip!"=="0" (
@@ -15081,11 +16050,14 @@ goto DK_MENU_SHOW
 :: %1 = index
 if defined dk_vol_abort exit /b
 set "dk_vline=!DK_VOL_LINE_%1!"
-for /f "tokens=1,2,3,4 delims=|" %%A in ("!dk_vline!") do (
+for /f "tokens=1-7 delims=|" %%A in ("!dk_vline!") do (
     set "dk_v_name=%%A"
     set "dk_v_source=%%B"
     set "dk_v_dest=%%C"
     set "dk_v_type=%%D"
+    set "dk_v_kind=%%E"
+    set "dk_v_sdir=%%F"
+    set "dk_v_sleaf=%%G"
 )
 echo  !C_TEXT![%1] !dk_v_name! (!dk_v_type!)!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo      Source      : !dk_v_source!
@@ -15100,7 +16072,18 @@ call :SANITIZE_NAME_IN
 set "dk_v_folder=!_SN_OUT!"
 
 set "dk_v_out=!DK_EVIDENCE!\Volumes\!dk_v_folder!"
-if not exist "!dk_v_out!" mkdir "!dk_v_out!"
+:: [v3.1.2] Dos montajes con el mismo nombre saneado (/etc/app/conf y /etc/app_conf) se
+:: mezclaban en una carpeta, igual que una segunda adquisicion con la primera.
+set "_dkv_dup=1"
+:DK_VOL_DUP
+if not exist "!dk_v_out!" goto DK_VOL_DUP_OK
+set /a _dkv_dup+=1
+set "dk_v_out=!DK_EVIDENCE!\Volumes\!dk_v_folder!__!_dkv_dup!"
+goto DK_VOL_DUP
+:DK_VOL_DUP_OK
+mkdir "!dk_v_out!"
+set "_dkv_cp2="
+if /i "!dk_v_type!"=="tmpfs" goto DK_VOL_TMPFS
 
 call :NEWGUID ACQ_GUID
 set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
@@ -15111,19 +16094,21 @@ set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
 ::    se saltaba con "ruta no accesible" y el volumen NO se adquiria. Ahora se copia
 ::    el punto de montaje del contenedor a traves del demonio con 'docker cp', que
 ::    funciona sea cual sea la ubicacion fisica del volumen.
-if not exist "!dk_v_source!" goto DK_VOL_VIA_DOCKERCP
+if "!dk_v_kind!"=="N" goto DK_VOL_VIA_DOCKERCP
 
 if /i "!FORENSIC_LANG!"=="EN" echo  !C_TEXT!   Copying (host path)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo  !C_TEXT!   Copiando (ruta del host)...!C_RESET!
 :: Vía :ACQUIRE: CTRL+C cancelable; robocopy 0-7 exito -> mapeado a 0/1.
 >"!ACQ_CMD!" echo robocopy "!dk_v_source!" "!dk_v_out!" /E /COPY:DAT /R:1 /W:1 /NFL /NDL ^& if errorlevel 8 (exit 1) else (exit 0)
+:: [v3.1.2] Un archivo suelto montado (nginx.conf) no es una carpeta: robocopy daba error 267.
+if "!dk_v_kind!"=="A" >"!ACQ_CMD!" echo robocopy "!dk_v_sdir!\." "!dk_v_out!" "!dk_v_sleaf!" /COPY:DAT /R:1 /W:1 /NFL /NDL ^& if errorlevel 8 (exit 1) else (exit 0)
 set "ACQ_TOOL_VER=robocopy in-box de !WIN_NAME! build !WIN_BUILD! - no publica version propia: su identidad es la build del SO"
 set "_dkv_via=robocopy (ruta del host)"
 goto DK_VOL_DO_ACQ
 
 :DK_VOL_VIA_DOCKERCP
-if /i "!FORENSIC_LANG!"=="EN" echo  !C_TEXT!   Host path not accessible ^(named volume^); copying via docker cp...!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo  !C_TEXT!   Ruta del host no accesible ^(volumen con nombre^); copiando via docker cp...!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo  !C_TEXT!   Not a host path; copying via docker cp...!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo  !C_TEXT!   No está en una ruta del host; copiando via docker cp...!C_RESET!
 :: 'docker cp <cont>:<punto_montaje>/. <destino>' copia el CONTENIDO del volumen
 :: montado, a traves del demonio. El '/.' final significa "el contenido de", no la
 :: carpeta en si. Se declara en la cadena de custodia que esta via pasa por el
@@ -15132,19 +16117,43 @@ if /i not "!FORENSIC_LANG!"=="EN" echo  !C_TEXT!   Ruta del host no accesible ^(
 call :ACQ_VER TOOLVER_DOCKER "!DOCKER_EXE!" "--version"
 set "ACQ_TOOL_VER=!TOOLVER_DOCKER!"
 set "_dkv_via=docker cp (demonio Docker)"
+set "_dkv_cp2=1"
+goto DK_VOL_DO_ACQ
+
+:DK_VOL_TMPFS
+set /a dk_vol_skip+=1
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!   [-] tmpfs (memory only): docker cp cannot read it. NOT copied.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!   [-] tmpfs (solo en memoria): docker cp no puede leerlo. NO copiado.!C_RESET!
+call :LOG_EVENT "Volumen NO copiado: !dk_v_dest! es un tmpfs (vive en memoria) y ni docker cp ni docker export lo leen."
+rd "!dk_v_out!" >nul 2>&1
+exit /b
 
 :DK_VOL_DO_ACQ
 call :ACQUIRE "Docker_CopiaVolumen - !dk_v_name!" "!ACQ_CMD!"
 set "_dkv_el=!errorlevel!"
 if "!_dkv_el!"=="2" (
     set "dk_vol_abort=1"
+    call :LOG_EVENT "Volumen a medio copiar por el aborto: !dk_v_dest! -> !dk_v_out!"
     exit /b
 )
+:: Un archivo montado tampoco admite "/.": si no se copio nada, se pide la ruta tal cual.
+if "!_dkv_el!"=="0" goto DK_VOL_RES
+if not defined _dkv_cp2 goto DK_VOL_RES
+set "_dkv_cp2="
+set "_dkv_algo="
+for /f "delims=" %%Z in ('dir /b /a "!dk_v_out!" 2^>nul') do set "_dkv_algo=1"
+if defined _dkv_algo goto DK_VOL_RES
+call :NEWGUID ACQ_GUID
+set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
+>"!ACQ_CMD!" echo docker cp "!DK_SEL_ID!:!dk_v_dest!" "!dk_v_out!"
+set "ACQ_TOOL_VER=!TOOLVER_DOCKER!"
+goto DK_VOL_DO_ACQ
+:DK_VOL_RES
 if "!_dkv_el!"=="0" (
     set /a dk_vol_ok+=1
     if /i "!FORENSIC_LANG!"=="EN" echo  !C_OK!   [+] Copied to: !dk_v_out!!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo  !C_OK!   [+] Copiado a: !dk_v_out!!C_RESET!
-    call :LOG_EVENT "Volumen copiado (!_dkv_via!): !dk_v_name! -> !dk_v_out!"
+    call :LOG_EVENT "Volumen copiado (!_dkv_via!): !dk_v_name!, montado en !dk_v_dest! -> !dk_v_out!"
 ) else (
     set /a dk_vol_skip+=1
     if /i "!FORENSIC_LANG!"=="EN" echo  !C_ERR!   [-] Error copying the volume: !dk_v_name!!C_RESET!
@@ -15157,6 +16166,7 @@ exit /b
 :: DOCKER - OPCIÓN 4: EXTRACCIÓN DE ARTEFACTOS
 :: =====================================================
 :DOCKER_ARTIFACTS
+set "DEST="
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Logical Acquisition - Files/Folders!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Adquisición Lógica - Archivos/Carpetas!C_RESET!
@@ -15186,6 +16196,9 @@ set "dk_hash_file=!DK_EVIDENCE!\hashes.txt"
 call :LOG_EVENT "Docker artefactos: inicio para !DK_SEL_NAME! (!DK_SEL_ID!)"
 
 set "dk_nav_path=/"
+set "_dk_art_ok=0"
+set "_dk_art_mal=0"
+set "_dk_art_con="
 
 :: =====================================================
 :: DOCKER - NAVEGADOR INTERACTIVO DEL FILESYSTEM
@@ -15221,6 +16234,7 @@ if not "!_dk_running!"=="true" (
     set "_dk_conn_retry="
     set /p _dk_conn_retry="!C_PROMPT!> !C_RESET!"
     if /I "!_dk_conn_retry!"=="R" goto DK_NAV_BROWSE
+    set "_dk_art_con=1"
     goto DK_ART_FINISH
 )
 
@@ -15245,7 +16259,9 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!  [Carpetas]  - escribe el nombre 
 :: filtrado carpetas/archivos se hace aqui con el sufijo "/" de -p, igual que ADB.
 call :NEWGUID _dk_ls_guid
 set "DK_LS_TMP=!TEMP!\forensic_dkls_!_dk_ls_guid!.tmp"
-docker exec "!DK_SEL_ID!" ls -1pL -- "!dk_nav_path!" > "!DK_LS_TMP!" 2>nul
+docker exec "!DK_SEL_ID!" ls -1pL -- "!dk_nav_path!" > "!DK_LS_TMP!" 2> "!DK_LS_TMP!.err"
+call :LS_FALLO !errorlevel! "!DK_LS_TMP!" "!DK_LS_TMP!.err" "!dk_nav_path!"
+if defined _ls_mal goto DK_NAV_PEDIR
 set "_dk_has_dirs=0"
 for /f "usebackq delims=" %%N in ("!DK_LS_TMP!") do (
     set "_dk_n=%%N"
@@ -15270,6 +16286,8 @@ for /f "usebackq delims=" %%N in ("!DK_LS_TMP!") do (
 del "!DK_LS_TMP!" >nul 2>&1
 if "!_dk_has_files!"=="0" if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    (no files)!C_RESET!
 if "!_dk_has_files!"=="0" if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    (sin archivos)!C_RESET!
+:DK_NAV_PEDIR
+del "!DK_LS_TMP!" "!DK_LS_TMP!.err" >nul 2>&1
 echo.
 echo !C_BORDER!!LINE!!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  S    Acquire this entire folder  [!dk_nav_path!]
@@ -15336,7 +16354,9 @@ set "dk_acq_dest=!DK_EVIDENCE!\Artifacts\!dk_safe_name!"
 :: Evitar sobrescribir una adquisición previa con el mismo nombre saneado.
 set "_dk_dup=1"
 :DK_DUP_CHECK
-if not exist "!dk_acq_dest!" goto DK_DUP_OK
+:: [v3.1.2] Tambien cuentan el .7z y su informe: con el arbol ya retirado, "7zr a" ampliaba el
+:: contenedor anterior, ya hasheado, con la captura nueva.
+if not exist "!dk_acq_dest!" if not exist "!dk_acq_dest!.7z" if not exist "!dk_acq_dest!.7z_hashes.txt" goto DK_DUP_OK
 set /a _dk_dup+=1
 set "dk_acq_dest=!DK_EVIDENCE!\Artifacts\!dk_safe_name!__!_dk_dup!"
 goto DK_DUP_CHECK
@@ -15349,24 +16369,40 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] docker cp !DK_SEL_ID!:!dk_cp_
 echo.
 call :NEWGUID ACQ_GUID
 set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
->"!ACQ_CMD!" echo docker cp "!DK_SEL_ID!:!dk_cp_src!" "!dk_acq_dest!"
+:: [v3.1.2] /bin, /lib o /var/run suelen ser enlaces: sin -L docker cp copia solo el enlace.
+set "_dk_enlace="
+for /f "usebackq delims=" %%R in (`docker exec "!DK_SEL_ID!" readlink "!dk_cp_src!" 2^>nul`) do set "_dk_enlace=%%R"
+if defined _dk_enlace call :LOG_EVENT "Docker: !dk_cp_src! es un enlace simbolico a !_dk_enlace!. Con docker cp -L se copia el contenido al que apunta."
+>"!ACQ_CMD!" echo docker cp -L "!DK_SEL_ID!:!dk_cp_src!" "!dk_acq_dest!"
 call :ACQ_VER TOOLVER_DOCKER "!DOCKER_EXE!" "--version"
 call :ACQUIRE "Docker_Artefacto_cp" "!ACQ_CMD!"
 set "_dkcp_el=!errorlevel!"
 if "!_dkcp_el!"=="2" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Copy aborted by the user.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Copia abortada por el usuario.!C_RESET!
-    call :LOG_EVENT "Docker cp abortado por el usuario (CTRL+C)."
+    set /a _dk_art_mal+=1
+    call :LOG_EVENT "Docker cp de !dk_cp_src! abortado por el usuario (CTRL+C). Lo que se hubiera copiado queda sin hash en !dk_acq_dest!"
     pause
     goto DK_NAV_BROWSE
 )
 if !_dkcp_el! neq 0 (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error copying. Verify that the path exists in the container.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error al copiar. Verifique que la ruta existe en el contenedor.!C_RESET!
+    set /a _dk_art_mal+=1
     call :LOG_EVENT "Docker cp fallo: !DK_SEL_ID!:!dk_cp_src!"
+    if exist "!dk_acq_dest!" call :LOG_EVENT "Docker cp dejo una copia INCOMPLETA, sin hash, en !dk_acq_dest!"
     pause
     goto DK_NAV_BROWSE
 )
+call :ART_CONTAR "!dk_acq_dest!"
+if "!_art_n!"=="0" (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Nothing copied: !dk_cp_src! has no files.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No se copió ningún archivo: !dk_cp_src! no contiene archivos.!C_RESET!
+    call :LOG_EVENT "Docker cp de !dk_cp_src!: codigo 0 y 0 archivos. No se genera contenedor ni hash."
+    pause
+    goto DK_NAV_BROWSE
+)
+set /a _dk_art_ok+=1
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Acquired: !dk_acq_dest!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Adquirido: !dk_acq_dest!!C_RESET!
 call :LOG_EVENT "Artefacto adquirido: !dk_cp_src! hacia !dk_acq_dest!"
@@ -15522,6 +16558,9 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No se produce contenedor. La 
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] uncompressed tree in: !dk_acq_dest!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] sin comprimir en: !dk_acq_dest!!C_RESET!
 call :LOG_EVENT "ESTADO=NO_VERIFICADO. LIMITACION DE ESTE HOST: 7zr.exe no esta disponible en !SEVENZIP!, asi que la evidencia NO se empaqueta en un contenedor .7z. El arbol extraido se CONSERVA intacto en !dk_acq_dest! y es la copia autoritativa. No se ha borrado nada."
+:: [v3.1.2] El hash se calculaba sobre el .7z: sin 7zr.exe la copia quedaba sin ninguna huella.
+if exist "!dk_acq_dest!\" call :HASH_EVIDENCE FOLDER "!dk_acq_dest!" "*" "!dk_acq_dest!_hashes.txt" "Docker_Artefacto_Arbol"
+if not exist "!dk_acq_dest!\" if exist "!dk_acq_dest!" call :HASH_EVIDENCE FILE "!dk_acq_dest!" "" "!dk_acq_dest!_hashes.txt" "Docker_Artefacto_Arbol"
 :DK_ZIP_DONE
 set "dk_more="
 if /i "!FORENSIC_LANG!"=="EN" set /p dk_more="!C_PROMPT!Acquire another artifact? [Y/N]: !C_RESET!"
@@ -15533,9 +16572,20 @@ goto DK_ART_FINISH
 
 :DK_ART_FINISH
 echo.
-if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Artifact acquisition finished for: !DK_SEL_NAME!!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Adquisición de artefactos finalizada para: !DK_SEL_NAME!!C_RESET!
-call :LOG_EVENT "Docker artefactos: adquisicion finalizada para !DK_SEL_NAME!"
+if defined _dk_art_con (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Session closed because the connection was lost.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Sesión cerrada porque se perdió la conexión.!C_RESET!
+    call :LOG_EVENT "Docker artefactos: sesion cerrada por perdida de conexion con !DK_SEL_NAME!."
+)
+if "!_dk_art_ok!!_dk_art_mal!"=="00" (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Nothing was acquired from: !DK_SEL_NAME!!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No se adquirió nada de: !DK_SEL_NAME!!C_RESET!
+    call :LOG_EVENT "Docker artefactos: sesion cerrada SIN adquirir nada de !DK_SEL_NAME!."
+) else (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Artifacts of !DK_SEL_NAME!: !_dk_art_ok! acquired, !_dk_art_mal! incomplete or failed.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Artefactos de !DK_SEL_NAME!: !_dk_art_ok! adquiridos, !_dk_art_mal! incompletos o con error.!C_RESET!
+    call :LOG_EVENT "Docker artefactos: sesion cerrada para !DK_SEL_NAME!: !_dk_art_ok! adquiridos, !_dk_art_mal! incompletos o con error."
+)
 pause
 goto DK_MENU_SHOW
 
@@ -15547,6 +16597,9 @@ goto DK_MENU_SHOW
 
 :MENU_ADB
 set "HE_MODO="
+:: [v3.1.2] Conectar o parar el servidor se anotaba en el diario de la ultima adquisicion.
+set "DEST="
+call :LOG_CTX "ANDROID" "-"
 :: [v3.1 - AUD R-F] Inventario de herramientas ANTES de cualquier accion directa
 :: del modulo (vmrun suspend, snapshot, Stop-VM, docker, adb), no despues.
 call :TOOL_INVENTORY_ONCE
@@ -15710,6 +16763,7 @@ exit /b 0
 
 :: --- ADB: ADQUISICIÓN LÓGICA CON NAVEGADOR ---
 :ADB_LOGICAL
+set "DEST="
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Logical Acquisition - Files/Folders (adb pull)!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Adquisición Lógica - Archivos/Carpetas (adb pull)!C_RESET!
@@ -15738,9 +16792,36 @@ if not "!_VD_OK!"=="1" goto ASK_ADB_DEST
 call :TRIM_DEST_SLASH adb_dest
 
 :: Sanitizar serial para nombre de carpeta
+call :LOG_CTX "ANDROID" "!ADB_SERIAL!"
 set "ADB_FOLDER=!ADB_SERIAL!"
 set "ADB_FOLDER=!ADB_FOLDER::=_!"
 set "ADB_FOLDER=!ADB_FOLDER:.=_!"
+:: [v3.1.2] El serial de adb puede repetirse (misma IP:puerto, emulator-5554). Si la carpeta ya
+:: tiene la ficha de OTRO telefono, se usa <serial>_2, _3... y nunca se reescribe una ficha.
+set "_adb_base=!ADB_FOLDER!"
+set "_adb_rs="
+set "_adb_rm="
+for /f "usebackq delims=" %%V in (`"!ADB_EXE!" -s !ADB_SERIAL! shell getprop ro.serialno 2^>nul`) do if not defined _adb_rs set "_adb_rs=%%V"
+for /f "usebackq delims=" %%V in (`"!ADB_EXE!" -s !ADB_SERIAL! shell getprop ro.product.model 2^>nul`) do if not defined _adb_rm set "_adb_rm=%%V"
+if not defined _adb_rs set "_adb_rs=(no legible en este dispositivo)"
+if not defined _adb_rm set "_adb_rm=(no legible en este dispositivo)"
+set "_adb_num=1"
+:ADB_FOLDER_NUM
+set "_adb_ficha=!adb_dest!\ADB\!ADB_FOLDER!\dispositivo_identificacion.txt"
+if not exist "!_adb_ficha!" goto ADB_FOLDER_OK
+set "_adb_otro="
+findstr /l /x /c:"ro.serialno = !_adb_rs!" <"!_adb_ficha!" >nul 2>&1 || set "_adb_otro=1"
+findstr /l /x /c:"ro.product.model = !_adb_rm!" <"!_adb_ficha!" >nul 2>&1 || set "_adb_otro=1"
+if not defined _adb_otro goto ADB_FOLDER_OK
+set /a _adb_num+=1
+set "ADB_FOLDER=!_adb_base!_!_adb_num!"
+goto ADB_FOLDER_NUM
+:ADB_FOLDER_OK
+if not "!ADB_FOLDER!"=="!_adb_base!" (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Folder !_adb_base! belongs to ANOTHER phone with the same adb serial: using !ADB_FOLDER!.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La carpeta !_adb_base! es de OTRO teléfono con el mismo serial de adb: se usa !ADB_FOLDER!.!C_RESET!
+    call :LOG_EVENT "ADB: la carpeta !_adb_base! ya tiene la ficha de otro telefono con el mismo serial de adb. Para este (ro.serialno !_adb_rs!, modelo !_adb_rm!) se usa !ADB_FOLDER!."
+)
 set "ADB_EVIDENCE=!adb_dest!\ADB\!ADB_FOLDER!"
 set "DEST=!ADB_EVIDENCE!"
 if not exist "!ADB_EVIDENCE!\Artifacts" mkdir "!ADB_EVIDENCE!\Artifacts"
@@ -15751,6 +16832,8 @@ call :LOG_EVENT "ADB adquisicion logica: inicio para !ADB_SERIAL!"
 :: modelo, fingerprint y version de Android la evidencia no es atribuible a un
 :: objeto concreto (NIST SP 800-101r1; ISO/IEC 27037).
 set "_adb_idfile=!ADB_EVIDENCE!\dispositivo_identificacion.txt"
+if exist "!_adb_idfile!" call :UTCNOW _adb_idts COMPACT
+if exist "!_adb_idfile!" set "_adb_idfile=!ADB_EVIDENCE!\dispositivo_identificacion_!_adb_idts!.txt"
 call :UTCNOW _adb_idts
 >"!_adb_idfile!" echo IDENTIFICACION DEL DISPOSITIVO - adquisicion LOGICA (adb pull)
 >>"!_adb_idfile!" echo Generado UTC : !_adb_idts!
@@ -15785,6 +16868,10 @@ echo.
 pause
 
 set "adb_nav_path=/sdcard/"
+set "_adb_art_ok=0"
+set "_adb_art_dud=0"
+set "_adb_art_mal=0"
+set "_adb_art_con="
 
 :: --- NAVEGADOR DEL FILESYSTEM ANDROID ---
 :ADB_NAV_BROWSE
@@ -15816,6 +16903,7 @@ if not "!_adb_state!"=="device" (
     set "_adb_conn_retry="
     set /p _adb_conn_retry="!C_PROMPT!> !C_RESET!"
     if /I "!_adb_conn_retry!"=="R" goto ADB_NAV_BROWSE
+    set "_adb_art_con=1"
     goto ADB_ART_FINISH
 )
 
@@ -15828,7 +16916,9 @@ set "ADB_LS_TMP=!TEMP!\forensic_adbls_!_adb_ls_guid!.tmp"
 :: reinterpreta: una ruta con espacios fallaba y una con ; o $( ) ejecutaba comandos
 :: en el telefono (alteracion de la evidencia). Se entrecomilla para el shell remoto.
 set "_adbq=!adb_nav_path:'='\''!"
-"!ADB_EXE!" -s !ADB_SERIAL! shell ls -1p "'!_adbq!'" > "!ADB_LS_TMP!" 2>nul
+"!ADB_EXE!" -s !ADB_SERIAL! shell ls -1p "'!_adbq!'" > "!ADB_LS_TMP!" 2> "!ADB_LS_TMP!.err"
+call :LS_FALLO !errorlevel! "!ADB_LS_TMP!" "!ADB_LS_TMP!.err" "!adb_nav_path!"
+if defined _ls_mal goto ADB_NAV_PEDIR
 if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!  [Folders]   - type the name to ENTER!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!  [Carpetas]  - escribe el nombre para ENTRAR!C_RESET!
 set "_adb_has_dirs=0"
@@ -15854,7 +16944,8 @@ for /f "usebackq delims=" %%N in ("!ADB_LS_TMP!") do (
 )
 if "!_adb_has_files!"=="0" if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    (no files)!C_RESET!
 if "!_adb_has_files!"=="0" if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    (sin archivos)!C_RESET!
-del "!ADB_LS_TMP!" >nul 2>&1
+:ADB_NAV_PEDIR
+del "!ADB_LS_TMP!" "!ADB_LS_TMP!.err" >nul 2>&1
 echo.
 echo !C_BORDER!!LINE!!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!  S    Acquire this whole folder  [!adb_nav_path!]
@@ -15907,6 +16998,7 @@ goto ADB_NAV_BROWSE
 :: [fix 7] Codigo distinto de 0: si algo SI se copio se conserva y se hashea como
 :: PARCIAL; si no se copio nada, solo se retiran las carpetas VACIAS que creo adb.
 :ADB_PULL_NONZERO
+set /a _adb_art_mal+=1
 call :ADB_PULL_ANYFILE
 if defined _adb_any goto ADB_PULL_PARTIAL
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Error extracting. Verify read permissions on the device.!C_RESET!
@@ -15929,6 +17021,84 @@ call :LOG_EVENT "ADB pull de !adb_pull_src!: 0 archivos copiados (codigo 0). Rut
 call :ADB_PULL_RMEMPTY
 pause
 goto ADB_NAV_BROWSE
+:ADB_PULL_FALTAN
+set /a _adb_art_mal+=1
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] adb returned 0 but the copy is INCOMPLETE: !_adb_nl! of !_adb_nd! files, !_adb_ne! paths the phone does not let read.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] adb devolvió 0 pero la copia está INCOMPLETA: !_adb_nl! de !_adb_nd! archivos y !_adb_ne! rutas que el teléfono no deja leer.!C_RESET!
+call :LOG_EVENT "ADB pull de !adb_pull_src!: codigo 0 pero copia INCOMPLETA. El telefono lista !_adb_nd! archivos y se copiaron !_adb_nl!; !_adb_ne! rutas sin permiso de lectura. Se conserva en !adb_acq_dest! con informe PARCIAL y sin contenedor."
+call :HASH_EVIDENCE FOLDER "!adb_acq_dest!" "*" "!adb_acq_dest!_PARCIAL_hashes.txt" "ADB_Logico_PARCIAL" PARCIAL
+pause
+goto ADB_NAV_BROWSE
+
+:: ---------------------------------------------------------------------------
+:: [v3.1.2] ADB_CONTRASTE: adb se salta sin error las carpetas que no puede leer y los enlaces
+:: simbolicos, y termina con codigo 0. Se compara lo copiado con lo que lista el telefono.
+:: Salida: _adb_falta definido si faltan archivos; _adb_duda si no se pudo comprobar (lista
+:: cortada o sin "find"); _adb_nd/_nl/_ne/_ns con los recuentos.
+:: ---------------------------------------------------------------------------
+:ADB_CONTRASTE
+set "_adb_falta="
+set "_adb_duda="
+call :ART_CONTAR "!adb_acq_dest!"
+set "_adb_nl=!_art_n!"
+call :NEWGUID _adbc_g
+set "_adbc_t=!TEMP!\forensic_adbc_!_adbc_g!.tmp"
+set "_adbq=!adb_pull_src:'='\''!"
+"!ADB_EXE!" -s !ADB_SERIAL! shell "find -H '!_adbq!' -type f; echo AMB_FIN" > "!_adbc_t!" 2> "!_adbc_t!.err"
+"!ADB_EXE!" -s !ADB_SERIAL! shell find -H "'!_adbq!'" -type l > "!_adbc_t!.lnk" 2>nul
+set "_adb_nd=0"
+set "_adb_ne=0"
+set "_adb_ns=0"
+set "_adb_fin=0"
+for /f %%C in ('type "!_adbc_t!" ^| "!_WFIND!" /c "AMB_FIN"') do set "_adb_fin=%%C"
+for /f %%C in ('type "!_adbc_t!" ^| "!_WFIND!" /c "/"') do set "_adb_nd=%%C"
+for /f %%C in ('type "!_adbc_t!.err" ^| "!_WFIND!" /i /c "denied"') do set "_adb_ne=%%C"
+for /f %%C in ('type "!_adbc_t!.lnk" ^| "!_WFIND!" /c "/"') do set "_adb_ns=%%C"
+del "!_adbc_t!" "!_adbc_t!.err" "!_adbc_t!.lnk" >nul 2>&1
+if "!_adb_fin!"=="0" set "_adb_duda=la lista del telefono no llego a terminar"
+if not defined _adb_duda if "!_adb_nd!"=="0" if "!_adb_ne!"=="0" set "_adb_duda=el telefono no pudo listar sus archivos"
+if !_adb_nd! GTR !_adb_nl! set "_adb_falta=1"
+if !_adb_ne! GTR 0 set "_adb_falta=1"
+if not defined _adb_duda if !_adb_nl! GTR !_adb_nd! set "_adb_duda=hay mas archivos copiados que en la lista: adb pudo seguir enlaces simbolicos"
+call :LOG_EVENT "ADB: contraste de !adb_pull_src!: el telefono lista !_adb_nd! archivos, copiados !_adb_nl!, rutas sin permiso !_adb_ne!, enlaces simbolicos !_adb_ns!."
+exit /b 0
+
+:: ART_CONTAR <ruta>: archivos en la carpeta (1 si la ruta es un archivo) en _art_n
+:ART_CONTAR
+set "_art_n=0"
+if not exist "%~1" exit /b 0
+if not exist "%~1\" set "_art_n=1"
+if not exist "%~1\" exit /b 0
+for /f %%C in ('dir /s /b /a-d "%~1" 2^>nul ^| "!_WFIND!" /c /v ""') do set "_art_n=%%C"
+exit /b 0
+
+:: LS_FALLO <codigo> <salida> <errores> <ruta>: si el listado fallo lo dice, en vez de
+:: ensenar la carpeta como vacia. _ls_mal definido = no hay listado que mostrar.
+:LS_FALLO
+set "_ls_mal="
+if "%~1"=="0" exit /b 0
+set "_ls_txt="
+for /f "usebackq delims=" %%E in ("%~3") do if not defined _ls_txt set "_ls_txt=%%E"
+set "_ls_hay="
+for /f "usebackq delims=" %%E in ("%~2") do set "_ls_hay=1"
+if "%~1"=="126" set "_ls_hay="
+if "%~1"=="127" set "_ls_hay="
+if not defined _ls_txt for /f "usebackq delims=" %%E in ("%~2") do if not defined _ls_txt set "_ls_txt=%%E"
+if not defined _ls_txt set "_ls_txt=sin mensaje"
+if defined _ls_hay (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] The listing may be INCOMPLETE ^(code %~1^): !_ls_txt!!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] El listado puede estar INCOMPLETO ^(código %~1^): !_ls_txt!!C_RESET!
+    call :LOG_EVENT "Listado de %~4 posiblemente incompleto (codigo %~1): !_ls_txt!"
+    exit /b 0
+)
+set "_ls_mal=1"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR!    [-] Could NOT list this folder (code %~1): !_ls_txt!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR!    [-] NO se pudo listar esta carpeta (código %~1): !_ls_txt!!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    [i] This does not mean it is empty.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN!    [i] No significa que esté vacía.!C_RESET!
+call :LOG_EVENT "NO se pudo listar %~4 (codigo %~1): !_ls_txt!. No se afirma que este vacia."
+exit /b 0
+
 :ADB_PULL_ANYFILE
 set "_adb_any="
 if not exist "!adb_acq_dest!" exit /b 0
@@ -15955,7 +17125,8 @@ set "adb_acq_dest=!ADB_EVIDENCE!\Artifacts\!adb_safe_name!"
 :: Evitar sobrescribir una adquisición previa con el mismo nombre saneado.
 set "_adb_dup=1"
 :ADB_DUP_CHECK
-if not exist "!adb_acq_dest!" goto ADB_DUP_OK
+:: [v3.1.2] Cuentan tambien el .7z y los informes de hash, aunque el arbol se haya retirado.
+if not exist "!adb_acq_dest!" if not exist "!adb_acq_dest!.7z" if not exist "!adb_acq_dest!.7z_hashes.txt" if not exist "!adb_acq_dest!_PARCIAL_hashes.txt" goto ADB_DUP_OK
 set /a _adb_dup+=1
 set "adb_acq_dest=!ADB_EVIDENCE!\Artifacts\!adb_safe_name!__!_adb_dup!"
 goto ADB_DUP_CHECK
@@ -15975,7 +17146,8 @@ set "_adbp_el=!errorlevel!"
 if "!_adbp_el!"=="2" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Acquisition aborted by the user.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ABORT] Adquisición abortada por el usuario.!C_RESET!
-    call :LOG_EVENT "ADB pull abortado por el usuario (CTRL+C)."
+    set /a _adb_art_mal+=1
+    call :LOG_EVENT "ADB pull de !adb_pull_src! abortado por el usuario (CTRL+C). Lo que se hubiera copiado queda sin hash en !adb_acq_dest!"
     pause
     goto ADB_NAV_BROWSE
 )
@@ -15984,9 +17156,23 @@ if !_adbp_el! neq 0 goto ADB_PULL_NONZERO
 :: y "0 files pulled" (prueba real RW-04b): no se da por adquirido (como en Linux).
 call :ADB_PULL_ANYFILE
 if not defined _adb_any goto ADB_PULL_EMPTY
+call :ADB_CONTRASTE
+if defined _adb_falta goto ADB_PULL_FALTAN
+set "_adb_hm="
+if defined _adb_duda goto ADB_PULL_DUDA
+set /a _adb_art_ok+=1
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Acquired: !adb_acq_dest!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Adquirido: !adb_acq_dest!!C_RESET!
 call :LOG_EVENT "Artefacto ADB adquirido: !adb_pull_src! hacia !adb_acq_dest!"
+goto ADB_PULL_ZIP
+:ADB_PULL_DUDA
+:: Hay copia, pero no consta que este entera: el informe de hash lo dice.
+set "_adb_hm=NOVERIF"
+set /a _adb_art_dud+=1
+if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Copied, but whether any file is missing could NOT be checked: !adb_acq_dest!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Copiado, pero NO se pudo comprobar si falta algún archivo: !adb_acq_dest!!C_RESET!
+call :LOG_EVENT "ADB pull de !adb_pull_src!: copiado SIN VERIFICAR en !adb_acq_dest! (!_adb_nl! archivos). Motivo: !_adb_duda!."
+:ADB_PULL_ZIP
 :: Empaquetar en contenedor .7z (igual que la adquisición lógica de Docker).
 set "adb_zip_dest=!adb_acq_dest!.7z"
 echo.
@@ -16017,7 +17203,7 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Contenedor creado y verificado 
 call :LOG_EVENT "Contenedor .7z verificado con '7zr t' (codigo 0) ANTES de retirar el arbol extraido: !adb_zip_dest!"
 :: El arbol extraido no se borra por defecto: es la unica copia de una extraccion
 :: que no se puede repetir. El retiro es una decision expresa del operador.
-call :HASH_EVIDENCE FILE "!adb_zip_dest!" "" "!adb_zip_dest!_hashes.txt" "ADB_Logico"
+call :HASH_EVIDENCE FILE "!adb_zip_dest!" "" "!adb_zip_dest!_hashes.txt" "ADB_Logico" !_adb_hm!
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] The extracted tree is kept alongside the container. Removing it is!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] El árbol extraído se conserva junto al contenedor. Retirarlo es!C_RESET!
@@ -16056,6 +17242,9 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No se produce contenedor. El 
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] copy of a non-repeatable extraction: !adb_acq_dest!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] copia de una extracción no repetible: !adb_acq_dest!!C_RESET!
 call :LOG_EVENT "ESTADO=NO_VERIFICADO. LIMITACION DE ESTE HOST: 7zr.exe no esta disponible en !SEVENZIP!, asi que la evidencia NO se empaqueta en un contenedor .7z. El arbol extraido se CONSERVA intacto en !adb_acq_dest!: es la unica copia de una extraccion no repetible. No se ha borrado nada."
+:: [v3.1.2] El hash se calculaba sobre el .7z: sin 7zr.exe la copia quedaba sin ninguna huella.
+if exist "!adb_acq_dest!\" call :HASH_EVIDENCE FOLDER "!adb_acq_dest!" "*" "!adb_acq_dest!_hashes.txt" "ADB_Artefacto_Arbol" !_adb_hm!
+if not exist "!adb_acq_dest!\" if exist "!adb_acq_dest!" call :HASH_EVIDENCE FILE "!adb_acq_dest!" "" "!adb_acq_dest!_hashes.txt" "ADB_Artefacto_Arbol" !_adb_hm!
 :ADB_ZIP_DONE
 set "adb_more="
 if /i "!FORENSIC_LANG!"=="EN" set /p adb_more="!C_PROMPT!Acquire another artifact? [Y/N]: !C_RESET!"
@@ -16067,9 +17256,20 @@ goto ADB_ART_FINISH
 
 :ADB_ART_FINISH
 echo.
-if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] ADB logical acquisition finished for: !ADB_SERIAL!!C_RESET!
-if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Adquisición lógica ADB finalizada para: !ADB_SERIAL!!C_RESET!
-call :LOG_EVENT "ADB adquisicion logica finalizada: !ADB_SERIAL!"
+if defined _adb_art_con (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Session closed because the connection was lost.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Sesión cerrada porque se perdió la conexión.!C_RESET!
+    call :LOG_EVENT "ADB adquisicion logica: sesion cerrada por perdida de conexion con !ADB_SERIAL!."
+)
+if "!_adb_art_ok!!_adb_art_dud!!_adb_art_mal!"=="000" (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Nothing was acquired from: !ADB_SERIAL!!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] No se adquirió nada de: !ADB_SERIAL!!C_RESET!
+    call :LOG_EVENT "ADB adquisicion logica: sesion cerrada SIN adquirir nada de !ADB_SERIAL!."
+) else (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Artifacts of !ADB_SERIAL!: !_adb_art_ok! acquired, !_adb_art_dud! unverified, !_adb_art_mal! incomplete or failed.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Artefactos de !ADB_SERIAL!: !_adb_art_ok! adquiridos, !_adb_art_dud! sin verificar, !_adb_art_mal! incompletos o con error.!C_RESET!
+    call :LOG_EVENT "ADB adquisicion logica: sesion cerrada para !ADB_SERIAL!: !_adb_art_ok! adquiridos, !_adb_art_dud! sin verificar, !_adb_art_mal! incompletos o con error."
+)
 pause
 goto MENU_ADB
 
@@ -16140,6 +17340,8 @@ call :WAIT 2
 goto MENU_QEMU
 
 :QEMU_SEL_FILE
+set "DEST="
+call :LOG_CTX "QEMU" "-"
 echo.
 set "qemu_src="
 if /i "!FORENSIC_LANG!"=="EN" set /p qemu_src="!C_PROMPT!Full path of the disk file (.vmdk, .vhd, .vhdx, .vdi) (0=cancel): !C_RESET!"
@@ -16192,6 +17394,8 @@ pause
 goto MENU_QEMU
 
 :QEMU_SEL_FOLDER
+set "DEST="
+call :LOG_CTX "QEMU" "-"
 echo.
 set "qemu_scan_dir="
 if /i "!FORENSIC_LANG!"=="EN" set /p qemu_scan_dir="!C_PROMPT!Folder to search for virtual disks (0=cancel): !C_RESET!"
@@ -16293,6 +17497,43 @@ if "!qc_fmt!"=="" (
     exit /b 1
 )
 
+:: [v3.1.2] Antes de convertir se lee que es el disco. Un .vhd diferencial se convertia con ceros
+:: donde manda el padre, y uno creado por VirtualBox salia mas corto; los dos con exito.
+set "qc_src_arg=-f !qc_fmt! "!qc_src!""
+set "_qc_esc=!qc_src:,=,,!"
+if "!qc_fmt!"=="vpc" set "qc_src_arg=--image-opts "driver=vpc,force_size_calc=current_size,file.driver=file,file.filename=!_qc_esc!""
+set "qc_vsize="
+set "qc_vhd_tipo="
+set "qc_np=0"
+set "qc_padres="
+set "qc_exts="
+set "AMB_QEMU=!QEMU_IMG!"
+set "AMB_DISCO=!qc_src!"
+set "AMB_FMT=!qc_fmt!"
+call :VMW_META imagen
+if defined _vmmeta if exist "!_vmmeta!" for /f "usebackq tokens=1-3 delims=|" %%A in ("!_vmmeta!") do (
+    if "%%A"=="VHD" set "qc_vhd_tipo=%%B"
+    if "%%A"=="TAM" set "qc_vsize=%%B"
+    if "%%A"=="PADRE" set "qc_padres=1"
+    if "%%A"=="EXTENT" set "qc_exts=1"
+    if "%%A"=="PADRE" set /a qc_np+=1 & set "qc_p_!qc_np!=%%B"
+    if "%%A"=="EXTENT" set /a qc_np+=1 & set "qc_p_!qc_np!=%%B"
+)
+if defined _vmmeta if exist "!_vmmeta!" del /f /q "!_vmmeta!" >nul 2>&1
+if not "!qc_vhd_tipo!"=="4" goto QC_TIPO_OK
+echo.
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] This .vhd is a DIFFERENCING disk (snapshot): qemu-img does not read its parent and!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Este .vhd es DIFERENCIAL (instantánea): qemu-img no lee su disco padre y rellenaría!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] would fill the inherited blocks with zeros. It is NOT converted.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] con ceros los bloques heredados. NO se convierte.!C_RESET!
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Consolidate the chain with the hypervisor (Hyper-V: consolidate; VirtualBox: clone the disk).!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Consolide la cadena con su hipervisor (Hyper-V: consolidar; VirtualBox: clonar el disco).!C_RESET!
+set "_LE_SRC=!qc_src!"
+call :LOG_EVENT "Conversion RECHAZADA: el .vhd es diferencial y qemu-img ignora su disco padre; la imagen saldria con ceros en los bloques heredados." "CONVERSION_QEMU" "OMITIDO"
+exit /b 1
+:QC_TIPO_OK
+if not "!VMW_META_OK!"=="1" call :LOG_EVENT "Conversion QEMU: no se pudo leer la estructura de !qc_src! (discos padre, extents, tamano virtual). El informe solo describe ese archivo."
+
 echo.
 echo !C_BORDER!!SUBLINE!!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_ACCENT!  QEMU-IMG CONVERSION TO FORENSIC FORMAT!C_RESET!
@@ -16337,7 +17578,11 @@ set "qc_output=!qc_dest_dir!\!qc_name!.!qc_out_ext!"
 :: Verificar si ya existe
 :: [v3.1 - AUD R-F09] Nunca se borra una conversion anterior: si el nombre ya
 :: existe se anade la marca de tiempo UTC al nombre y se registra.
-if not exist "!qc_output!" goto QC_NAME_OK
+:: [v3.1.2] El informe, los hashes y el registro no llevan la extension: convertir a .raw y luego a
+:: .img pisaba los de la primera conversion. Basta con que exista uno para cambiar de nombre.
+set "_qc_prev="
+for %%X in (.raw .img _conversion_report.txt _destino_hashes.txt _qemu-img_stderr.log _PARCIAL.raw _PARCIAL.img) do if exist "!qc_dest_dir!\!qc_name!%%X" set "_qc_prev=1"
+if not defined _qc_prev goto QC_NAME_OK
 call :UTCNOW _qc_tsx COMPACT
 set "qc_name=!qc_name!_!_qc_tsx!"
 set "qc_output=!qc_dest_dir!\!qc_name!.!qc_out_ext!"
@@ -16375,9 +17620,12 @@ for %%Z in ("!qc_src!") do set "qc_src_size=%%~zZ"
 set "qc_src_extents=0"
 for %%X in ("!qc_src!") do set "qc_src_dir=%%~dpX"
 for %%X in ("!qc_src!") do set "qc_src_base=%%~nX"
-for %%E in ("!qc_src_dir!!qc_src_base!-s*.vmdk" "!qc_src_dir!!qc_src_base!-flat*.vmdk") do set "qc_src_extents=1"
+for %%E in ("!qc_src_dir!!qc_src_base!-s*.vmdk" "!qc_src_dir!!qc_src_base!-f*.vmdk") do set "qc_src_extents=1"
+if "!VMW_META_OK!"=="1" set "qc_src_extents=0"
+if defined qc_exts set "qc_src_extents=1"
 set "qc_src_kind=archivo de origen completo"
 if "!qc_src_extents!"=="1" set "qc_src_kind=DESCRIPTOR .vmdk - los datos del disco estan en extents aparte"
+if defined qc_padres set "qc_src_kind=INSTANTANEA con disco padre: la imagen reune el contenido de toda la cadena"
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Calculating the SHA256 of the source FILE... This may take several minutes.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Calculando SHA256 del ARCHIVO de origen... Esto puede tardar varios minutos.!C_RESET!
 if "!qc_src_extents!"=="1" if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] This .vmdk is a descriptor of !qc_src_size! bytes: the hash covers the descriptor,!C_RESET!
@@ -16410,6 +17658,7 @@ if defined qc_hash_src (
 :: SHA256 en blanco, que se lee como "no habia nada que hashear" en vez de como
 :: "no se pudo calcular".
 if not defined qc_hash_src set "qc_hash_src=NO_CALCULADO"
+for /L %%i in (1,1,!qc_np!) do call :QC_HASH_PIEZA %%i
 
 :: Paso 3: Conversión
 echo.
@@ -16442,7 +17691,7 @@ set "ACQ_CMD=!TEMP!\forensic_cmd_!ACQ_GUID!.tmp"
 :: nombres fijos por carpeta, una segunda conversion en el mismo destino pisaba el
 :: informe, los hashes y el log de errores de la primera.
 set "qc_errlog=!qc_dest_dir!\!qc_name!_qemu-img_stderr.log"
->"!ACQ_CMD!" echo "!QEMU_IMG!" convert -p -f !qc_fmt! -O raw -U -S 0 -t writeback "!qc_src!" "!qc_output!" 2^>"!qc_errlog!"
+>"!ACQ_CMD!" echo "!QEMU_IMG!" convert -p -O raw -U -S 0 -t writeback !qc_src_arg! "!qc_output!" 2^>"!qc_errlog!"
 call :ACQ_VER TOOLVER_QEMU "!QEMU_IMG!" "--version"
 call :ACQUIRE "QEMU_Conversion" "!ACQ_CMD!"
 set "_qc_el=!errorlevel!"
@@ -16466,6 +17715,20 @@ if !_qc_el! neq 0 (
     call :MARK_PARTIAL "!qc_output!" "Conversion QEMU" "!qc_errlog!"
     exit /b 1
 )
+:: [v3.1.2] La imagen RAW tiene que medir lo mismo que el disco virtual.
+set "qc_out_size=0"
+if exist "!qc_output!" for %%Z in ("!qc_output!") do set "qc_out_size=%%~zZ"
+if not defined qc_vsize goto QC_TAM_OK
+if "!qc_out_size!"=="!qc_vsize!" goto QC_TAM_OK
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The image is !qc_out_size! bytes but the virtual disk is !qc_vsize!: NOT valid.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] La imagen mide !qc_out_size! bytes y el disco virtual !qc_vsize!: NO es válida.!C_RESET!
+set "_LE_SRC=!qc_src!"
+set "_LE_DST=!qc_output!"
+set "_LE_TOOL=qemu-img"
+call :LOG_EVENT "La imagen convertida mide !qc_out_size! bytes y el disco virtual !qc_vsize!. NO se declara artefacto derivado utilizable." "CONVERSION_QEMU" "ERROR"
+call :MARK_PARTIAL "!qc_output!" "Conversion QEMU" "!qc_errlog!"
+exit /b 1
+:QC_TAM_OK
 
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Conversion completed successfully.!C_RESET!
@@ -16509,6 +17772,9 @@ echo Formato:         !qc_fmt! (.!qc_ext!) >> "!qc_report!"
 echo Naturaleza:      !qc_src_kind! >> "!qc_report!"
 echo Tamano hasheado: !qc_src_size! bytes >> "!qc_report!"
 echo SHA256 de ese archivo: !qc_hash_src! >> "!qc_report!"
+if defined qc_vsize echo Tamano virtual:  !qc_vsize! bytes, igual al de la imagen de salida >> "!qc_report!"
+if !qc_np! gtr 0 echo Otros archivos de los que sale el contenido, con su SHA-256: >> "!qc_report!"
+for /L %%i in (1,1,!qc_np!) do echo   !qc_h_%%i!  !qc_p_%%i! >> "!qc_report!"
 if "!qc_src_extents!"=="1" echo   ALCANCE: este SHA-256 es del DESCRIPTOR, no del contenido del disco. Los >> "!qc_report!"
 if "!qc_src_extents!"=="1" echo   datos viven en los extents y no estan cubiertos por este valor. No debe >> "!qc_report!"
 if "!qc_src_extents!"=="1" echo   presentarse como hash del disco de origen ni como verificacion cruzada. >> "!qc_report!"
@@ -16516,10 +17782,10 @@ echo. >> "!qc_report!"
 echo --- DESTINO --- >> "!qc_report!"
 echo Archivo:         !qc_output! >> "!qc_report!"
 echo Formato:         raw (.!qc_out_ext!) >> "!qc_report!"
-echo Hash:            ver !qc_dst_hashes! ^(SHA-256; MD5 o SHA-1 como extra si se eligieron^) >> "!qc_report!"
+echo Hash:            ver !HE_REPORT! ^(SHA-256; MD5 o SHA-1 como extra si se eligieron^) >> "!qc_report!"
 echo. >> "!qc_report!"
 echo --- LINEA DE COMANDO EJECUTADA --- >> "!qc_report!"
-echo   "!QEMU_IMG!" convert -p -f !qc_fmt! -O raw -U -S 0 -t writeback "!qc_src!" "!qc_output!" >> "!qc_report!"
+echo   "!QEMU_IMG!" convert -p -O raw -U -S 0 -t writeback !qc_src_arg! "!qc_output!" >> "!qc_report!"
 echo   -t writeback  cache del destino EXPLICITA. El defecto de "convert" es "unsafe", >> "!qc_report!"
 echo                 que ignora los flush: ante un corte la imagen queda incompleta y >> "!qc_report!"
 echo                 qemu-img devuelve 0 igualmente. >> "!qc_report!"
@@ -16558,6 +17824,23 @@ exit /b 0
 :: Params: %1=descripción  %2=ruta_archivo_cmd_temp
 :: Códigos de salida: 0=ok  1=error  2=abortado
 :: =====================================================
+
+:: Hash de cada disco padre o extent del que sale la imagen.
+:QC_HASH_PIEZA
+set "qc_h_%~1=NO_CALCULADO"
+if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![*] SHA-256 of !qc_p_%~1!!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![*] SHA-256 de !qc_p_%~1!!C_RESET!
+set "_qc_hp="
+call :UTCNOW _QC_TS1
+call :HASH_SHA256 "!qc_p_%~1!" _qc_hp
+call :UTCNOW _QC_TS2
+if defined _qc_hp set "_qc_hp=!_qc_hp: =!"
+call :IS_SHA256 _qc_hp
+if "!_IS_SHA_OK!"=="1" set "qc_h_%~1=!_qc_hp!"
+set "_qc_hrc=1"
+if "!_IS_SHA_OK!"=="1" set "_qc_hrc=0"
+call :LOG_CMD "QEMU_Hash_Origen" "HashMyFiles SHA256 ""!qc_p_%~1!""" "!_qc_hrc!" "!_QC_TS1!" "!_QC_TS2!" "!qc_p_%~1!" ""
+exit /b 0
 
 :ACQUIRE
 :: Sin PowerShell no hay wrapper posible: cmd devolvia 9009 al no encontrar
@@ -16598,6 +17881,7 @@ call :ACQ_RBC_PREP "%~2"
 :: ejecucion de la sesion. Antes se generaba dentro de :LOG_CMD, es decir,
 :: DESPUES de que la primera herramienta ya se hubiera ejecutado.
 call :TOOL_INVENTORY_ONCE
+call :ACQ_CMD_LARGO "%~2"
 call :UTCNOW _ACQ_TS_START
 call :UTCNOW_SEGS _ACQ_S0
 rem CP_ACTIVE es la pagina de codigos que quedo activa en la consola, y por tanto
@@ -16615,6 +17899,16 @@ set "ACQ_EL=!errorlevel!"
 set "LOG_CMD_RAWRC="
 if exist "%~2.rc" <"%~2.rc" set /p LOG_CMD_RAWRC=
 if exist "%~2.rc" del "%~2.rc" >nul 2>&1
+:: [v3.1.2] El envoltorio deja siempre el .rc al terminar bien. Un 0 sin .rc es que murio a medias.
+if "!ACQ_EL!"=="0" if not defined LOG_CMD_RAWRC set "LOG_CMD_RAWRC=SIN_RESULTADO"
+set "_acq_roto="
+if "!LOG_CMD_RAWRC!"=="SIN_RESULTADO" set "_acq_roto=1"
+if "!LOG_CMD_RAWRC!"=="ENVOLTORIO_INTERRUMPIDO" set "_acq_roto=1"
+if defined _acq_roto set "ACQ_EL=1"
+if defined _acq_roto (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The wrapper ended before the tool. The result is UNKNOWN: treat the copy as incomplete.!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] El envoltorio terminó antes que la herramienta. El resultado NO se conoce: trate la copia como incompleta.!C_RESET!
+)
 :: [fix O-1] robocopy: el codigo REAL (0-7 exito, 8+ error) llega por el .rc y aqui
 :: se normaliza a 0/1; antes el comando lo reducia a 1 y el real no quedaba en ningun sitio.
 if defined ACQ_RC_OKMAX call :ACQ_RC_MAP
@@ -16663,6 +17957,25 @@ set "ACQ_TOOL_VER="
 call :JOURNAL_SEAL "Tras adquisicion: %~1"
 set "ACQ_RC_OKMAX="
 exit /b !ACQ_EL!
+
+:: ---------------------------------------------------------------------------
+:: [v3.1.2] ACQ_CMD_LARGO <archivo de comando>: "set /p" no lee mas de 1023 caracteres por
+:: linea y la orden quedaba cortada en los registros sin decirlo. Si es larga se guarda entera
+:: en Logs, entra en el sello, y el registro dice donde esta.
+:: ---------------------------------------------------------------------------
+:ACQ_CMD_LARGO
+set "_acl_z=0"
+for %%Z in ("%~1") do set "_acl_z=%%~zZ"
+if !_acl_z! LSS 1000 exit /b 0
+if not defined LOG_DIR exit /b 0
+call :UTCNOW _acl_ts COMPACT
+set "_acl_f=!LOG_DIR!\Comando_!_acl_ts!_!RANDOM!.txt"
+copy /y "%~1" "!_acl_f!" >nul 2>&1
+if not exist "!_acl_f!" set "_acq_cmd_str=[ORDEN CORTADA: tiene !_acl_z! bytes y no se pudo guardar entera] !_acq_cmd_str:~0,900!"
+if not exist "!_acl_f!" exit /b 0
+>>"!LOG_DIR!\Forensic_Seal_Files.lst" echo(!_acl_f!
+set "_acq_cmd_str=[orden de !_acl_z! bytes, entera en !_acl_f!] !_acq_cmd_str:~0,900!..."
+exit /b 0
 
 :: ---------------------------------------------------------------------------
 :: [fix O-1] ACQ_RBC_PREP <archivo de comando> - Los comandos robocopy del framework
@@ -16725,6 +18038,7 @@ set "_acq_cmd_str="
 call :ACQ_RBC_PREP "%~2"
 set "_acq_nops_cmd=%~2.cmd"
 call :TOOL_INVENTORY_ONCE
+call :ACQ_CMD_LARGO "%~2"
 move /y "%~2" "!_acq_nops_cmd!" >nul 2>&1
 if not exist "!_acq_nops_cmd!" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] The command file could not be prepared: !_acq_nops_cmd!!C_RESET!
@@ -16990,11 +18304,13 @@ if exist "!QEMU_IMG!" (
     call :BOOT_ROW SKIP "QEMU-img" "No disponible|Not available"
 )
 
-if exist "!WRAPPER_PS1!" (
+set "_bo_cc="
+if exist "!WRAPPER_PS1!" if exist "!SYS_DIR!\lib\launch_noctrlc.ps1" set "_bo_cc=1"
+if defined _bo_cc (
     call :BOOT_ROW OK "Modulo de control CTRL+C|CTRL+C control module" ""
     set /a _bo+=1
 ) else (
-    call :BOOT_ROW WARN "Modulo de control CTRL+C|CTRL+C control module" "No encontrado|Not found"
+    call :BOOT_ROW WARN "Modulo de control CTRL+C|CTRL+C control module" "Incompleto|Incomplete"
     set /a _bw+=1
 )
 echo.
@@ -17019,7 +18335,7 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_ACCENT!  [ Hipervisores y contenedores
 set "HAS_HYPERV="
 set "HV_ROLE="
 set "HV_VMMS_STATE="
-for /f "tokens=4" %%A in ('sc query vmms 2^>nul ^| findstr /i /c:"STATE"') do if not defined HV_VMMS_STATE set "HV_VMMS_STATE=%%A"
+for /f "tokens=4" %%A in ('sc query vmms 2^>nul ^| findstr "RUNNING STOPPED PENDING PAUSED"') do if not defined HV_VMMS_STATE set "HV_VMMS_STATE=%%A"
 sc query vmms >nul 2>&1 && set "HV_ROLE=1"
 if defined HV_ROLE if defined PS_AVAILABLE set "HAS_HYPERV=1"
 if defined HV_ROLE if not defined PS_AVAILABLE (
@@ -17328,7 +18644,7 @@ exit /b
 :: PRECISION: identica al segundo. Lo unico que se hereda de la base es el
 :: DESFASE con UTC, que no cambia durante una sesion salvo cambio de huso o de
 :: horario de verano; si el reloj local retrocede -cruce de medianoche incluido-
-:: se vuelve a pedir una base autoritativa en lugar de extrapolar.
+:: o la base tiene mas de 10 minutos, se vuelve a pedir una base autoritativa en lugar de extrapolar.
 ::
 :: El sufijo sigue viajando DENTRO del dato: Z = UTC real, L = hora local porque
 :: solo habia WMIC, y _HORALOCAL_SIN_ZONA cuando no hay ninguna via. Esa
@@ -17348,14 +18664,19 @@ setlocal enabledelayedexpansion
 call :UTCNOW_SEGS _now
 set /a "_dl=_now-_TSB_LOCAL"
 endlocal & set "_UTCNOW_DL=%_dl%"
+rem [v3.1.2] Un salto del reloj hacia DELANTE (horario de verano, cambio de huso) no se
+rem distingue de una espera larga: pasados 10 minutos se pide otra base en vez de sumar.
+if !_UTCNOW_DL! GEQ 600 set "_UTCNOW_DL=-1"
 
 rem Reloj local hacia atras: medianoche, cambio de huso o ajuste del sistema. No
 rem se extrapola sobre una base que ya no vale; se pide una base nueva.
 if !_UTCNOW_DL! LSS 0 (
     set "_TSB_KIND="
+    set "_TSB_DATE=!DATE!"
     call :UTCNOW_BASE
     set "_UTCNOW_DL=0"
 )
+if not defined _TSB_KIND goto UTCNOW_CRUDO
 
 setlocal enabledelayedexpansion
 set /a "_tot=_TSB_SEC+_UTCNOW_DL"
@@ -17563,6 +18884,7 @@ set "_cr_case=!FORENSIC_CASE!"
 set "_cr_evid=!FORENSIC_EVID!"
 call :SANITIZE_SEG _cr_case
 call :SANITIZE_SEG _cr_evid
+call :CASE_FOLDER_NUM
 set "_cr_root=!EVID_ROOT!\!_cr_case!"
 set "_cr_item=!_cr_root!\!_cr_evid!"
 mkdir "!_cr_item!" >nul 2>&1
@@ -17601,6 +18923,31 @@ if exist "!_cr_ficha!" goto CR_FICHA
 call :LOG_EVENT "Repositorio del caso establecido. Adquisiciones: !_cr_item! - Artefactos derivados: !_cr_item!\Derivados - Diario y comandos: !_cr_root!\Logs - Ficha: !_cr_ficha!. El examinador declarado (!FORENSIC_EXAMINER!) consta en la ficha y en la cabecera de cada asiento, no como nivel de carpeta: un item de evidencia no se duplica por cambiar de perito."
 exit /b
 
+
+:: ---------------------------------------------------------------------------
+:: [v3.1.2] CASE_FOLDER_NUM: dos casos cuyo nombre coincide tras el recorte a 24 caracteres
+:: compartian carpeta, ficha y diario. Si la carpeta ya es de OTRO caso (o de otra evidencia)
+:: segun Caso.txt, se le pone _2, _3... a !_cr_case! / !_cr_evid!.
+:: ---------------------------------------------------------------------------
+:CASE_FOLDER_NUM
+set "_cfn_c="
+set "_cfn_e="
+set "AMB_CR_ROOT=!EVID_ROOT!"
+set "AMB_CR_CSEG=!_cr_case!"
+set "AMB_CR_ESEG=!_cr_evid!"
+set "AMB_CR_CASE=!FORENSIC_CASE!"
+set "AMB_CR_EVID=!FORENSIC_EVID!"
+if defined PS_AVAILABLE if exist "!CASEFOLDER_PS1!" for /f "usebackq tokens=1,2" %%A in (`powershell -NoProfile -ExecutionPolicy Bypass -File "!CASEFOLDER_PS1!" 2^>nul`) do set "_cfn_c=%%A" & set "_cfn_e=%%B"
+if not defined _cfn_e if exist "!EVID_ROOT!\!_cr_case!\Caso.txt" set "LE_MSG=LIMITACION: no se pudo comprobar si la carpeta !_cr_case! ya pertenece a otro caso. Revise su Caso.txt."
+if not defined _cfn_e if defined LE_MSG call :LOG_EVENT "*"
+if not defined _cfn_e exit /b 0
+if !_cfn_c! GTR 1 set "LE_MSG=La carpeta !_cr_case! ya pertenece a otro caso. Para '!FORENSIC_CASE!' se usa !_cr_case!_!_cfn_c!."
+if !_cfn_c! GTR 1 set "_cr_case=!_cr_case!_!_cfn_c!"
+if defined LE_MSG call :LOG_EVENT "*"
+if !_cfn_e! GTR 1 set "LE_MSG=La carpeta !_cr_evid! ya pertenece a otra evidencia de este caso. Para '!FORENSIC_EVID!' se usa !_cr_evid!_!_cfn_e!."
+if !_cfn_e! GTR 1 set "_cr_evid=!_cr_evid!_!_cfn_e!"
+if defined LE_MSG call :LOG_EVENT "*"
+exit /b 0
 
 :SANITIZE_SEG
 :: %1 = NOMBRE de la variable a sanear (se modifica en el sitio). Un caso escrito
@@ -17844,6 +19191,9 @@ if not "!_lc_tstart!"=="" if not "!_lc_tend!"=="" (
 )
 :: Entrada legible en Forensic_Commands.log
 set "CMD_LOG=!LOG_DIR!\Forensic_Commands.log"
+set "_lc_try=0"
+:LC_ESCRIBIR
+set "_lc_wfail="
 (
     echo.
     echo [!_lc_tstart!]
@@ -17880,7 +19230,18 @@ set "CMD_LOG=!LOG_DIR!\Forensic_Commands.log"
     if not "!_lc_out!"=="" echo Salida    : !_lc_out!
     if not "!_lc_hash!"=="" echo HashFile  : !_lc_hash!
     echo -----------------------------------------------------------------
-) >> "!CMD_LOG!" 2>nul
+) >> "!CMD_LOG!" 2>nul || set "_lc_wfail=1"
+:: [v3.1.2] Si otro programa retiene el archivo se reintenta y, si no hay manera, la orden
+:: queda en el diario: antes el asiento se perdia sin decirlo.
+if not defined _lc_wfail goto LC_ESCRITO
+set /a _lc_try+=1
+if !_lc_try! LSS 4 ping -n 2 127.0.0.1 >nul
+if !_lc_try! LSS 4 goto LC_ESCRIBIR
+if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] Forensic_Commands.log could not be written: the command goes to the journal.!C_RESET!
+if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se pudo escribir en Forensic_Commands.log: la orden queda en el diario.!C_RESET!
+set "LE_MSG=ERROR: Forensic_Commands.log no admite escritura (!CMD_LOG!) y el asiento de !_lc_module! NO consta alli. Inicio=!_lc_tstart! Fin=!_lc_tend! ExitCode=!_lc_exit! Comando=!_lc_cmd!"
+call :LOG_EVENT "*"
+:LC_ESCRITO
 :: [v3.1 - AUD R-F01/R-F02] Los comandos que NO pasan por :ACQUIRE (calculo de
 :: hash de la evidencia, vmrun suspend, snapshots, Stop-VM...) tambien se sellan,
 :: y el informe de hash (7.o parametro) entra en el sello. Asi el sello posterior
@@ -18064,6 +19425,10 @@ call :TI_ROW_HASH "AMBARDFIR.bat"       "!SCRIPT_SELF!"
 call :TI_ROW_HASH "forensic_wrapper.ps1" "!WRAPPER_PS1!"
 call :TI_ROW_HASH "launch_noctrlc.ps1"  "!SYS_DIR!\lib\launch_noctrlc.ps1"
 call :TI_ROW_HASH "journal_seal.ps1"    "!SEAL_PS1!"
+call :TI_ROW_HASH "source_hash.ps1"     "!HASH_PS1!"
+call :TI_ROW_HASH "vm_meta.ps1"         "!VMMETA_PS1!"
+call :TI_ROW_HASH "case_folder.ps1"     "!CASEFOLDER_PS1!"
+call :TI_ROW_HASH "dest_volume.ps1"     "!DESTVOL_PS1!"
 call :TI_ROW_HASH "hv_savedstate_to_raw.ps1" "!HV_RAW_PS1!"
 call :TI_ROW_HASH "PreAdquisicion-Cifrado.ps1" "!PREACQ_PS1!"
 call :TI_ROW_HASH "Listar-DiscosVM.ps1" "!BASE_PATH!\Utilidades\Listar-DiscosVM.ps1"

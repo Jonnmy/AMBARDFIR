@@ -152,7 +152,7 @@ seal_emit() {
 # (sellos de Windows verificados en Linux, p. ej. "C:\=/mnt/c/").
 seal_verify() {
     local dir="$1" remap="${2:-}" sf="$1/Forensic_Seals.jsonl" oldp='' newp='' prev="$SEAL_GENESIS"
-    local errors=0 n=0 line chain body seqt rest pj path len exp got total
+    local errors=0 n=0 line chain body='' seqt rest pj path len exp got total motivo q
     if [ -n "$remap" ] && [ "${remap#*=}" != "$remap" ]; then oldp="${remap%%=*}"; newp="${remap#*=}"; fi
     if [ ! -s "$sf" ]; then printf 'SIN SELLOS: no existe %s o esta vacio.\n' "$sf"; return 2; fi
     total="$(grep -vc '^[[:space:]]*$' "$sf")"
@@ -195,6 +195,23 @@ seal_verify() {
     # shellcheck disable=SC2034  # lo lee verificar_sellos.sh (--esperado)
     SV_ULTIMO="$prev"
     printf 'Sellos verificados: %s. Hash del ultimo sello: %s\n' "$total" "$prev"
+    # Lo escrito despues del ultimo sello no lo cubre ninguno: no es una incidencia, pero se dice. Es
+    # lo que queda cuando la sesion se corta sin su sello de cierre.
+    motivo=''; [[ "$body" =~ ,\"reason\":\"(([^\"\\]|\\.)*)\" ]] && motivo="$(json_unstr "${BASH_REMATCH[1]}")"
+    case "$motivo" in "Cierre "*) ;; *) printf '[NOTA] El ultimo sello no es de cierre (motivo: %s): la sesion sigue abierta o se corto.\n' "$motivo" ;; esac
+    rest="$body"
+    while [[ "$rest" =~ \{\"path\":\"(([^\"\\]|\\.)*)\",\"bytes\":([0-9]+),\"sha256\":\"([0-9a-f]{64})\"\} ]]; do
+        pj="${BASH_REMATCH[1]}"; len="${BASH_REMATCH[3]}"; rest="${rest#*"${BASH_REMATCH[0]}"}"
+        path="$(json_unstr "$pj"; printf x)"; path="${path%x}"
+        if [ -n "$oldp" ] && [ "${path:0:${#oldp}}" = "$oldp" ]; then
+            path="$newp${path:${#oldp}}"
+            [ "${newp:0:1}" = "/" ] && path="${path//\\//}"
+        fi
+        case "$path" in *.log) [ -f "$path" ] || continue ;; *) continue ;; esac
+        # El asiento que anuncia el propio sello siempre queda detras de el.
+        q="$(tail -c "+$((len + 1))" -- "$path" | grep -v 'Sello encadenado n\.' | grep -c '[^[:space:]]')"
+        [ "$q" -gt 0 ] && printf '[NOTA] %s: %s linea(s) posteriores al ultimo sello, sin sellar.\n' "$path" "$q"
+    done
     printf 'Compare ese hash con el anotado en el formulario de cadena de custodia: si no coincide,\n'
     printf 'se han eliminado sellos finales o se ha regenerado la cadena completa.\n'
     if [ "$errors" -eq 0 ]; then

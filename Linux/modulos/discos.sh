@@ -22,8 +22,24 @@ discos_montadas() {
     lsblk -nrpo NAME,MOUNTPOINT "${l[@]}" 2>/dev/null | awk '$2 != "" {print $1" -> "$2}' | sort -u
 }
 
-# Hash SHA-256 de 64 hex que una herramienta dejo en su log (dc3dd/dcfldd), o vacio.
-discos_hash_log() { [ -f "$1" ] && grep -oiE '\b[0-9a-f]{64}\b' -- "$1" | head -n1 | tr 'A-F' 'a-f'; }
+# SHA-256 que la herramienta calculo al leer, segun su log, o vacio. dc3dd escribe "<64 hex> (sha256)"
+# y dcfldd "Total (sha256): <64 hex>": se exige esa forma, porque la linea de ordenes del log puede
+# llevar otra cadena de 64 hex en la ruta.
+discos_hash_log() {
+    [ -f "$1" ] || return 0
+    sed -nE -e 's/^[[:space:]]*([0-9A-Fa-f]{64}) \(sha256\).*$/\1/p' -e 's/^.*\(sha256\):[[:space:]]*([0-9A-Fa-f]{64}).*$/\1/p' -- "$1" | tail -n1 | tr 'A-F' 'a-f'
+}
+# discos_sectores_malos <log> -> sectores que dc3dd o ewfacquire no pudieron leer y dejaron A CERO en
+# la imagen (vacio = ninguno). Las dos terminan con codigo 0 en ese caso: solo lo dice su log.
+# ewfacquire los agrupa en tramos ("at sector(s): A - B number: N"); si la seccion existe pero no se
+# entiende, se devuelve "?" en vez de callarlo.
+discos_sectores_malos() {
+    [ -f "$1" ] || return 0
+    awk '/bad sectors? replaced/ && $1 ~ /^[0-9]+$/ { n += $1 }
+        /^Errors reading device/ { e = 1 }
+        e && /at sector\(s\):/ && match($0, /number: [0-9]+/) { n += substr($0, RSTART + 8, RLENGTH - 8) }
+        END { if (n > 0) print n; else if (e) print "?" }' "$1"
+}
 
 # discos_releer <origen> <imagen> <RAW|E01> <herramienta> <estatico 0|1> <hash_imagen|""> <carpeta> <base> <tamano>
 # Verificacion por RELECTURA del origen completo (SHA-256) frente a la imagen.
@@ -33,7 +49,8 @@ discos_hash_log() { [ -f "$1" ] && grep -oiE '\b[0-9a-f]{64}\b' -- "$1" | head -
 #    hace y se declara "transferencia no verificable".
 # En E01 el hash de la imagen es el SHA-256 de los datos guardado en el E01 (salida de ewfverify
 # -d sha256 o, en su defecto, de ewfinfo). Devuelve 0 coincide, 1 NO coincide (testigo de
-# parcial), 2 no verificada (en vivo, omitida, interrumpida o sin hash de la imagen).
+# parcial), 2 no verificada (en vivo, omitida, interrumpida o sin hash de la imagen). Un hash que no
+# termina (CTRL+C, error de lectura) es "no verificada", nunca "no coincide".
 # Deja en DR_NOTA la linea para el informe de hash.
 discos_releer() {
     local src="$1" out="$2" fmt="$3" tool="$4" estatico="$5" himg="$6" dir="$7" base="$8" size="$9" hsrc f
@@ -41,7 +58,7 @@ discos_releer() {
     if [ "$estatico" != 1 ]; then
         msg_warn "Origen en vivo y escribible: la relectura no puede coincidir. Transferencia NO verificable por relectura." "Live, writable source: a re-read cannot match. Transfer NOT verifiable by re-reading."
         log_event "Verificacion por relectura de $src NO aplicable: origen en VIVO (particiones montadas) y escribible (blockdev --getro = 0). Transferencia no verificable." "Verificacion" "NO_VERIFICADO"
-        DR_NOTA="# ESTADO: TRANSFERENCIA NO VERIFICABLE - origen en vivo y escribible; no se releyo."
+        DR_NOTA="# RELECTURA DEL ORIGEN: NO APLICABLE - origen en vivo y escribible; no se releyo."
         return 2
     fi
     if [ "$tool" = dd ]; then
@@ -62,9 +79,15 @@ discos_releer() {
             return 2
         fi
     fi
-    [ -n "$himg" ] || himg="$(sha256sum -- "$out" | cut -d' ' -f1)"
+    [ -n "$himg" ] || himg="$(sha256_de "$out")"
+    if [ -z "$himg" ]; then
+        msg_err "No se pudo calcular el SHA-256 de la imagen (error de lectura o interrumpido): queda SIN verificar." "The image SHA-256 could not be computed (read error or interrupted): it remains UNVERIFIED."
+        log_event "Verificacion por relectura de $src no realizada: el SHA-256 de la imagen $out no termino (error de lectura o interrumpido)." "Verificacion" "NO_VERIFICADO"
+        DR_NOTA="# ESTADO: NO VERIFICADO - el SHA-256 de la imagen no termino."
+        return 2
+    fi
     msg_info "Releyendo el origen $src (SHA-256)..." "Re-reading the source $src (SHA-256)..."
-    hsrc="$(sha256sum -- "$src" 2>/dev/null | cut -d' ' -f1)"
+    hsrc="$(sha256_de "$src")"
     if [ -z "$hsrc" ]; then
         msg_err "La relectura del origen no terminó (error de lectura o interrumpida)." "The source re-read did not finish (read error or interrupted)."
         log_event "Verificacion por relectura de $src FALLIDA o interrumpida: sin hash del origen. Imagen $out NO verificada." "Verificacion" "NO_VERIFICADO"
@@ -85,7 +108,7 @@ discos_releer() {
 }
 
 discos_imagen() {
-    local src op tool bin dest base out size mont vivo=0 ro rc tlog ver fmt img hsrc himg='' r estado='' htgt hmodo estatico=0 rr
+    local src op tool bin dest base out size mont vivo=0 ro rc tlog ver fmt img hsrc himg='' r estado='' htgt hmodo estatico=0 rr malos='' contraste=0
     requiere_root || return 0
     titulo "IMAGEN FISICA DE DISCO" "PHYSICAL DISK IMAGE"
     if grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; then
@@ -130,7 +153,6 @@ discos_imagen() {
     ver="$(tool_version "$bin")"
     while :; do
         pedir_destino dest "$DEFAULT_DEST" "Imagen de disco" BLOQUEAR "$src" || return 0
-        dest_inside_source "$dest" "$src" && { msg_err "Destino no válido." "Invalid destination."; continue; }
         check_free_space "$dest" "$size" "Imagen de disco" && break
         [ -n "${AMB_EOF:-}" ] && return 0
     done
@@ -138,11 +160,12 @@ discos_imagen() {
     if [ "$tool" = ewfacquire ]; then fmt=E01; else fmt='dd'; fi
     base="$(sanitize_name "$(basename "$src")")"
     while :; do
-        img="$(nombre_unico "$EVID_DIR" "$base.$fmt")"
+        img="$(prefijo_unico "$EVID_DIR" "$base").$fmt"
         preguntar img "Nombre de la imagen [$img]: " "Image name [$img]: " "$img"
         img="$(sanitize_filename "$img")"
         case "$img" in *.*) ;; *) img="$img.$fmt" ;; esac
-        if [ -e "$EVID_DIR/$img" ] || compgen -G "$EVID_DIR/${img%.*}.*" >/dev/null 2>&1; then
+        # El nombre base tiene que estar libre para TODO el grupo (imagen, segmentos, logs, informes).
+        if [ "$(prefijo_unico "$EVID_DIR" "${img%.*}")" != "${img%.*}" ]; then
             msg_err "Ya existe una imagen con ese nombre: no se sobrescribe." "An image with that name already exists: it is not overwritten."
             [ -n "${AMB_EOF:-}" ] && return 0; continue
         fi
@@ -191,7 +214,15 @@ discos_imagen() {
         r="$(tool_path ewfverify)"
         if [ -n "$r" ]; then
             acquire "Verificar_E01" "$(tool_version "$r")" "-" -- sh -c '"$1" -q -d sha256 "$2" > "$3" 2>&1' sh "$r" "$out" "$EVID_DIR/${base}_ewfverify.txt"
-            [ $? -ne 0 ] && { [ "$rc" -eq 0 ] && rc=1; log_event "ewfverify NO valida $out." "Imagen_disco" "ERROR"; }
+            if [ $? -eq 0 ]; then contraste=1
+            elif [ "${ACQ_ABORTED:-0}" = 1 ]; then
+                # Abortar la verificacion no hace mala la imagen: queda sin verificar.
+                estado=NOVERIF
+                msg_warn "Verificación con ewfverify abortada: la imagen E01 NO se ha verificado." "ewfverify check aborted: the E01 image has NOT been verified."
+                log_event "ewfverify abortado por el operador: la imagen $out NO se ha verificado." "Verificar_E01" "NO_VERIFICADO"
+            else
+                [ "$rc" -eq 0 ] && rc=1; log_event "ewfverify NO valida $out." "Imagen_disco" "ERROR"
+            fi
             seal_track "$EVID_DIR/${base}_ewfverify.txt"
         else
             # Sin ewfverify la imagen E01 no se valida: se dice y queda en el diario.
@@ -205,9 +236,13 @@ discos_imagen() {
             seal_track "$EVID_DIR/${base}_ewfinfo.txt"
         fi
     fi
-    if [ "$tool" = dc3dd ] && [ -f "$tlog" ] && grep -qiE '\b[1-9][0-9]* bad sectors? replaced' -- "$tlog"; then
-        msg_warn "dc3dd sustituyó sectores ilegibles por ceros: revise $tlog." "dc3dd replaced unreadable sectors with zeros: check $tlog."
-        log_event "dc3dd: sectores defectuosos sustituidos por ceros en $out (ver $tlog)." "Imagen_disco" "PARCIAL"
+    # Sectores ilegibles: la imagen tiene el tamano del origen y la herramienta devuelve 0, pero ahi hay
+    # ceros y no datos. No es una imagen completa.
+    case "$tool" in dc3dd|ewfacquire) malos="$(discos_sectores_malos "$tlog")" ;; esac
+    if [ -n "$malos" ]; then
+        msg_err "$tool no pudo leer $malos sectores del origen y los dejó a CERO en la imagen: revise $tlog." "$tool could not read $malos source sectors and left them as ZEROS in the image: check $tlog."
+        [ "$tool" = ewfacquire ] && msg_info "ewfacquire pone a cero el bloque entero que contiene el sector ilegible; dc3dd solo pierde los sectores ilegibles." "ewfacquire zeroes the whole block holding the unreadable sector; dc3dd only loses the unreadable sectors."
+        log_event "$tool: $malos sectores del origen ilegibles, a CERO en $out (ver $tlog). La imagen NO reproduce el origen en esos sectores." "Imagen_disco" "PARCIAL"
     fi
     # E01: se hashean TODOS los segmentos (.E01, .E02 ... .EAA ...), no solo el primero.
     if [ "$fmt" = E01 ]; then htgt="$EVID_DIR/$base"; hmodo=SEGMENTOS; else htgt="$out"; hmodo=FILE; fi
@@ -220,11 +255,18 @@ discos_imagen() {
     # Va ANTES de dar la imagen por buena: si no coincide, no es una imagen completada.
     if [ "$fmt" = dd ] && [ "$tool" != dd ]; then
         hsrc="$(discos_hash_log "$tlog")"
-        if [ -n "$hsrc" ]; then
-            himg="$(sha256sum -- "$out" | cut -d' ' -f1)"
-            if [ "$hsrc" = "$himg" ]; then
-                msg_ok "SHA-256 del origen (leído por $tool) = SHA-256 de la imagen." "Source SHA-256 (read by $tool) = image SHA-256."
-                log_event "Verificacion: SHA-256 del origen calculado por $tool durante la lectura COINCIDE con la imagen ($himg)." "Verificacion" "EXITO"
+        if ! es_sha256 "$hsrc"; then
+            log_event "Verificacion: el log de $tool ($tlog) no trae el SHA-256 de lo leido; no se puede contrastar con la imagen." "Verificacion" "NO_VERIFICADO"
+        else
+            himg="$(sha256_de "$out")"
+            if [ -z "$himg" ]; then
+                # Sin hash de la imagen no hay nada que comparar: no es "no coincide".
+                msg_warn "El SHA-256 de la imagen no terminó (interrumpido o error de lectura): el contraste con $tool queda SIN hacer." "The image SHA-256 did not finish (interrupted or read error): the check against $tool was NOT done."
+                log_event "Verificacion: el SHA-256 de la imagen $out no termino (interrumpido o error de lectura); no se contrasto con el de $tool ($hsrc)." "Verificacion" "NO_VERIFICADO"
+            elif [ "$hsrc" = "$himg" ]; then
+                contraste=1
+                msg_ok "SHA-256 de lo leído por $tool = SHA-256 de la imagen." "SHA-256 of the data read by $tool = image SHA-256."
+                log_event "Verificacion: el SHA-256 que calculo $tool durante la lectura COINCIDE con la imagen ($himg)${malos:+, con los $malos sectores ilegibles ya a cero}." "Verificacion" "EXITO"
             else
                 estado=NOVERIF
                 msg_err "El SHA-256 del origen ($hsrc) NO coincide con el de la imagen ($himg)." "Source SHA-256 ($hsrc) does NOT match the image ($himg)."
@@ -234,16 +276,23 @@ discos_imagen() {
         fi
     fi
     # Relectura del origen ANTES de dar la imagen por completada (F-11 en dd, S-04 en el resto).
-    # Si el contraste anterior ya fallo (estado NOVERIF), el testigo de parcial ya existe.
-    if [ "$estado" = NOVERIF ]; then
-        DR_NOTA=''
-    else
+    # Si el contraste anterior ya fallo (estado NOVERIF), el testigo de parcial ya existe. Con sectores
+    # ilegibles releer no sirve: la relectura se pararia en el primero.
+    DR_NOTA=''
+    if [ -n "$malos" ]; then
+        mark_partial "$EVID_DIR" "$base" "$tool" "0, con $malos sectores ilegibles del origen a cero" "$src" "$size"
+        [ "$estado" = NOVERIF ] || estado=PARCIAL
+        DR_NOTA="# ESTADO: PARCIAL - $malos sectores del origen no se pudieron leer y estan a cero en la imagen; no se releyo el origen."
+    elif [ "$estado" != NOVERIF ]; then
         discos_releer "$src" "$out" "$fmt" "$tool" "$estatico" "$himg" "$EVID_DIR" "$base" "$size"; rr=$?
-        # dd no tiene otra verificacion: sin relectura coincidente la imagen queda NO verificada.
-        { [ "$rr" = 1 ] || { [ "$rr" = 2 ] && [ "$tool" = dd ]; }; } && estado=NOVERIF
+        # Sin relectura coincidente solo vale el contraste ya hecho (hash de la herramienta o ewfverify);
+        # dd no tiene ninguno.
+        { [ "$rr" = 1 ] || { [ "$rr" = 2 ] && [ "$contraste" = 0 ]; }; } && estado=NOVERIF
     fi
     if [ -z "$estado" ]; then
         msg_ok "Imagen completada: $out" "Image completed: $out"
+    elif [ "$estado" = PARCIAL ]; then
+        msg_warn "Imagen generada con sectores ilegibles, NO es una copia completa del origen: $out" "Image created with unreadable sectors, NOT a complete copy of the source: $out"
     else
         msg_warn "Imagen generada pero NO verificada: $out" "Image created but NOT verified: $out"
     fi
@@ -265,25 +314,32 @@ discos_ruta_esc() {
     __s="${__s//\\/\\\\}"; __s="${__s//$'\t'/\\t}"; __s="${__s//$'\n'/\\n}"; __s="${__s//$'\r'/\\r}"
     printf -v "$1" '%s' "$__s"
 }
-# discos_lista_sha256 <carpeta>: lista de los archivos regulares de la carpeta.
+# discos_lista_sha256 <carpeta>: lista de los archivos regulares de la carpeta. Devuelve distinto de 0
+# si no se recorrio entera (CTRL+C, carpeta ilegible): una lista cortada no sirve para comparar.
 discos_lista_sha256() {
     local dir="$1" motor sz p e h
+    local -a ps
     motor="$(tool_path sha256sum)"
     find "$dir" -type f -printf '%s\0%P\0' 2>/dev/null | while IFS= read -r -d '' sz && IFS= read -r -d '' p; do
-        if h="$("$motor" < "$dir/$p" 2>/dev/null)" && [ -n "$h" ]; then h="${h%% *}"; else h=ILEGIBLE; fi
+        if h="$({ "$motor" < "$dir/$p"; } 2>/dev/null)" && [ -n "$h" ]; then h="${h%% *}"; else h=ILEGIBLE; fi
         discos_ruta_esc e "$p"
         printf '%s\t%s\t%s\n' "$e" "$sz" "$h"
     done | LC_ALL=C sort
+    ps=("${PIPESTATUS[@]}")
+    [ "${ps[0]}" -eq 0 ] && [ "${ps[1]}" -eq 0 ] && [ "${ps[2]}" -eq 0 ]
 }
 # discos_lista_tar <archivo.tar>: la misma lista del CONTENIDO del tar. tar --to-command pasa
 # cada archivo regular a una orden sin extraer nada a disco; la orden va en una variable de
 # entorno (dash, /bin/sh de Debian, descarta las funciones exportadas de bash).
 discos_lista_tar() {
+    local -a ps
     AMB_SHA256="$(tool_path sha256sum)" AMB_TAR_SH="$(declare -f discos_ruta_esc)"'
         if h="$("$AMB_SHA256")" && [ -n "$h" ]; then h="${h%% *}"; else h=ILEGIBLE; fi
         discos_ruta_esc e "${TAR_FILENAME#./}"
         printf "%s\t%s\t%s\n" "$e" "$TAR_SIZE" "$h"' \
         "$(tool_path tar)" -xf "$1" --to-command='bash -c "$AMB_TAR_SH"' 2>/dev/null | LC_ALL=C sort
+    ps=("${PIPESTATUS[@]}")
+    [ "${ps[0]}" -eq 0 ] && [ "${ps[1]}" -eq 0 ]
 }
 # discos_comparar <lista_origen> <lista_copia> <informe>: compara por ruta, bytes y SHA-256,
 # anade cada diferencia al informe e imprime "origen iguales distintos faltan sobran ilegibles".
@@ -307,7 +363,7 @@ discos_comparar() {
 
 # shellcheck disable=SC2034  # HE_REP lo lee amb_cierre_senal (ambardfir.sh)
 discos_copia_logica() {
-    local src dest name out rc rs tool listado lo lc cmp n_o=0 ig=0 di=0 fa=0 so=0 il=0
+    local src dest name out rc rs tool listado lo lc cmp cortada='' est tam n_o=0 ig=0 di=0 fa=0 so=0 il=0
     titulo "COPIA LÓGICA DE CARPETA" "LOGICAL FOLDER COPY"
     while :; do
         preguntar src "Carpeta de origen (0=volver): " "Source folder (0=back): "
@@ -318,16 +374,13 @@ discos_copia_logica() {
     done
     src="$(realpath -- "$src")"
     while :; do
-        pedir_destino dest "$DEFAULT_DEST" "Copia logica" AVISAR "$src" || return 0
-        if dest_inside_source "$dest" "$src"; then
-            msg_err "El destino está dentro del origen: la copia se copiaría a sí misma." "The destination is inside the source: the copy would copy itself."
-            log_event "Copia logica: destino $dest dentro del origen $src. Rechazado." ; [ -n "${AMB_EOF:-}" ] && return 0; continue
-        fi
+        pedir_destino dest "$DEFAULT_DEST" "Copia logica" AVISAR "$src" NO_DENTRO || return 0
         check_free_space "$dest" "$(du -sb -- "$src" 2>/dev/null | cut -f1)" "Copia logica" && break
         [ -n "${AMB_EOF:-}" ] && return 0
     done
     abrir_evidencia "$dest" "Copia_logica" || return 0
-    name="$(nombre_unico "$EVID_DIR" "$(sanitize_name "$(basename "$src")")")"
+    # Nombre libre para todo el grupo (copia, listas, comparacion y logs).
+    name="$(prefijo_unico "$EVID_DIR" "$(sanitize_name "$(basename "$src")")")"
     out="$EVID_DIR/$name"
     # Listado de metadatos del ORIGEN antes de copiar (las fechas de acceso pueden cambiar al leer).
     listado="$EVID_DIR/${name}_listado_origen.txt"
@@ -344,7 +397,8 @@ discos_copia_logica() {
         printf '# SHA-256 de los archivos regulares del ORIGEN %s, ANTES de copiar (UTC %s)\n' "$src" "$(utcnow)"
         printf '# Formato: ruta_relativa<TAB>bytes<TAB>sha256 (ILEGIBLE si no se pudo leer; \\ \\t \\n \\r escapados en la ruta)\n'
     } > "$lo"
-    HE_REP="$lo"; discos_lista_sha256 "$src" >> "$lo"; HE_REP=''
+    HE_REP="$lo"; discos_lista_sha256 "$src" >> "$lo" || cortada=origen; HE_REP=''
+    [ -n "$cortada" ] && printf '# INCOMPLETA: no se recorrio todo el origen (interrumpido, o carpetas que no se pudieron leer).\n' >> "$lo"
     seal_track "$lo"
     log_event "Copia logica de $src: SHA-256 de $(grep -c $'\t' -- "$lo") archivos regulares del origen calculado ANTES de copiar ($lo)."
     rs="$(tool_path rsync)"
@@ -375,31 +429,49 @@ discos_copia_logica() {
     } > "$lc"
     HE_REP="$lc"
     if [ -d "$out" ]; then discos_lista_sha256 "$out" >> "$lc"; else discos_lista_tar "$out" >> "$lc"; fi
+    if [ $? -ne 0 ]; then
+        cortada="${cortada:+$cortada y }copia"
+        printf '# INCOMPLETA: no se recorrio toda la copia (interrumpido o error de lectura).\n' >> "$lc"
+    fi
     HE_REP=''
     seal_track "$lc"
     printf '# Comparacion por ruta, bytes y SHA-256: %s (origen) frente a %s (copia), UTC %s\n' "$lo" "$lc" "$(utcnow)" > "$cmp"
     read -r n_o ig di fa so il < <(discos_comparar "$lo" "$lc" "$cmp")
     printf '# Resultado: %s archivos en el origen; %s coinciden; %s distintos; %s faltan en la copia; %s sobran en la copia; %s ilegibles en el origen.\n' "$n_o" "$ig" "$di" "$fa" "$so" "$il" >> "$cmp"
+    [ -n "$cortada" ] && printf '# SIN VERIFICAR: la lista SHA-256 de %s esta incompleta; el recuento de arriba no vale para todo el origen.\n' "$cortada" >> "$cmp"
     seal_track "$cmp"
-    # COMPLETA solo con codigo 0 y TODOS los archivos del origen iguales en la copia (y nada de mas).
-    if [ "$rc" -eq 0 ] && [ "$ig" -eq "$n_o" ] && [ $((di + fa + so + il)) -eq 0 ]; then
+    # COMPLETA solo con codigo 0, las dos listas enteras y TODOS los archivos del origen iguales en la
+    # copia (y nada de mas).
+    if [ "$rc" -eq 0 ] && [ -z "$cortada" ] && [ "$ig" -eq "$n_o" ] && [ $((di + fa + so + il)) -eq 0 ]; then
+        [ "$n_o" -eq 0 ] && msg_warn "El origen no tiene ningún archivo regular: no hay contenido que verificar." "The source has no regular files: there is no content to verify."
         msg_ok "Copia COMPLETA y verificada: los $n_o archivos coinciden con el origen (SHA-256): $out" "Copy COMPLETE and verified: all $n_o files match the source (SHA-256): $out"
         log_event "Copia logica de $src COMPLETA: los $n_o archivos regulares del origen coinciden en ruta, tamano y SHA-256 con la copia $out ($cmp)." "Copia_logica" "COMPLETA"
         if [ -d "$out" ]; then hash_evidence "$out" DIR "$out.hash.txt" "Copia_logica"; else hash_evidence "$out" FILE "$out.hash.txt" "Copia_logica"; fi
     else
         # rsync 23/24 (tar 1/2): archivos no legibles o desaparecidos; o la copia no coincide con el origen.
-        [ "$rc" -ne 0 ] && msg_warn "$tool terminó con el código $rc. Revise ${name}_errores.log." "$tool exited with code $rc. Check ${name}_errores.log."
-        msg_warn "Copia PARCIAL: $n_o archivos en el origen, $ig coinciden, $di distintos, $fa faltan, $so sobran, $il ilegibles. Detalle: $cmp" "PARTIAL copy: $n_o source files, $ig match, $di differ, $fa missing, $so extra, $il unreadable. Details: $cmp"
-        log_event "Copia logica de $src con $tool PARCIAL (codigo $rc): $n_o archivos regulares en el origen; $ig coinciden, $di distintos, $fa faltan en la copia, $so sobran en la copia, $il ilegibles en el origen. Detalle en $cmp." "Copia_logica" "PARCIAL"
-        mark_partial "$EVID_DIR" "$name" "$tool" "$rc$([ "$rc" -eq 0 ] && printf ', pero la copia no coincide con el SHA-256 del origen')" "$src" "$(du -sb -- "$src" 2>/dev/null | cut -f1)"
-        if [ -d "$out" ]; then hash_evidence "$out" DIR "$out.hash.txt" "Copia_logica" PARCIAL; else hash_evidence "$out" FILE "$out.hash.txt" "Copia_logica" PARCIAL; fi
+        # Con una lista cortada, "faltan" y "sobran" pueden deberse solo al corte: si nada sale distinto,
+        # la copia esta SIN VERIFICAR, no parcial.
+        tam="$(du -sb -- "$src" 2>/dev/null | cut -f1)"
+        if [ -n "$cortada" ] && [ "$rc" -eq 0 ] && [ $((di + il)) -eq 0 ]; then
+            est=NOVERIF
+            msg_err "La lista SHA-256 de $cortada quedó incompleta: la copia NO se ha podido verificar entera." "The SHA-256 list of $cortada is incomplete: the copy could NOT be fully verified."
+            log_event "Copia logica de $src con $tool SIN VERIFICAR: la lista SHA-256 de $cortada quedo incompleta (interrumpida o con carpetas ilegibles). Coinciden $ig archivos; del resto no se puede decir nada. Detalle en $cmp." "Copia_logica" "NO_VERIFICADO"
+            mark_partial "$EVID_DIR" "$name" "$tool" "0, pero la copia no se pudo verificar entera" "$src" "$tam"
+        else
+            est=PARCIAL
+            [ "$rc" -ne 0 ] && msg_warn "$tool terminó con el código $rc. Revise ${name}_errores.log." "$tool exited with code $rc. Check ${name}_errores.log."
+            msg_warn "Copia PARCIAL: $n_o archivos en el origen, $ig coinciden, $di distintos, $fa faltan, $so sobran, $il ilegibles. Detalle: $cmp" "PARTIAL copy: $n_o source files, $ig match, $di differ, $fa missing, $so extra, $il unreadable. Details: $cmp"
+            log_event "Copia logica de $src con $tool PARCIAL (codigo $rc): $n_o archivos regulares en el origen; $ig coinciden, $di distintos, $fa faltan en la copia, $so sobran en la copia, $il ilegibles en el origen.${cortada:+ La lista SHA-256 de $cortada esta incompleta.} Detalle en $cmp." "Copia_logica" "PARCIAL"
+            mark_partial "$EVID_DIR" "$name" "$tool" "$rc$([ "$rc" -eq 0 ] && printf ', pero la copia no coincide con el SHA-256 del origen')" "$src" "$tam"
+        fi
+        if [ -d "$out" ]; then hash_evidence "$out" DIR "$out.hash.txt" "Copia_logica" "$est"; else hash_evidence "$out" FILE "$out.hash.txt" "Copia_logica" "$est"; fi
     fi
     pausa
     cerrar_evidencia "Copia logica"
 }
 
 discos_cifrado() {
-    local dest rep d t blk cs
+    local dest rep d t blk cs n=0
     titulo "COMPROBACIÓN DE CIFRADO" "ENCRYPTION CHECK"
     blk="$(tool_path blkid)"; cs="$(tool_path cryptsetup)"
     [ -z "$blk" ] && { msg_err "blkid no disponible." "blkid not available."; pausa; return 0; }
@@ -411,6 +483,7 @@ discos_cifrado() {
         printf 'Detecta cabeceras conocidas (LUKS, BitLocker, APFS/FileVault). VeraCrypt/TrueCrypt NO\n'
         printf 'tienen cabecera reconocible: un volumen sin sistema de archivos puede ser uno de ellos.\n\n'
         while IFS= read -r d; do
+            n=$((n + 1))
             t="$("$blk" -p -o value -s TYPE -- "$d" 2>/dev/null)"
             case "$t" in
                 crypto_LUKS) printf '%s: LUKS%s\n' "$d" "$([ -n "$cs" ] && "$cs" luksDump -- "$d" 2>/dev/null | awk '/^Version:/{print " version "$2}')" ;;
@@ -420,6 +493,7 @@ discos_cifrado() {
                 *) printf '%s: %s\n' "$d" "$t" ;;
             esac
         done < <(lsblk -nrpo NAME 2>/dev/null)
+        [ "$n" -gt 0 ] || printf 'NO COMPROBADO: lsblk no esta disponible o no devolvio ningun dispositivo. Este informe NO dice que no haya cifrado.\n'
         printf '\nVolumenes cifrados ABIERTOS ahora (mapeos dm-crypt; sus datos estan accesibles en claro):\n'
         lsblk -nrpo NAME,TYPE,MOUNTPOINT 2>/dev/null | awk '$2=="crypt"{print "  "$0; f=1} END{if(!f) print "  ninguno"}'
         printf '\nSi hay un volumen cifrado abierto, adquiera su contenido (copia logica o imagen del\n'
@@ -427,7 +501,11 @@ discos_cifrado() {
     } > "$rep"
     cat -- "$rep"
     seal_track "$rep"
-    log_event "Comprobacion de cifrado registrada en $rep."
+    if [ "$n" -gt 0 ]; then log_event "Comprobacion de cifrado registrada en $rep ($n dispositivos)."
+    else
+        msg_err "No se pudo enumerar ningún dispositivo (lsblk): el cifrado NO se ha comprobado." "No device could be listed (lsblk): encryption has NOT been checked."
+        log_event "Comprobacion de cifrado NO realizada: lsblk no devolvio ningun dispositivo ($rep)." "Cifrado" "NO_VERIFICADO"
+    fi
     hash_evidence "$rep" FILE "$rep.hash.txt" "Cifrado"
     pausa
     cerrar_evidencia "Comprobacion de cifrado"

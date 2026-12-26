@@ -421,3 +421,17 @@ test_funcional.sh rc=0 |  Resultado: 54 pasan, 0 fallan  (sistema: Arch Linux; b
 test_interrupcion.sh rc=0 |  Resultado: 4 pasan, 0 fallan
 ### Test-SellosCruzados.ps1 -Distro Debian
 Resultado: 9 pasan, 0 fallan (distro Debian)
+
+## Repeticion del 26/12/2026 (v3.1.2)
+# En WSL 1: la virtualizacion estaba apagada en la BIOS y WSL 2 no arrancaba. Debian, Ubuntu, Fedora y Arch, y los dispositivos loop, sin repetir.
+### Oracle Linux 7.9 (bash 4.2.46)
+test_estatico.sh rc=0 |  Resultado: 7 pasan, 0 fallan
+test_funcional.sh rc=0 |  Resultado: 68 pasan, 0 fallan  (sistema: Oracle Linux Server 7.9; bash 4.2.46(2)-release)
+test_interrupcion.sh rc=1 |  Resultado: 0 pasan, 4 fallan. No vale como prueba: en WSL 1 el "script" de util-linux 2.23 no entrega el CTRL+C (igual con el codigo anterior).
+### Oracle Linux 9.5 (bash 5.1.8)
+test_estatico.sh rc=0 |  Resultado: 7 pasan, 0 fallan
+test_funcional.sh rc=0 |  Resultado: 68 pasan, 0 fallan  (sistema: Oracle Linux Server 9.5; bash 5.1.8(1)-release)
+test_interrupcion.sh rc=0 |  Resultado: 5 pasan, 0 fallan
+test_interrupcion.sh con el bash 4.2.46 de la 7.9, en la 9.5 |  Resultado: 5 pasan, 0 fallan
+### Test-SellosCruzados.ps1 contra Oracle Linux 9.5
+Resultado: 9 pasan, 0 fallan

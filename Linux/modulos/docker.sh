@@ -25,7 +25,8 @@ docker_elegir() {
     "$DK" ps -a --format '{{.ID}}  {{.Names}}  {{.Image}}  {{.Status}}' 2>&1
     preguntar __c "ID o nombre del contenedor (0=volver): " "Container ID or name (0=back): "
     [ "$__c" = 0 ] || [ -z "$__c" ] && return 1
-    __id="$("$DK" inspect --format '{{.Id}}' -- "$__c" 2>/dev/null)"
+    # --type container: "inspect" a secas tambien acepta el nombre de una imagen o de un volumen.
+    __id="$("$DK" inspect --type container --format '{{.Id}}' -- "$__c" 2>/dev/null)"
     [ -z "$__id" ] && { msg_err "No existe el contenedor $__c." "Container $__c does not exist."; pausa; return 1; }
     printf -v "$__v" '%s' "$__id"
 }
@@ -44,17 +45,37 @@ docker_metadatos() {
     log_event "Metadatos del contenedor $id (inspect, logs, diff, procesos, imagen) en $EVID_DIR."
 }
 
+# docker_reanudar: quita la pausa que puso docker_exportar. Tambien la llama amb_cierre_senal: cerrar el
+# terminal a mitad de una exportacion no puede dejar congelado el contenedor del sistema analizado.
+docker_reanudar() {
+    local id="${DK_PAUSA_ID:-}"
+    [ -n "$id" ] || return 0
+    DK_PAUSA_ID=''
+    if "$DK" unpause -- "$id" >/dev/null 2>&1; then log_event "Contenedor $id REANUDADO."; return 0; fi
+    msg_err "NO se pudo reanudar el contenedor: sigue EN PAUSA. Ejecute: $(basename "$DK") unpause ${id:0:12}" "The container could NOT be resumed: it is still PAUSED. Run: $(basename "$DK") unpause ${id:0:12}"
+    log_event "Contenedor $id: unpause FALLO; el contenedor puede seguir EN PAUSA. Hay que reanudarlo a mano." "Exportar_contenedor" "ERROR"
+}
+
 docker_exportar() {
     local id="$1" out rc estado
     estado="$("$DK" inspect --format '{{.State.Status}}' -- "$id" 2>/dev/null)"
     if [ "$estado" = running ]; then
         msg_warn "El contenedor está EN EJECUCIÓN: la exportación no es una instantánea consistente." "The container is RUNNING: the export is not a consistent snapshot."
-        confirmar "¿Pausar el contenedor durante la exportación? (docker pause; no lo detiene)" "Pause the container during the export? (docker pause; does not stop it)" && {
-            "$DK" pause -- "$id" >/dev/null 2>&1 && DK_PAUSADO=1 && log_event "Contenedor $id PAUSADO (cgroup freezer) para la exportacion."; }
+        if confirmar "¿Pausar el contenedor durante la exportación? (docker pause; no lo detiene)" "Pause the container during the export? (docker pause; does not stop it)"; then
+            # Se apunta ANTES de pausar: si el terminal se cierra justo ahora, tambien se reanuda.
+            DK_PAUSA_ID="$id"
+            if "$DK" pause -- "$id" >/dev/null 2>&1; then
+                log_event "Contenedor $id PAUSADO (cgroup freezer) para la exportacion."
+            else
+                DK_PAUSA_ID=''
+                msg_warn "No se pudo pausar: la exportación se hace con el contenedor EN EJECUCIÓN." "Could not pause it: the export runs with the container RUNNING."
+                log_event "Contenedor $id: no se pudo pausar; se exporta EN EJECUCION (no es una instantanea consistente)." "Exportar_contenedor" "AVISO"
+            fi
+        fi
     fi
     out="$EVID_DIR/$(nombre_unico "$EVID_DIR" "${id:0:12}_fs.tar")"
     acquire "Exportar_contenedor" "$(tool_version "$DK")" "$EVID_DIR/exportar_errores.log" -- "$DK" export -o "$out" -- "$id"; rc=$?
-    if [ "${DK_PAUSADO:-0}" = 1 ]; then "$DK" unpause -- "$id" >/dev/null 2>&1 && log_event "Contenedor $id REANUDADO."; DK_PAUSADO=0; fi
+    docker_reanudar
     if [ "$rc" -ne 0 ] || [ ! -s "$out" ]; then
         log_event "Exportacion del contenedor $id FALLIDA (codigo $rc)." "Exportar_contenedor" "ERROR"
         # Un tar a medias (abortado o con error) queda documentado con su testigo.

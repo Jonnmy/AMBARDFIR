@@ -84,10 +84,14 @@ controlar() { # se ejecuta en segundo plano; escribe "E <error>" y "V <timeout> 
         m=0; while [ "$m" -lt 50 ] && [ "$(contar 'Abortar')" -le "$n" ]; do sleep 0.2; m=$((m + 1)); done
         [ "$(contar 'Abortar')" -gt "$n" ] || { echo "E CTRL+C $i no pidio confirmacion"; break; }
         { vivo "$p1" && vivo "$p2"; } || echo "E la herramienta murio al pulsar CTRL+C $i (antes de confirmar)"
-        printf '%s\r' "$r" >&3
-        if [ "$r" = N ]; then
+        # NN: antes de contestar N se pulsa CTRL+C otra vez, con la pregunta abierta.
+        m="$(contar 'Abortar')"
+        if [ "$r" = NN ]; then sleep 0.5; printf '\003' >&3; sleep 0.5; fi
+        printf '%s\r' "${r:0:1}" >&3
+        if [ "$r" != S ]; then
             esperar 'Se contin' 10 || echo "E no informo de que continua"
             sleep 0.5
+            [ "$(contar 'Abortar')" -eq "$m" ] || echo "E volvio a preguntar por un CTRL+C ya contestado"
             { vivo "$p1" && vivo "$p2"; } || echo "E la herramienta no siguio tras responder N"
         fi
     done
@@ -126,5 +130,6 @@ escenario 'I-01 CTRL+C + N: la herramienta sigue y acaba con su codigo real (mod
 escenario 'I-02 CTRL+C + N, CTRL+C + S: aborta, mata el grupo (hijo y nieto), rc=2, ABORTADO (modo detectado)' normal 300 N S
 escenario 'I-03 CTRL+C + N: sigue y acaba (modo util-linux antiguo, set -m)' antiguo 4 N
 escenario 'I-04 CTRL+C + S: aborta y mata el grupo (modo util-linux antiguo, set -m)' antiguo 300 S
+escenario 'I-05 CTRL+C, otro CTRL+C con la pregunta abierta y N: no vuelve a preguntar y acaba con su codigo real' normal 6 NN
 printf '\nResultado: %s pasan, %s fallan\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

@@ -36,14 +36,18 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
 4. **Plataforma.** La versión de Windows adquiere hosts Windows. Para hosts Linux existe desde la
    v3.1 una versión aparte, `Linux/ambardfir.sh` ([LINUX.md](LINUX.md)). Compatibilidad probada de
    cada una en [REQUISITOS.md](REQUISITOS.md) y [LINUX.md](LINUX.md).
-5. **Ejecuciones reales en Windows.** Entre el 25 y el 28/11/2026 se ejecutaron en el equipo del autor, elevado,
-   el volcado de RAM, el bloqueo de escritura, imágenes dc3dd y E01 de un USB, copia lógica,
-   evaluación de cifrado, KAPE y el sellado (resultados en INFORME_PRUEBAS §5). El 20 y el 21/12/2026
-   se probaron en real, sin elevar y luego elevado, VirtualBox (disco y clon completo de una VM de
-   prueba), ADB contra el emulador de Android y la copia lógica verificada (INFORME_PRUEBAS §5.3).
-   Siguen **sin adquisición real en Windows** VMware, Hyper-V, QEMU y Docker: Docker Desktop no
-   arrancaba en el equipo. La prueba F-27 ejecuta `qemu-img` real sobre discos sintéticos cuando
-   está instalado, pero eso no es adquirir una VM.
+5. **Ejecuciones reales en Windows.** Todas en el equipo del autor y sobre objetivos de prueba
+   (INFORME_PRUEBAS §5):
+   - 25–28/11/2026: volcado de RAM, bloqueo de escritura, imágenes dc3dd y E01 de un USB, copia
+     lógica, evaluación de cifrado, KAPE y sellado;
+   - 13/12/2026: VMware Workstation, Hyper-V, VirtualBox, Docker Desktop y CTRL+C. Salieron fallos en
+     casi todos los módulos;
+   - 20–22/12/2026: VirtualBox, ADB contra el emulador de Android y copia lógica verificada;
+   - 26/12/2026: dc3dd, dd, ewfacquire y FTK Imager sobre un disco virtual, y el bloqueo del destino.
+
+   Los arreglos de VMware, Hyper-V, Docker, ADB y VirtualBox que entraron en la v3.1.2 **no se han
+   repetido en real**: solo tienen pruebas con herramientas simuladas o con archivos sintéticos. La
+   conversión de QEMU se prueba con el `qemu-img` real, pero sobre discos sintéticos.
 
 ## Adquisición en vivo
 
@@ -52,13 +56,17 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
    comprueba que la RAM visible cabe en el destino antes de cargar el driver (S-06). (Desde v3.1 un volcado con código de error de la herramienta se
    registra como posiblemente INCOMPLETO, no como completado: R-F08 corregido.)
 7. **Destino en el mismo volumen**: advertencia con confirmación registrada (decisión de diseño),
-   salvo en imagen de disco, donde se **bloquea**. La comparación es por letra de unidad; desde v3.1 un recurso UNC
-   que apunta al propio equipo (`\\localhost`, `\\<nombre del equipo>`, `\\?\C:\`, recursos compartidos
-   locales) se resuelve a su letra y también se avisa. Desde el 13/12/2026, en la imagen de disco ese
-   UNC se compara como una ruta local y se **bloquea** si cae en el disco de origen; si no se puede
-   resolver, también se bloquea (N2). No se detecta un alias DNS ni una IP de red del
-   propio equipo (R-F11, corregido en parte). Un destino **dentro de la carpeta de origen**
-   en copia lógica sí se bloquea desde v3.1 (R-F05 corregido).
+   salvo en imagen de disco, donde se **bloquea**. Desde la v3.1.2 no se compara la letra de unidad,
+   sino el volumen y el disco donde acabaría el archivo: se siguen `subst`, las uniones NTFS, los
+   recursos compartidos del propio equipo (por nombre, IP, `127.x`, `localhost.` o `::1`) y los
+   discos virtuales montados (`.vhd`, `.vhdx`), hasta el disco que guarda su archivo (N2 y R-F11
+   corregidos). También se bloquea un destino **dentro de la carpeta de origen** en la copia lógica
+   (R-F05) y dentro de la carpeta de la VM.
+   - Si no se puede saber si un servidor es este mismo equipo, o dónde está el archivo de un disco
+     virtual, lo confirma el operador y queda en el diario.
+   - No se siguen los Espacios de almacenamiento ni discos virtuales montados por otros programas.
+   - Sin PowerShell se vuelve a comparar solo por letra.
+   - Si el origen es una partición, solo se bloquea esa partición, no el resto del disco.
 8. **Orden de volatilidad**: la imagen de disco, KAPE y la copia lógica avisan (sin bloquear) si no
    hubo volcado de RAM previo en la sesión; Docker y ADB no, porque la memoria de un contenedor o de un
    teléfono no es adquirible con esta herramienta. (F-16 corregido)
@@ -74,7 +82,9 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
     archivo que cambie entre la lista y la copia sale como distinto (es lo correcto en un sistema en
     vivo). robocopy usa `/DCOPY:DAT /XJ` y, con permisos de administrador, `/B` y `/COPYALL`; sin
     ellos no puede leer los archivos protegidos por ACL y lo deja en el diario. Los archivos
-    bloqueados por el sistema siguen sin copiarse (`/R:1 /W:1`). (F-05, F-06, F-04, R-F06 y R-F07
+    bloqueados por el sistema siguen sin copiarse (`/R:1 /W:1`). El log de robocopy usa la página de
+    códigos de la consola y una `ñ` puede verse como otro signo; en las listas SHA-256 los nombres salen
+    bien. (F-05, F-06, F-04, R-F06 y R-F07
     corregidos)
 11. **KAPE**: es triaje, no adquisición completa. En los ConsoleLog de prueba del autor, KapeTriage
     terminó sin fase de copia; no se presentan como logrados MFT, USN, Prefetch o SRUM. No se registra
@@ -99,8 +109,11 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
     testigo `_PARCIAL_<fecha>.txt` (RR-08), y desde el 13/12/2026 un reintento usa una carpeta y un nombre
     nuevos con sufijo UTC, así que ni la salida parcial ni el log de dc3dd del intento fallido se
     sobrescriben (N11). Tampoco se muestra "finalizado correctamente" si la imagen está vacía,
-    no existe o no tiene el tamaño del origen (N4).
+    no existe o no tiene el tamaño del origen (N4). Desde la v3.1.2 los sectores que dc3dd o
+    ewfacquire no pudieron leer dejan la imagen PARCIAL. dc3dd cuenta zonas de error, no sectores: la
+    cifra es un mínimo.
 13. **Bloqueo de escritura por software** (`Set-Disk -IsReadOnly`): mitigación, no bloqueador físico;
+    desde la v3.1.2 no deja bloquear el disco desde el que corre Windows;
     no cubre escrituras previas al bloqueo, no se vincula a la adquisición y el atributo persiste al
     salir (hay que desbloquear manualmente). (F-08) **Medido en el equipo real (28/11/2026)**: con el
     USB marcado por el menú 7, Windows rechazó una escritura ("El medio está protegido contra
@@ -119,7 +132,9 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
     completo y compara su SHA-256 con el de la imagen (si el origen está en vivo y es escribible,
     la transferencia queda como no verificable). Sigue sin `conv=noerror` a propósito: ante un error
     de lectura dd se para y la imagen queda incompleta (y marcada), en vez de rellenar con ceros sin
-    avisar. Para discos con sectores dañados, mejor dc3dd. (F-11 corregido)
+    avisar. El `dd.exe` incluido devuelve código 0 aunque se corte a la mitad: lo que lo descubre es
+    la comparación de tamaños (v3.1.2). Para discos con sectores dañados, mejor dc3dd. (F-11
+    corregido)
 16. **Informe de hash en modo carpeta**: desde v3.1 se compara el número de archivos con el de
     hashes y se marca INCOMPLETO si no coinciden; con varias máscaras separadas por comas no se
     compara. (W-18 corregido para patrón único)
@@ -133,7 +148,16 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
     existente recibe un sufijo con marca UTC, y los informes de QEMU llevan el nombre de su
     conversión. (S-05, R-F09, R3-04, R3-14 corregidos)
 18. VMware y VirtualBox: si la carpeta de la VM ya contiene una adquisición, la nueva se guarda en
-    una carpeta con sufijo UTC, como ya hacía Hyper-V. (R-F09 corregido)
+    una carpeta con sufijo UTC, como ya hacía Hyper-V. (R-F09 corregido) En los clones, los discos
+    que están fuera de la carpeta de la VM se copian en `Discos_Externos`; un disco físico o un
+    archivo que falta se anota y el clon queda INCOMPLETO. De esos archivos externos se calcula el
+    hash de la copia, pero contra el original solo se compara el tamaño.
+
+    VMware: los `.vmx` y los descriptores los lee `vm_meta.ps1`. Sin PowerShell se usa `findstr`, que
+    no encuentra las rutas con tildes. Una VM con el archivo de candado y sin `vmrun` se muestra como
+    "con candado": no se puede saber si está encendida.
+    Hyper-V: dos VMs con el mismo nombre no se pueden adquirir, porque sus órdenes van por nombre;
+    hay que cambiarle el nombre a una.
 19. **Espacio libre**: QEMU y VMware en caliente comparan el tamaño virtual (`qemu-img info`) con el
     espacio libre del destino y piden confirmación si no cabe. Los clones completos y las copias de
     discos de VirtualBox/Hyper-V **no** lo comprueban. (S-06 corregido parcialmente)
@@ -157,16 +181,19 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
 
 22. Docker: `export`, `cp`, `inspect`, `exec`. No hay `docker logs` ni `docker save`; `docker exec`
     altera el contenedor y está declarado. No se volcaba memoria de contenedores.
-23. ADB: extracción lógica; sin aislamiento de red del dispositivo; se hashea el `.7z`, no el árbol
-    extraído. Las correcciones S-20/S-21 se verificaron por análisis de argumentos, no contra un
-    dispositivo ni un daemon Docker reales. (F-17) ADB se probó en real el 20–21/12/2026 contra el
-    emulador de Android, no contra un teléfono. Un `adb pull` que acaba bien sin copiar nada (por
-    ejemplo `/data` sin root) queda como AVISO y no genera contenedor. Docker sigue sin prueba real
-    en Windows.
+23. ADB: extracción lógica; sin aislamiento de red del dispositivo (F-17). Se hashea el `.7z`; si no
+    está `7zr.exe`, se hashea el árbol extraído. Se probó en real contra el emulador de Android, no
+    contra un teléfono. Un `adb pull` que acaba bien sin copiar nada (por ejemplo `/data` sin root)
+    queda como AVISO y no genera contenedor. `adb` se salta con código 0 las carpetas que no puede
+    leer; desde la v3.1.2 se compara con la lista de archivos del teléfono y la copia queda PARCIAL.
+    Los enlaces simbólicos se cuentan aparte: según la versión, `adb` los omite o copia su destino.
+24. **CTRL+C y CTRL+BREAK**: CTRL+C se puede aislar y pide confirmación. CTRL+BREAK no: Windows se lo
+    entrega también a la herramienta y la corta. Desde la v3.1.2 queda como interrumpida y parcial;
+    antes constaba como completada.
 
 ## Compatibilidad y entorno
 
-24. **Versiones de PowerShell** (compatibilidad **teórica, no probada** por debajo de 5.1, que es la
+25. **Versiones de PowerShell** (compatibilidad **teórica, no probada** por debajo de 5.1, que es la
     única disponible en el equipo de pruebas):
     - orquestador, wrapper, lanzador y sellado: PowerShell 2.0+ (se retiró `var` del C# de Add-Type);
     - Evaluación Previa (`PreAdquisicion-Cifrado.ps1`): PowerShell 3.0+ (el menú lo comprueba);
@@ -175,14 +202,14 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
     Ambos scripts declaran ahora su versión mínima con `#Requires`. La prueba estática P-05 comprueba que los scripts declarados para PS 2.0 no usan
     construcciones posteriores; no sustituye a una ejecución real en PS 2.0, que ya no puede
     instalarse en Windows 11. (W-17, W-19, R3-12)
-25. Sin PowerShell ni WMIC, las marcas de tiempo son hora local sin zona (etiquetadas como tal);
+26. Sin PowerShell ni WMIC, las marcas de tiempo son hora local sin zona (etiquetadas como tal);
     desde v3.1 las compactas ya no contienen caracteres inválidos para nombres de archivo. (R-10 corregido)
-26. Duraciones: el diario y el registro de comandos usan marcas ISO con fecha (exactas también por
+27. Duraciones: el diario y el registro de comandos usan marcas ISO con fecha (exactas también por
     encima de 24 h). (R-13 corregido)
-27. La prueba de escritura de registros cubre la carpeta `Logs` inicial y la del caso. Desde el
+28. La prueba de escritura de registros cubre la carpeta `Logs` inicial y la del caso. Desde el
     13/12/2026 (Windows) y el 20/12/2026 (Linux), si una escritura del diario falla después, se
     avisa una vez por archivo. (W-07, R-14)
-28. Rutas de instalación: no se admite `!`; rutas profundas pueden superar MAX_PATH dentro de KAPE.
+29. Rutas de instalación: no se admite `!`; rutas profundas pueden superar MAX_PATH dentro de KAPE.
     Desde el 22/12/2026 un destino con `!`, `%` o `^` se rechaza, porque `cmd.exe` altera esos signos
     y la evidencia acabaría en otra carpeta. En el **origen**, la copia lógica sí los admite; las VM
     guardadas en una ruta con esos signos no están soportadas en Windows.
@@ -191,7 +218,7 @@ Hasta «Referencias» es la versión de Windows. Lo de Linux está al final y en
 
 ## Referencias
 
-29. Los números de cláusula de normas se retiraron del código v3.1 por no poder contrastarse con el
+30. Los números de cláusula de normas se retiraron del código v3.1 por no poder contrastarse con el
     texto oficial. Citar las normas por su título, no por cláusula. (F-18, R-F16)
 
 ## Versión para Linux
@@ -200,4 +227,5 @@ Las limitaciones propias de `Linux/ambardfir.sh` están en [LINUX.md](LINUX.md#5
 principales: todas las pruebas se hicieron en WSL y no sobre un Linux instalado en hardware físico;
 el bloqueo de escritura es del kernel y se pierde al desconectar el disco; si el medio del examinador
 no trae un `sha256sum` estático, se usa el del sistema analizado; y VBoxManage y un teléfono Android
-físico siguen sin probarse.
+físico siguen sin probarse. Los cambios de la v3.1.2 solo se han probado en Oracle Linux 7.9 y 9.5
+bajo WSL 1, sin dispositivos loop.

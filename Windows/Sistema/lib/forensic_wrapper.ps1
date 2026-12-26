@@ -74,9 +74,12 @@ public static class ForensicCtrl {
 
     private static CtrlHandlerDelegate _ctrlHandler;
     public  static volatile bool Interrupted = false;
+    // [v3.1.2] CTRL+BREAK no se puede aislar: Windows lo entrega tambien a la herramienta.
+    public  static volatile bool BreakSeen = false;
 
     private static bool OnCtrl(uint ctrlType) {
         if (ctrlType == 0 || ctrlType == 1) { // CTRL_C_EVENT or CTRL_BREAK_EVENT
+            if (ctrlType == 1) BreakSeen = true;
             Interrupted = true;
             return true; // consumed - do not propagate to default handler
         }
@@ -98,7 +101,6 @@ public static class ForensicCtrl {
         // que un CTRL+C tardio mate al wrapper durante la limpieza final.
         SetConsoleCtrlFlag(IntPtr.Zero, true);
     }
-    public static void ResetInterrupt()    { Interrupted = false; }
 
     // --- CreateProcess ---
     // STARTUPINFO con alineamiento NATURAL (portable x86 y x64).
@@ -359,10 +361,48 @@ if ($hProcess -eq [IntPtr]::Zero -or $procPid -le 0) {
 
 $aborted  = $false
 $exitCode = 0
+$cerrado  = $false
+
+# [v3.1.2] Pregunta de CTRL+C. PromptForChoice lee la consola en modo normal: otro CTRL+C con la
+# pregunta abierta paraba este script con codigo 0 y la herramienta seguia sola. Aqui CTRL+C llega
+# como una tecla mas y no contesta nada. Devuelve 0 = continuar, 1 = abortar.
+function Read-Decision {
+    $antes = [Console]::TreatControlCAsInput
+    [Console]::TreatControlCAsInput = $true
+    try {
+        # Lo tecleado antes de ver la pregunta no puede contestarla.
+        while ([Console]::KeyAvailable) { [Console]::ReadKey($true) | Out-Null }
+        Write-Host "$(T "INTERRUPCION FORENSE" "FORENSIC INTERRUPT")"
+        Write-Host "$(T "Desea continuar la adquisicion o abortarla?" "Continue the acquisition or abort it?")"
+        while ($true) {
+            Write-Host -NoNewline (T '[C] Continuar  [A] Abortar  [?] Ayuda (el valor predeterminado es "C"): ' '[C] Continue  [A] Abort  [?] Help (default is "C"): ')
+            $txt = ''
+            while ($true) {
+                $k = [Console]::ReadKey($true)
+                if ($k.Key -eq [ConsoleKey]::Enter) { break }
+                if ($k.Key -eq [ConsoleKey]::Backspace) {
+                    if ($txt.Length -gt 0) { $txt = $txt.Substring(0, $txt.Length - 1); Write-Host -NoNewline "`b `b" }
+                    continue
+                }
+                if ([int]$k.KeyChar -lt 32) { continue }
+                $txt += $k.KeyChar
+                Write-Host -NoNewline $k.KeyChar
+            }
+            Write-Host ""
+            $r = $txt.Trim().ToUpper()
+            if ($r -eq '' -or $r -eq 'C') { return 0 }
+            if ($r -eq 'A') { return 1 }
+            Write-Host "C - $(T "Ignorar la interrupcion y continuar la adquisicion (RECOMENDADO para DFIR)" "Ignore the interrupt and continue the acquisition (RECOMMENDED for DFIR)")"
+            Write-Host "A - $(T "Terminar el proceso ahora (la evidencia quedara INCOMPLETA)" "Terminate the process now (the evidence will be INCOMPLETE)")"
+        }
+    }
+    finally { [Console]::TreatControlCAsInput = $antes }
+}
 
 # ---------------------------------------------------------------------------
 # Bucle de monitorizacion - poll 300ms, revisar Interrupted flag
 # ---------------------------------------------------------------------------
+try {
 :monitorLoop while ($true) {
     # WAIT_OBJECT_0 = 0x0 (proceso termino), WAIT_TIMEOUT = 0x102
     $waitResult = [ForensicCtrl]::WaitForSingleObject($hProcess, 300)
@@ -380,13 +420,25 @@ $exitCode = 0
         # y eso no llegaba a la cadena de custodia. Se conserva el contrato Y se
         # publica el codigo REAL en un canal aparte: un archivo "<CmdFile>.rc" que
         # :ACQUIRE lee y registra. [IO.File]::WriteAllText es compatible con PS 2.0.
+        # [v3.1.2] CTRL+BREAK mata a la herramienta sin que se pueda preguntar. Su codigo puede
+        # ser cualquiera, tambien 0: se declara interrumpida y la copia se trata como parcial.
+        if ([ForensicCtrl]::BreakSeen) {
+            Write-Host ""
+            Write-Host "${RED}[ABORT] $(T "CTRL+BREAK ha interrumpido la herramienta. La evidencia puede estar INCOMPLETA." "CTRL+BREAK interrupted the tool. The evidence may be INCOMPLETE.")${RESET}"
+            try { [System.IO.File]::WriteAllText("$CmdFile.rc", "INTERRUMPIDO_POR_CTRL_BREAK") } catch { }
+            $aborted = $true
+            break monitorLoop
+        }
         if ($rawCode -eq [uint32]0) { $exitCode = 0 } else { $exitCode = 1 }
         try { [System.IO.File]::WriteAllText("$CmdFile.rc", [string]$rawCode) } catch { }
         break monitorLoop
     }
 
     if ([ForensicCtrl]::Interrupted) {
-        [ForensicCtrl]::ResetInterrupt()
+        # [v3.1.2] Tras CTRL+BREAK la herramienta suele estar terminando: se le da un momento y, si
+        # acaba, lo resuelve la rama de arriba. Preguntar "continuar?" ya no tendria sentido.
+        if ([ForensicCtrl]::BreakSeen -and [ForensicCtrl]::WaitForSingleObject($hProcess, 2000) -eq 0) { continue monitorLoop }
+        [ForensicCtrl]::Interrupted = $false
 
         # Suspender el ARBOL COMPLETO (cmd + dd/robocopy/adb...) para que deje
         # de escribir en la consola mientras se muestra el dialogo. Suspender
@@ -394,7 +446,7 @@ $exitCode = 0
         # pisando el dialogo y la adquisicion continuaria.
         [ForensicCtrl]::SuspendTree($procPid)
 
-        # try/catch obligatorio: si PromptForChoice falla (host no interactivo,
+        # try/catch obligatorio: si la pregunta falla (host no interactivo,
         # stdin redirigido) el arbol quedaria SUSPENDIDO para siempre, con la
         # herramienta reteniendo el archivo de evidencia a medio escribir y sin
         # forma de continuar ni abortar. Ante cualquier fallo se reanuda y se
@@ -411,21 +463,7 @@ $exitCode = 0
         Write-Host "${YELLOW}==========================================================${RESET}"
         Write-Host ""
 
-        # New-Object (no ::new) para compatibilidad con PowerShell 2.0/3.0/4.0 (Win7/8).
-        $choices = [System.Management.Automation.Host.ChoiceDescription[]] @(
-            (New-Object System.Management.Automation.Host.ChoiceDescription `
-                (T "&Continuar" "&Continue"),
-                (T "Ignorar la interrupcion y continuar la adquisicion (RECOMENDADO para DFIR)" "Ignore the interrupt and continue the acquisition (RECOMMENDED for DFIR)")),
-            (New-Object System.Management.Automation.Host.ChoiceDescription `
-                (T "&Abortar" "&Abort"),
-                (T "Terminar el proceso ahora (la evidencia quedara INCOMPLETA)" "Terminate the process now (the evidence will be INCOMPLETE)"))
-        )
-        $decision = $Host.UI.PromptForChoice(
-            (T "INTERRUPCION FORENSE" "FORENSIC INTERRUPT"),
-            (T "Desea continuar la adquisicion o abortarla?" "Continue the acquisition or abort it?"),
-            $choices,
-            0   # default: Continuar
-        )
+        $decision = Read-Decision
 
         }
         catch {
@@ -448,12 +486,27 @@ $exitCode = 0
             try { [System.IO.File]::WriteAllText("$CmdFile.rc", "ABORTADO_POR_OPERADOR") } catch { }
             break monitorLoop
         } else {
+            # [v3.1.2] Las pulsaciones hechas con el dialogo abierto ya estan contestadas: sin
+            # esto salia un segundo dialogo. BreakSeen se conserva: ese aviso si llega a la herramienta.
+            [ForensicCtrl]::Interrupted = $false
             # Reanudar el arbol completo tras confirmar que el operador continua
             [ForensicCtrl]::ResumeTree($procPid)
             Write-Host ""
             Write-Host "${GREEN}[OK] $(T "Adquisicion continuando - interrupcion ignorada." "Acquisition continuing - interrupt ignored.")${RESET}"
             Write-Host ""
         }
+    }
+}
+
+$cerrado = $true
+}
+finally {
+    # [v3.1.2] Si algo para este script antes de tiempo, la herramienta no se queda suelta
+    # escribiendo sin que nadie recoja su resultado: se termina y se declara.
+    if (-not $cerrado) {
+        [ForensicCtrl]::KillTree($procPid)
+        try { [System.IO.File]::WriteAllText("$CmdFile.rc", "ENVOLTORIO_INTERRUMPIDO") } catch { }
+        [Environment]::Exit(1)
     }
 }
 

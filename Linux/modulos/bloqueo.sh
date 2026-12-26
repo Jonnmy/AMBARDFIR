@@ -11,6 +11,17 @@ bloqueo_estado() {
     lsblk -po NAME,RO,SIZE,TYPE,MOUNTPOINT,MODEL -- "$1" 2>/dev/null
 }
 
+# bloqueo_lista <dispositivo>: el disco y sus particiones, una por linea. Sin lsblk se sacan de /sys:
+# una lista vacia daria por verificado un bloqueo que no se ha puesto.
+bloqueo_lista() {
+    local l b s
+    l="$(lsblk -nrpo NAME -- "$1" 2>/dev/null)"
+    if [ -n "$l" ]; then printf '%s\n' "$l"; return 0; fi
+    printf '%s\n' "$1"
+    b="$(basename -- "$(realpath -- "$1")")"
+    for s in "/sys/class/block/$b/$b"*; do [ -e "$s/partition" ] && printf '/dev/%s\n' "$(basename -- "$s")"; done
+    return 0
+}
 bloqueo_aplicar() {
     local dev="$1" modo="$2" p fallo=0 esperado
     if [ "$modo" = ro ]; then esperado=1; else esperado=0; fi
@@ -23,7 +34,7 @@ bloqueo_aplicar() {
             fallo=1
             log_event "blockdev --set$modo $p: NO se pudo verificar (--getro distinto de $esperado)." "Write_Blocker" "ERROR"
         fi
-    done < <(lsblk -nrpo NAME -- "$dev" 2>/dev/null)
+    done < <(bloqueo_lista "$dev")
     return "$fallo"
 }
 
@@ -45,6 +56,11 @@ modulo_bloqueo() {
             if [ -n "$m" ]; then
                 msg_warn "Hay sistemas de archivos MONTADOS en $dev: el bloqueo no garantiza que dejen de escribir." "There are MOUNTED filesystems on $dev: the block does not guarantee they stop writing."
                 log_event "Write Blocker sobre $dev con sistemas de archivos montados [$(printf '%s' "$m" | tr '\n' ';')]: el bloqueo por software no garantiza que dejen de escribir."
+                # Bloquear el disco de un sistema en marcha le provoca errores de escritura: se confirma.
+                if ! confirmar "Bloquear un disco en uso puede provocar errores en ese sistema. ¿Continuar?" "Blocking a disk in use may cause errors on that system. Continue?"; then
+                    log_event "Write Blocker sobre $dev: el operador NO continuo (sistemas de archivos montados). No se ha cambiado nada."
+                    return 0
+                fi
             fi
             if bloqueo_aplicar "$dev" ro; then
                 msg_ok "$dev y sus particiones en SOLO LECTURA (verificado con blockdev --getro)." "$dev and its partitions are READ-ONLY (verified with blockdev --getro)."

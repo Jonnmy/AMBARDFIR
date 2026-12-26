@@ -23,7 +23,7 @@ ram_info_sistema() {
 }
 
 modulo_ram() {
-    local op tool bin ver ko dest name out rc mem fmt
+    local op tool bin ver ko dest name out rc mem fmt tam
     requiere_root || return 0
     titulo "VOLCADO DE MEMORIA RAM" "RAM MEMORY DUMP"
     printf '1. AVML %s\n2. LiME %s\n0. %s\n' "$(T '(recomendado, sin módulo de kernel)' '(recommended, no kernel module)')" "$(T '(módulo de kernel para este kernel exacto)' '(kernel module for this exact kernel)')" "$(T 'Volver' 'Back')"
@@ -47,11 +47,12 @@ modulo_ram() {
     pedir_destino dest "$DEFAULT_DEST" "Volcado de RAM" AVISAR "/" || return 0
     abrir_evidencia "$dest" "Volcado" || return 0
     while :; do
-        name="$(nombre_unico "$EVID_DIR" "memdump.$fmt")"
+        name="$(prefijo_unico "$EVID_DIR" memdump).$fmt"
         preguntar name "Nombre del archivo [$name]: " "File name [$name]: " "$name"
         name="$(sanitize_filename "$name")"
-        if [ -e "$EVID_DIR/$name" ]; then
-            msg_err "Ya existe $EVID_DIR/$name: no se sobrescribe una evidencia." "$EVID_DIR/$name already exists: evidence is never overwritten."
+        # Libre para todo el grupo: volcado, <nombre>_sistema.txt y logs.
+        if [ "$(prefijo_unico "$EVID_DIR" "${name%.*}")" != "${name%.*}" ]; then
+            msg_err "Ya hay un volcado con ese nombre en $EVID_DIR: no se sobrescribe una evidencia." "There is already a dump with that name in $EVID_DIR: evidence is never overwritten."
             [ -n "${AMB_EOF:-}" ] && return 0; continue
         fi
         break
@@ -68,7 +69,8 @@ modulo_ram() {
                 EVID_DIR=''; pausa; return 0 ;;
         esac
     fi
-    mem="$(awk '/^MemTotal:/{print $2*1024}' /proc/meminfo 2>/dev/null)"
+    # printf y no print: el mawk antiguo escribe 1.6e+10 y la comparacion con el volcado no valdria.
+    mem="$(awk '/^MemTotal:/{printf "%.0f", $2*1024}' /proc/meminfo 2>/dev/null)"
     check_free_space "$EVID_DIR" "${mem:-0}" "Volcado de RAM" || { EVID_DIR=''; return 0; }
     ram_info_sistema > "$EVID_DIR/${name%.*}_sistema.txt"; seal_track "$EVID_DIR/${name%.*}_sistema.txt"
     log_event "Volcado de RAM con $tool hacia $out. Sistema EN EJECUCION: el volcado no es atomico (smear)."
@@ -105,13 +107,21 @@ modulo_ram() {
         log_event "Error: $tool termino (codigo $rc) pero el volcado tenia 0 bytes o no existe - acceso a /proc/kcore o /dev/crash denegado, kernel con lockdown o modulo incompatible. Archivo vacio eliminado para no dejar una evidencia falsa." "Volcado_RAM" "ERROR"
         pausa; cerrar_evidencia "Volcado de RAM fallido"; return 0
     fi
-    if [ "$rc" -ne 0 ]; then
+    tam="$(stat -c %s -- "$out")"
+    if [ "$rc" -eq 0 ] && [ -n "$mem" ] && [ "$tam" -lt "$mem" ]; then
+        # Codigo 0 no basta: MemTotal es menor que la RAM fisica, asi que un volcado completo nunca es
+        # mas pequeno (disco lleno, tamano maximo de archivo del destino...).
+        msg_err "El volcado ($tam bytes) es más pequeño que la memoria del sistema ($mem bytes): está INCOMPLETO." "The dump ($tam bytes) is smaller than the system memory ($mem bytes): it is INCOMPLETE."
+        log_event "Volcado de RAM INCOMPLETO aunque $tool devolvio 0: $tam bytes frente a MemTotal $mem bytes." "Volcado_RAM" "PARCIAL"
+        mark_partial "$EVID_DIR" "${name%.*}" "$tool" "0, pero el volcado es menor que la memoria del sistema" "memoria fisica" "$mem"
+        hash_evidence "$out" FILE "$out.sha256.txt" "Volcado_RAM" PARCIAL
+    elif [ "$rc" -ne 0 ]; then
         msg_err "$tool devolvió el código $rc: el volcado puede estar incompleto." "$tool returned code $rc: the dump may be incomplete."
         mark_partial "$EVID_DIR" "${name%.*}" "$tool" "$rc" "memoria fisica" "${mem:-?}"
         hash_evidence "$out" FILE "$out.sha256.txt" "Volcado_RAM" PARCIAL
     else
-        msg_ok "Volcado completado: $out ($(stat -c %s -- "$out") bytes)" "Dump completed: $out ($(stat -c %s -- "$out") bytes)"
-        log_event "Volcado de RAM completado: $out, $(stat -c %s -- "$out") bytes (MemTotal $mem bytes)."
+        msg_ok "Volcado completado: $out ($tam bytes)" "Dump completed: $out ($tam bytes)"
+        log_event "Volcado de RAM completado: $out, $tam bytes (MemTotal ${mem:-?} bytes)."
         hash_evidence "$out" FILE "$out.sha256.txt" "Volcado_RAM"
     fi
     RAM_DONE=1

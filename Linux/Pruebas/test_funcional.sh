@@ -301,6 +301,119 @@ chk "F-55 Forensic_Seals.lock (toma=$lg sello=$k0 reciente=$k1 abandonado=$k2 ve
     [ $k1 -eq 1 ] && [ "$n1" -eq 1 ] && grep -q "bloqueado por otro proceso" "$SB/lk1.err" && [ $k2 -eq 0 ] && [ $k3 -eq 0 ] && [ "$(wc -l < "$L5/Forensic_Seals.jsonl")" -eq 2 ] &&
     [ ! -e "$L5/Forensic_Seals.lock" ] && grep -q "windows|EQUIPO-W|4242" "$SB/lk2.err" && grep -q "CADUCADO .*eliminado.*windows|EQUIPO-W|4242" "$LOG_DIR/Forensic_Journal_Global.log" && tail -n1 "$L5/Forensic_Seals.jsonl" | grep -q "tras abandonado \[cerrojo de sellado CADUCADO"'
 
+# F-56 en adelante: arreglos de la revision de diciembre de 2026. Herramientas SIMULADAS en $SB/fk; sin loop ni root.
+FK="$SB/fk"; mkdir -p "$FK"; G="$LOG_DIR/Forensic_Journal_Global.log"
+con_falsas() { # con_falsas <funcion...>: usa las herramientas de $FK. El destino esta en el mismo disco: hay que contestar S
+    ( tool_path() { if [ -x "$FK/$1" ]; then printf '%s' "$FK/$1"; else command -v -- "$1"; fi; }
+      disk_of_path() { :; }; requiere_root() { :; }; check_free_space() { return 0; }
+      EVID_DIR=''; DEFAULT_DEST="$SB/x"; HE_MODO=SHA256; "$@" ) 2>&1
+}
+marca() { wc -l < "$G"; }                       # lineas del diario antes del caso
+desde() { tail -n "+$(($1 + 1))" -- "$G"; }     # lo escrito desde entonces
+# F-56 Nombres: carpeta con [ ], dos nombres en el mismo segundo y "/" como origen.
+D6="$SB/caso[1]"; mkdir -p "$D6"; : > "$D6/img.dd"; : > "$D6/info_getprop.txt"; : > "$D6/a_b.txt"
+n1="$(nombre_unico "$D6" img.E01)"; n2="$(prefijo_unico "$D6" info)"; n3="$(nombre_unico "$D6" a_b.txt)"; : > "$D6/$n3"; n4="$(nombre_unico "$D6" a_b.txt)"
+mkdir -p "$SB/or6/sub"; ln -s "$SB/or6/sub" "$SB/enlace6"
+chk "F-56 Nombres unicos con [ ] y en el mismo segundo; destino dentro del origen por enlace o con /" eval '[ "$n1" != img.E01 ] && [ "$n2" != info ] && [ "$n3" != a_b.txt ] && [ "$n3" != "$n4" ] &&
+    dest_inside_source /mnt/x / && dest_inside_source "$SB/enlace6/e" "$SB/or6" && ! dest_inside_source "$SB/or6b" "$SB/or6"'
+# F-57 sha256_de: nada (y codigo 1) si no termina; un nombre con "\" no falsea la comparacion.
+mkdir -p "$SB/v7" "$SB/v7d"; printf disco > "$SB/v7/a\\b.vmdk"; printf disco > "$SB/v7/c.vmdk"; m="$(marca)"
+vm_copia_verificada "$SB/v7/a\\b.vmdk" "$SB/v7d" Archivo_VM >/dev/null 2>&1; r1=$?
+( sha256sum() { return 130; }; vm_copia_verificada "$SB/v7/c.vmdk" "$SB/v7d" Archivo_VM ) >/dev/null 2>&1; r2=$?
+h="$(sha256_de "$SB/noexiste")"; r3=$?
+chk "F-57 Hash que no termina = SIN VERIFICAR, nunca distinto ($r1 $r2 $r3)" eval '[ $r1 -eq 0 ] && [ $r2 -eq 2 ] && [ $r3 -ne 0 ] && [ -z "$h" ] && ! desde "$m" | grep -q "NO COINCIDE" && desde "$m" | grep -q "\[NO_VERIFICADO\]"'
+# F-58 Logs de dc3dd, dcfldd y ewfacquire (texto real de cada una): hash y sectores ilegibles.
+hx="$(printf x | sha256sum | cut -c1-64)"
+printf 'command line: dc3dd if=/dev/x of=/e/%064d/x.dd\n   32768 sectors in\n   8 bad sectors replaced by zeros\n   %s (sha256)\n' 7 "$hx" > "$SB/dc.log"
+printf 'Total (sha256): %s\n' "$hx" > "$SB/df.log"
+printf 'Errors reading device:\n\ttotal number: 2\n\tat sector(s): 20000 - 20064 number: 64 (offset: 0x9c4000 of size: 32768)\n\tat sector(s): 30016 - 30080 number: 64 (offset: 0xea8000 of size: 32768)\n' > "$SB/ew.log"
+printf '   32768 sectors in\n   0 bad sectors replaced by zeros\n' > "$SB/bien.log"; printf 'Errors reading device:\n\tformato nuevo\n' > "$SB/raro.log"
+chk "F-58 Hash y sectores ilegibles segun el log" eval '[ "$(discos_hash_log "$SB/dc.log")" = "$hx" ] && [ "$(discos_hash_log "$SB/df.log")" = "$hx" ] && [ "$(discos_sectores_malos "$SB/dc.log")" = 8 ] &&
+    [ "$(discos_sectores_malos "$SB/ew.log")" = 128 ] && [ -z "$(discos_sectores_malos "$SB/bien.log")" ] && [ "$(discos_sectores_malos "$SB/raro.log")" = "?" ]'
+# F-59 Copia logica con la lista de hashes cortada: SIN VERIFICAR, no COMPLETA.
+mkdir -p "$SB/lc9"; printf x > "$SB/lc9/a"; m="$(marca)"
+cortada() { discos_lista_sha256() { return 130; }; discos_copia_logica; }
+printf '%s\n%s\nS\n\n\n' "$SB/lc9" "$SB/d59" | con_falsas cortada > "$SB/59.out"
+chk "F-59 Lista SHA-256 cortada: la copia logica queda SIN VERIFICAR" eval '! desde "$m" | grep -q "\[COMPLETA\]" && desde "$m" | grep -q "SIN VERIFICAR" && ls "$SB"/d59/*/Copia_logica/lc9_PARCIAL_*.txt >/dev/null 2>&1'
+# F-60 Carpeta de una VM: conserva Snapshots/ y dice que falta un disco citado que esta en otro sitio.
+V="$SB/MiVM"; mkdir -p "$V/Snapshots"; for x in MiVM.vdi MiVM.nvram "Snapshots/{aa}.vdi" Snapshots/estado.sav; do printf '%s' "$x" > "$V/$x"; done
+printf '<HardDisk uuid="{1}" location="MiVM.vdi"/>\n<HardDisk uuid="{2}" location="/otro/datos.vdi"/>\n' > "$V/MiVM.vbox"; m="$(marca)"
+printf '%s\n%s\nS\n\n\n' "$V" "$SB/d60" | con_falsas vm_copiar_archivos > "$SB/60.out"; E6="$(ls -d "$SB"/d60/*/VM_MiVM 2>/dev/null)"
+chk "F-60 VM con subcarpetas: nombres y estructura conservados y disco externo avisado" eval '[ "$(ls "$E6/Snapshots" | grep -c "\(vdi\|sav\)$")" -eq 2 ] && [ -f "$E6/MiVM.vdi" ] && [ -f "$E6/MiVM.nvram" ] && [ -f "$E6/MiVM.vbox" ] &&
+    ( cd "$SB/v7d" && : > z.vmdk && [ "$(vm_nombre_copia . z.vmdk)" != z.vmdk ] ) &&
+    desde "$m" | grep -q "OMITIDO.*otro/datos.vdi" && desde "$m" | grep "Copia de archivos de VM" | grep -q PARCIAL'
+# F-68 La pregunta de un CTRL+C durante la copia no se puede contestar con los nombres que quedan.
+Q="$SB/cinco"; mkdir -p "$Q"; for x in 1 2 3 4 5; do echo $x > "$Q/m$x.vmem"; done; m="$(marca)"
+pregunta() { vm_copia_verificada() { IFS= read -r _; cp -- "$1" "$2/"; }; vm_copiar_archivos; }
+printf '%s\n%s\nS\n\n\n\n\n\n\n\n' "$Q" "$SB/d68" | con_falsas pregunta > "$SB/68.out"
+chk "F-68 Copia de una VM: una pregunta a mitad no se come los archivos que faltan" eval '[ "$(ls "$SB"/d68/*/VM_cinco/*.vmem | wc -l)" -eq 5 ] && desde "$m" | grep "Copia de archivos de VM" | grep -q "EXITO.*5 archivos"'
+# F-69 Lo que falta en la copia de una VM: disco homonimo de otro almacen, disco fisico y carpeta ilegible.
+otra_vm() { local q="$SB/$1"; mkdir -p "$q"; printf disco > "$q/srv.vmdk"; printf 'scsi0:0.fileName = "srv.vmdk"\n%s\n' "$2" > "$q/srv.vmx"; [ -z "$3" ] || printf '# Disk DescriptorFile\nRW 2048 FLAT "%s" 0\n' "$3" > "$q/fis.vmdk"; }
+copia_vm() { local m; m="$(marca)"; printf '%s\n%s\nS\n\n\n' "$SB/$1" "$SB/d$1" | con_falsas "${2:-vm_copiar_archivos}" >/dev/null; desde "$m" | grep -o 'OMITIDO.*NO copiado [^ ]*\|\[PARCIAL\].*Copia de archivos\|\[EXITO\].*Copia de archivos' | sed 's/\].*copiado /=/; s/\].*//; s/^\[//' | tr '\n' ' '; }
+ilegible() { find() { command find "$@"; case "$*" in *'-type f -print0') return 1 ;; esac; }; vm_copiar_archivos; }
+otra_vm v69a 'scsi0:1.fileName = "/vmfs/volumes/ds2/srv/srv.vmdk"' ''; otra_vm v69b 'scsi0:1.fileName = "fis.vmdk"' /dev/sdz9; otra_vm v69c 'scsi0:1.fileName = "fis.vmdk"' '\\.\PhysicalDrive9'; otra_vm v69d 'ide1:0.fileName = "/dev/sr0"' ''
+r="$(copia_vm v69a)|$(copia_vm v69b)|$(copia_vm v69c)|$(copia_vm v69d)|$(copia_vm v69d ilegible)"
+chk "F-69 Copia de una VM: $r" [ "$r" = 'OMITIDO=/vmfs/volumes/ds2/srv/srv.vmdk PARCIAL |OMITIDO=/dev/sdz9 PARCIAL |OMITIDO=\\.\PhysicalDrive9 PARCIAL |EXITO |OMITIDO=alguna PARCIAL ' ]
+# F-61 libvirt: el snapshot externo arrastra su disco base; el volumen de bloque se declara no copiado.
+K="$SB/kvm"; mkdir -p "$K"; printf 'QFI\373\0\0\0\3' > "$K/base.qcow2"; head -c 100 /dev/zero >> "$K/base.qcow2"
+{ printf 'QFI\373\0\0\0\3\0\0\0\0\0\0\0\110\0\0\0\012'; head -c 52 /dev/zero; printf 'base.qcow2'; } > "$K/snap1.qcow2"
+cat > "$FK/virsh" <<EOS
+#!/bin/sh
+case "\$1" in domstate) echo 'shut off';; dumpxml) echo '<domain/>';; --version) echo 11;;
+domblklist) printf ' Type    Device   Target   Source\n------------------------------------------------\n file    disk     vda      $K/snap1.qcow2\n block   disk     vdb      /dev/vg0/datos\n file    cdrom    sda      -\n';; esac
+EOS
+chmod +x "$FK/virsh"; m="$(marca)"; printf '%s\n%s\n\n' VMK "$SB/d61" | con_falsas vm_libvirt_discos > "$SB/61.out"; E6="$(ls -d "$SB"/d61/*/VM_VMK 2>/dev/null)"
+chk "F-61 libvirt: disco base del snapshot copiado y volumen de bloque declarado" eval '[ -f "$E6/snap1.qcow2" ] && [ -f "$E6/base.qcow2" ] && desde "$m" | grep -q "OMITIDO.*vg0/datos" && desde "$m" | grep "Copia de discos de la VM" | grep -q PARCIAL'
+# F-62 Conversion: hash del origen cortado = NO_VERIFICADO; RAW mas corto que el disco virtual = PARCIAL.
+cat > "$FK/qemu-img" <<'EOS'
+#!/bin/sh
+case "$1" in info) echo 'virtual size: 4 KiB (4096 bytes)';; convert) for a; do o="$a"; done; head -c "$(cat "$0.tam")" /dev/zero > "$o";; *) echo 'qemu-img version 9';; esac
+EOS
+chmod +x "$FK/qemu-img"; printf disco > "$SB/d.vmdk"
+echo 4096 > "$FK/qemu-img.tam"; m="$(marca)"; printf '%s\n%s\nS\n\n' "$SB/d.vmdk" "$SB/d62a" | con_falsas vm_convertir > "$SB/62a.out"; a1="$(desde "$m")"
+conv_cortada() { sha256_de() { return 1; }; vm_convertir; }
+m="$(marca)"; printf '%s\n%s\nS\n\n' "$SB/d.vmdk" "$SB/d62b" | con_falsas conv_cortada > "$SB/62b.out"; a2="$(desde "$m")"
+echo 1000 > "$FK/qemu-img.tam"; m="$(marca)"; printf '%s\n%s\nS\n\n' "$SB/d.vmdk" "$SB/d62c" | con_falsas vm_convertir > "$SB/62c.out"; a3="$(desde "$m")"
+chk "F-62 Conversion: normal, hash cortado y RAW corto" eval 'grep -q "no cambio durante la conversion" <<<"$a1" && ! grep -q "ESTADO" "$SB"/d62a/*/*/*.raw.hash.txt &&
+    grep -q "NO se pudo comprobar" <<<"$a2" && ! grep -q "no cambio durante" <<<"$a2" && grep -q "\[PARCIAL\].*4096" <<<"$a3" && grep -q "PARCIAL" "$SB"/d62c/*/*/*.raw.hash.txt'
+# F-63 Contenedor en pausa y terminal cerrado durante la exportacion: se reanuda.
+cat > "$FK/docker" <<EOS
+#!/bin/sh
+case "\$1" in inspect) echo running;; pause) echo pausado > "$SB/dk.estado";; unpause) echo reanudado > "$SB/dk.estado";; export) sleep 15;; --version) echo Docker 1;; esac
+EOS
+chmod +x "$FK/docker"; mkdir -p "$SB/dk"
+( EVID_DIR="$SB/dk"; DK="$FK/docker"; trap 'amb_cierre_senal HUP' HUP; docker_exportar 0123456789abcdef <<<'S' ) >/dev/null 2>&1 & p=$!
+i=0; while [ ! -s "$SB/dk.estado" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done; sleep 1; kill -HUP $p; wait $p 2>/dev/null
+chk "F-63 Cierre del terminal con el contenedor en pausa: $(cat "$SB/dk.estado")" eval '[ "$(cat "$SB/dk.estado")" = reanudado ]'
+# F-64 adb pull: completo con enlaces, carpeta sin permiso con codigo 0, y parada en un archivo ilegible.
+cat > "$FK/adb" <<'EOS'
+#!/bin/sh
+c="$(cat "$0.caso")"
+[ "$1" = -s ] && shift 2
+case "$1" in
+shell) case "$2" in ls*) echo listado;; *find*) [ "$c" = sinfind ] && { printf '\nsh: find: not found\n\nAMB_FIN\n'; exit 0; }; echo 3; echo 2; [ "$c" = carpeta ] && echo 'find: /sdcard/x: Permission denied'; [ "$c" = cortado ] || echo AMB_FIN;; esac ;;
+pull) for a; do o="$a"; done; mkdir -p "$o/r"; echo 1 > "$o/r/1"; [ "$c" = para ] && exit 1; echo 2 > "$o/r/2"; echo 3 > "$o/r/3"; [ "$c" = sigue ] && echo 1 > "$o/r/enlace" ;;
+*) echo 'Android Debug Bridge version 1.0.41';; esac
+exit 0
+EOS
+chmod +x "$FK/adb"; un_pull() { EVID_DIR="$SB/ad_$1"; mkdir -p "$EVID_DIR"; ADB="$FK/adb"; ADBV=falso; echo "$1" > "$FK/adb.caso"; adb_pull SERIE; }
+for c in completo carpeta para cortado sinfind sigue; do m="$(marca)"; printf '/sdcard/x\n' | con_falsas un_pull $c > "$SB/64_$c.out"; { printf '== '; desde "$m" | grep 'ADB pull de' | grep -o '\[\(EXITO\|PARCIAL\|NO_VERIFICADO\|AVISO\|INFO\)\]' | tr -d '\n'; } ; done > "$SB/64.res"
+chk "F-64 adb pull: $(cat "$SB/64.res")" eval '[ "$(cat "$SB/64.res")" = "== [INFO][EXITO]== [INFO][PARCIAL]== [INFO][PARCIAL]== [INFO][NO_VERIFICADO]== [NO_VERIFICADO]== [INFO][NO_VERIFICADO]" ] &&
+    [ "$(grep -l "ESTADO: NO VERIFICADO" "$SB"/ad_*/*.hash.txt | wc -l)" -eq 3 ] && [ "$(grep -l "MOTIVO:" "$SB"/ad_*/*.hash.txt | wc -l)" -eq 3 ] && ls "$SB"/ad_carpeta/*_PARCIAL_*.txt "$SB"/ad_para/*_PARCIAL_*.txt >/dev/null 2>&1'
+# F-65 Volcado de RAM: AVML simulado devuelve 0 con menos bytes que la memoria. NO lee la memoria.
+printf '#!/bin/sh\ncase "$1" in --*|-*) echo avml 0;; *) echo corto > "$1";; esac\n' > "$FK/avml"; chmod +x "$FK/avml"; m="$(marca)"
+# El mawk antiguo imprime 1.6384e+10 con "print": la comparacion con el volcado no puede depender de eso.
+printf '#!/bin/sh\ncase "$1" in *"print \\$2*1024"*) echo 1.6384e+10;; *) exec %s "$@";; esac\n' "$(command -v awk)" > "$FK/awk"; chmod +x "$FK/awk"
+printf '1\n%s\nS\n\n\n\n' "$SB/d65" | con_falsas modulo_ram > "$SB/65.out"
+chk "F-65 Volcado de RAM mas pequeno que la memoria: PARCIAL" eval 'desde "$m" | grep -q "\[PARCIAL\].*INCOMPLETO" && ls "$SB"/d65/*/*/memdump_PARCIAL_*.txt >/dev/null 2>&1 && ! desde "$m" | grep -q "Volcado de RAM completado"'
+# F-66 Un archivo de la evidencia que se llama como el informe de hash tambien se hashea.
+mkdir -p "$SB/c66"; echo 1 > "$SB/c66/a"; echo 2 > "$SB/c66/c66.hash.txt"; HE_MODO=SHA256; hash_evidence "$SB/c66" DIR "$SB/c66.hash.txt" P >/dev/null 2>&1; r=$?
+chk "F-66 El informe de hash se excluye a si mismo, no a su homonimo" eval '[ $r -eq 0 ] && [ "$(hash_contar "$SB/c66.hash.txt")" -eq 2 ]'
+# F-67 Lineas del diario posteriores al ultimo sello: se avisa sin dar error.
+L7="$SB/s67"; mkdir -p "$L7"; echo uno > "$L7/j.log"; seal_emit "$L7" "Prueba" "$L7/j.log" >/dev/null 2>&1; echo dos >> "$L7/j.log"; o1="$(seal_verify "$L7" 2>&1)"; v1=$?
+seal_emit "$L7" "Cierre de la sesion" "$L7/j.log" >/dev/null 2>&1; echo '[x] Sello encadenado n.2 emitido' >> "$L7/j.log"; o2="$(seal_verify "$L7" 2>&1)"; v2=$?
+chk "F-67 verificar_sellos avisa de lo que quedo sin sellar" eval '[ $v1 -eq 0 ] && [ $v2 -eq 0 ] && grep -q "no es de cierre" <<<"$o1" && grep -q "1 linea(s) posteriores" <<<"$o1" && ! grep -q "\[NOTA\]" <<<"$o2"'
+
 # F-30 Sesion completa no interactiva (idioma, caso, entorno, inventario, sellos, salida).
 # Si no se es root, AMB_NO_SUDO evita relanzar con sudo.
 out="$(printf '1\nCASO-T\nEV-T\nTester\n8\n\n0\n' | EVID_ROOT="$SB/Evid" AMB_NO_SUDO=1 bash "$R/ambardfir.sh" 2>&1)"; rc=$?

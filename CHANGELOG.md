@@ -1,5 +1,78 @@
 # Cambios
 
+## v3.1.2, 26/12/2026: revisión completa de las dos versiones
+
+La etiqueta `v3.1.2` marca este estado del repositorio; los menús siguen diciendo v3.1.
+
+Revisé el código entero buscando casos en los que AMBARDFIR decía que algo estaba bien sin haberlo
+comprobado, o en los que una evidencia podía pisar a otra. Salieron bastantes, casi todos en los
+módulos que menos había probado en real.
+
+Windows:
+
+- Imagen de disco: el resultado se decide antes de calcular el hash. Si la imagen mide menos que el
+  origen, hay sectores que no se pudieron leer, la herramienta da error o `ewfverify` o FTK no
+  coinciden, queda PARCIAL con el motivo. `dd` devuelve 0 aunque se corte a la mitad y antes se daba
+  por buena.
+- RAM: un volcado abortado, con error o más pequeño que la memoria del equipo queda marcado como
+  parcial. Antes decía "finalizado correctamente".
+- Destino: antes solo se comparaba la letra de la unidad. Ahora se busca el disco real, así que también
+  se detectan la IP del propio equipo, `localhost.`, `subst`, las uniones NTFS y los discos virtuales
+  montados cuyo archivo está en el disco de origen. Tampoco se puede guardar dentro de la carpeta de
+  la VM que se está copiando.
+- VMware: el clon completo cerraba AMBARDFIR; una VM suspendida salía como apagada; si se rechazaba
+  la suspensión copiaba la memoria igual y decía que la VM ya estaba suspendida; "reconstruir un
+  snapshot" podía entregar el estado actual. Además, el clon avisa de lo que falta y copia los discos y
+  la memoria que estén fuera de la carpeta de la VM.
+- VirtualBox: dos discos externos con el mismo nombre se pisaban, de un VMDK en varias piezas solo se
+  copiaba el descriptor y al pedir el disco de un snapshot siempre salía el primero.
+- Hyper-V: fallaba con tildes en el nombre de la VM, dos discos con el mismo nombre se pisaban, se
+  copiaba configuración de otras VMs y una VM en pausa acababa encendida. Si la RAM no se llega a
+  copiar, ya no arranca la VM por defecto, porque se perdería.
+- QEMU: un VHD creado por VirtualBox salía recortado y un VHD diferencial se convertía con ceros. El
+  primero sale ahora con su tamaño y el segundo se rechaza.
+- Docker y ADB: una segunda adquisición no pisa la primera; se copian los archivos montados sueltos y
+  el contenido de los enlaces; si `docker inspect` falla ya no dice que no hay montajes; y si `adb` se
+  salta archivos la copia queda PARCIAL. Si no se puede comparar con el teléfono, consta como SIN
+  VERIFICAR.
+- Hash: un informe que ya existe no se sobrescribe, y la cabecera dice si lo hasheado está PARCIAL o
+  NO VERIFICADO.
+- CTRL+BREAK mata la herramienta y no se puede evitar; antes constaba como éxito y ahora como
+  interrumpida.
+- CTRL+C otra vez con la pregunta de abortar abierta: el envoltorio se cerraba sin contestar, constaba
+  "Éxito" y la herramienta seguía copiando sola. Salió al probarlo en real con una copia de 6,7 GB. Ahora
+  la herramienta espera parada hasta que contestas, y un envoltorio que muere a medias cuenta como error.
+- Registros: los comandos de más de 1023 caracteres se guardan enteros, la hora UTC aguanta un cambio
+  del reloj y dos casos con el mismo principio de nombre ya no comparten carpeta. `Verificar-Sellos`
+  avisa si la última sesión no se cerró bien o si hay líneas sin sellar.
+- Bloqueo de escritura: no deja bloquear el disco de Windows, y solo dice "desbloqueado" si lo ha
+  vuelto a leer.
+
+Linux:
+
+- Un hash que no termina cuenta como SIN VERIFICAR, nunca como distinto ni como bueno, y se leen los
+  sectores ilegibles del log de dc3dd, dcfldd y ewfacquire.
+- VMs: se conservan los nombres y las subcarpetas, se copian los discos base de un snapshot y se dice
+  qué falta (discos en otra carpeta, físicos o de bloque). Contestar a un CTRL+C a mitad de la copia
+  podía saltarse archivos.
+- Volcado de RAM más pequeño que la memoria: PARCIAL.
+- `adb pull` se compara con la lista de archivos del teléfono.
+- Si se cierra el terminal con un contenedor en pausa, se reanuda.
+- `verificar_sellos.sh` avisa de lo que quedó sin sellar, igual que en Windows.
+
+Pruebas:
+
+- Windows: 5/5 estáticas y 79 de 81 funcionales (81 de 81 con `qemu-img`). F-63 a F-81 son nuevas.
+- Linux: 68/68 funcionales en Oracle Linux 7.9 (bash 4.2) y 9.5 (bash 5.1), las dos en WSL 1. F-56 a
+  F-69 son nuevas, y también I-05 (CTRL+C repetido). En Debian, Ubuntu, Fedora y Arch, y con dispositivos loop, no se han repetido: el
+  equipo tenía la virtualización apagada en la BIOS y WSL 2 no arrancaba.
+- En real, sobre discos virtuales de prueba: una imagen con cada herramienta (dc3dd, dd, ewfacquire y
+  FTK Imager), el bloqueo del destino y el CTRL+C repetido.
+- Los arreglos de VMware, VirtualBox, Hyper-V, Docker y ADB solo están probados con herramientas
+  simuladas o con archivos de prueba. Falta repetirlos con VMs de verdad.
+- Los informes decían que VMware, Hyper-V y Docker nunca se habían probado en Windows. Sí los probé el
+  13/12/2026, y con VMware y Hyper-V salieron fallos. Está corregido.
+
 ## 22/12/2026: arreglos sobre la v3.1.1 (sin cambiar de versión)
 
 Repasé el código del 20–21/12 y salieron fallos que las pruebas no cubrían. Todos son de Windows.

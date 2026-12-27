@@ -136,8 +136,10 @@ Al repetir ese mismo día los módulos de VMs, Docker y ADB contra VMs y contene
 seis fallos más en Windows. El más serio: la memoria de una VM guardada de VirtualBox y los archivos de
 sus snapshots nunca se copiaban. Están arreglados y repetidos en real (INFORME_PRUEBAS, apartado 5.6).
 
-Al contrastar después la documentación con el código aparecieron otros seis, cuatro en Windows y dos en Linux, y uno
-de ellos estaba también en Docker. Se corrigieron en la v3.1.4 (F-75, F-83 y F-84 en Windows; F-70 y F-71 en Linux).
+Al contrastar después la documentación con el código aparecieron otros ocho: cinco en Windows, dos en Linux y uno
+en los dos. El de los dos era el más serio: el verificador de sellos podía dar por buena una copia alterada si los
+originales seguían en su sitio. Se corrigieron en la v3.1.4 (F-75, F-83, F-84 y F-85 en Windows; F-70, F-71 y F-72 en
+Linux; X-10 en los sellos cruzados).
 
 ## Pendiente
 

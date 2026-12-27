@@ -13,7 +13,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Estatico.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Funcional.ps1 [-OutDir <carpeta>]
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1
 ```
-Los resultados de la última campaña están en `Pruebas\resultados\`: `RESULTADOS_funcional_v31.txt` (Windows, 84 funcionales, 26/12/2026) y `RESULTADOS_linux_v31.txt` (Linux en WSL: las 24 distribuciones del 29/11/2026, la repetición del 22/12/2026 en cinco y las del 26/12/2026, en dos y luego dos veces en cinco). Las rutas temporales y el nombre del equipo están anonimizados. Las estáticas y el manifiesto no guardan archivo: se repiten en segundos con los comandos de arriba (7/7 el 26/12/2026 y 2584/0 el 21/12/2026).
+Los resultados de la última campaña están en `Pruebas\resultados\`: `RESULTADOS_funcional_v31.txt` (Windows, 85 funcionales, 26/12/2026) y `RESULTADOS_linux_v31.txt` (Linux en WSL: las 24 distribuciones del 29/11/2026, la repetición del 22/12/2026 en cinco y las del 26/12/2026, en dos y luego dos veces en cinco). Las rutas temporales y el nombre del equipo están anonimizados. Las estáticas y el manifiesto no guardan archivo: se repiten en segundos con los comandos de arriba (7/7 el 26/12/2026 y 2584/0 el 21/12/2026).
 
 ## 1. Pruebas automáticas
 
@@ -110,6 +110,7 @@ detecta el fallo. "—" quiere decir que eso no existía en la v3.0.
 | F-82 | Formato de salida en VirtualBox | Menú literal, 16 casos: las cinco opciones, con y sin formato de origen conocido, en los dos idiomas | Ninguna opción cierra AMBARDFIR | APROBADO | — |
 | F-83 | Salida, menú de VMs y partición sin administrador | Rutinas literales en los dos idiomas: 14 casos | Pausa después del último sello; la opción 5 lleva a la revisión de cifrado; la partición avisa, pregunta y deja la decisión en el diario | APROBADO | — |
 | F-84 | Cifrado de un disco virtual | `qemu-img` real y discos sintéticos con cabecera de LUKS, de BitLocker o NTFS sin cifrar, en RAW, VMDK, QCOW2, VHDX y VDI: 7 casos | Detecta los dos cifrados, no da falsos positivos y el disco no cambia | APROBADO | — |
+| F-85 | Verificar los sellos de una copia | `Verificar-Sellos.bat` real, con los originales en su sitio, desde cmd y desde PowerShell: 23 casos | Se comprueba la copia: detecta un registro alterado o que falta, acepta la copia íntegra y avisa de lo que está fuera o de un cambio de ruta que no sirve; si está mal escrito, código 2 | APROBADO | — |
 | F-17 | Las pruebas no modifican el proyecto | Hash del .bat al inicio y al final | Iguales | APROBADO | APROBADO |
 | H-01 | Manifiesto de herramientas | `Verificar-Herramientas.ps1` | 2 584 coinciden, 0 incidencias | APROBADO | — |
 
@@ -134,9 +135,10 @@ Ese mismo día, después de repetir los módulos de VMs, Docker y ADB en real (v
 estáticas y 80 de 82 funcionales** en el repositorio, 0 fallidas, y **82 de 82** en la copia con las
 herramientas. P-02 cuenta 736 etiquetas. P-06, P-07 y F-82 son nuevas.
 
-Con la v3.1.4, también del 26/12/2026: **7/7 estáticas y 81 de 84 funcionales** en el repositorio, 0 fallidas, y
-**84 de 84** en la copia con las herramientas. F-27, F-76 y F-84 necesitan `qemu-img`. P-02 cuenta 739 etiquetas. F-83 y
-F-84 son nuevas y F-75 tiene cuatro casos más. Con el código de la v3.1.3 fallan F-83 y esos cuatro casos.
+Con la v3.1.4, también del 26/12/2026: **7/7 estáticas y 82 de 85 funcionales** en el repositorio, 0 fallidas, y
+**85 de 85** en la copia con las herramientas. F-27, F-76 y F-84 necesitan `qemu-img`. P-02 cuenta 739 etiquetas.
+F-83, F-84 y F-85 son nuevas y F-75 tiene cuatro casos más. Con el código de la v3.1.3 fallan F-83 y esos cuatro casos;
+con su verificador de sellos falla F-85.
 
 ## 2. Pruebas de la primera auditoría (código v3.0)
 
@@ -388,6 +390,7 @@ para la prueba y borrado al terminar.
 | RW-09c | Sellos de esas cuatro sesiones, con `Verificar-Sellos.bat` y con `verificar_sellos.sh` | CORRECTO, con el mismo hash final que se vio en pantalla | APROBADO |
 | RW-09d | Linux: aceptar el relanzamiento con `sudo` mientras otro proceso tiene el cerrojo de sellado y con `AMB_SEAL_LOCK_WAIT=2` | En Debian (sudo 1.9.16), Ubuntu (1.9.15) y Oracle Linux 7.9 (1.8.23), la sesión con `sudo` respeta los 2 segundos | APROBADO |
 | RW-09e | LiME en el inventario, con el módulo compilado para el kernel de WSL, en Debian | Consta con su SHA-256, igual al calculado aparte, y el kernel del módulo | APROBADO |
+| RW-09f | Copia de una de esas sesiones y de un caso sellado en Linux, con un byte cambiado, sin indicar el cambio de ruta y con el original en su sitio | Antes del arreglo: CORRECTO en los dos sistemas. Después: el cambio se detecta en todos los sellos de cada copia y el original sigue CORRECTO | APROBADO tras arreglarlo |
 
 No se repitieron las adquisiciones reales de los apartados anteriores. Queda sin probar la imagen de una partición sin ser
 administrador.
@@ -453,11 +456,11 @@ La primera versión de esta prueba era en Python (`test_interrupcion.py`) y la q
 
 **Segunda repetición del 26/12/2026, ya en WSL 2.** Estáticas · funcionales · CTRL+C: Debian 13 8/8 · 68/68 · 5/5; Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch 7/7 · 68/68 · 5/5. Sellos con Windows, desde Debian: 9/9. Antes hubo que corregir F-65, que fallaba en Debian y Fedora por buscar el testigo con un nombre que no siempre lleva; AMBARDFIR no cambió. No se repitió en las otras 19 distribuciones.
 
-**Tercera repetición del 26/12/2026 (v3.1.4).** `test_funcional.sh` tiene 70 pruebas: F-70 (LiME en el inventario y en el módulo de RAM, con `insmod` simulado) y F-71 (variables que conserva `sudo`) son nuevas, y las dos fallan con el código de la v3.1.3. Debian 13 8/8 · 70/70 · 5/5; Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch 7/7 · 70/70 · 5/5. Sellos con Windows, desde Debian: 9/9. No se repitió en las otras 19 distribuciones.
+**Tercera repetición del 26/12/2026 (v3.1.4).** `test_funcional.sh` tiene 71 pruebas: F-70 (LiME en el inventario y en el módulo de RAM, con `insmod` simulado), F-71 (variables que conserva `sudo`) y F-72 (verificar una copia con los originales en su sitio, 20 casos) son nuevas, y las tres fallan con el código de la v3.1.3. Debian 13 8/8 · 71/71 · 5/5; Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch 7/7 · 71/71 · 5/5. Sellos con Windows, desde Debian: 10/10. No se repitió en las otras 19 distribuciones.
 
 ### 6.2 Compatibilidad de sellos con Windows
 
-`Linux/Pruebas/Test-SellosCruzados.ps1` (Windows + Debian en WSL): **9/9** desde el 20/12/2026 (antes 7/7).
+`Linux/Pruebas/Test-SellosCruzados.ps1` (Windows + Debian en WSL): **10/10** desde el 26/12/2026 (antes 9/9).
 - X-01: cadena mixta Windows → Linux → Windows.
 - X-02 y X-03: cada sistema la verifica, con remapeo `/mnt/c/=C:\` y `C:\=/mnt/c/`.
 - X-04: los dos informan el mismo hash del último sello.
@@ -465,6 +468,7 @@ La primera versión de esta prueba era en Python (`test_interrupcion.py`) y la q
 - X-07: restaurado el original, vuelve a verificar.
 - X-08: con un cerrojo reciente de Windows (`Forensic_Seals.lock`), Linux no sella.
 - X-09: un cerrojo de más de 300 s se anota en el sello, se elimina y Linux sella.
+- X-10: sin remapeo, los dos verifican la cadena mixta y detectan una copia alterada.
 
 ### 6.3 Pruebas reales (Debian 13 en WSL)
 

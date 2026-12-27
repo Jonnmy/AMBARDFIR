@@ -127,16 +127,15 @@ el inventario guardan los datos de otra forma:
 
 ```bash
 bash Linux/verificar_sellos.sh /media/usb/Evidencias/CASO-01/Logs
-# Sellos hechos en Windows y verificados en Linux:
-bash Linux/verificar_sellos.sh /mnt/f/Evidencias/CASO-01/Logs 'F:\=/mnt/f/'
+# Si algo se guardó aparte, el cambio de ruta va detrás:
+bash Linux/verificar_sellos.sh /mnt/f/Copia/CASO-01/Logs 'E:\AMBARDFIR\Logs\=/mnt/f/Registros/'
 # Además, comparar el hash del último sello con el anotado en el formulario de custodia:
 bash Linux/verificar_sellos.sh /media/usb/Evidencias/CASO-01/Logs --esperado <hash de 64 hex>
 ```
 
-```bat
-:: Sellos hechos en Linux y verificados en Windows:
-Windows\Verificar-Sellos.bat "F:\Evidencias\CASO-01\Logs" "/media/usb/=F:\"
-```
+Sirve igual para los sellos hechos en Windows, y `Windows\Verificar-Sellos.bat` para los de Linux: solo hay que indicar
+la carpeta `Logs`. Se comprueban siempre los archivos de esa carpeta, también en una copia. Lo que se selló fuera de ella
+se busca en su ruta original y se avisa.
 
 Si la sesión se hizo con `sudo` en un medio ext4 o similar, la carpeta es de root: verifica también con `sudo`.
 
@@ -147,7 +146,7 @@ anotado), 2 sin sellos o uso incorrecto. Una misma cadena puede contener sellos 
 
 ```bash
 bash Linux/Pruebas/test_estatico.sh       # sintaxis, referencias y shellcheck si está instalado
-bash Linux/Pruebas/test_funcional.sh      # 68 pruebas en una carpeta temporal, sin root ni discos
+bash Linux/Pruebas/test_funcional.sh      # 71 pruebas en una carpeta temporal, sin root ni discos
 bash Linux/Pruebas/test_interrupcion.sh   # CTRL+C real desde un terminal, en primer plano
 ```
 

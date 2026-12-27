@@ -8,7 +8,14 @@ RR se explican en los arreglos del 28/11/2026; los principales de los demás, en
 
 ## v3.1.4 (26/12/2026)
 
-Seis fallos que salieron al contrastar la documentación con el código.
+Ocho fallos que salieron al contrastar la documentación con el código.
+
+Windows y Linux:
+
+- El verificador de sellos podía dar por buena una copia alterada. Los sellos guardan rutas completas y, si los
+  originales seguían en su sitio, se comprobaban ellos y no la copia. Ahora comprueba siempre la carpeta que se le
+  indica, dice dónde se selló y avisa de lo que ha tenido que buscar fuera de ella. También avisa si el cambio de
+  ruta indicado no coincide con nada, y si está mal escrito da error de uso. Los sellos ya hechos siguen valiendo.
 
 Windows:
 
@@ -20,6 +27,7 @@ Windows:
   falle y pregunta si se intenta. El aviso de los discos físicos remite a la copia lógica.
 - Android y Docker: si el `.7z` no se podía crear o no pasaba la comprobación, los archivos sueltos se quedaban sin
   hash.
+- `Verificar-Sellos.bat`, llamado desde PowerShell, perdía el cambio de ruta sin decirlo.
 
 Linux:
 
@@ -37,10 +45,11 @@ Documentación:
 
 Pruebas:
 
-- Windows: 7/7 estáticas y 81 de 84 funcionales (84 de 84 con `qemu-img`). F-83 y F-84 son nuevas y F-75 tiene más
-  casos.
-- Linux: 70/70 funcionales y 5/5 de CTRL+C en Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch. F-70 y
-  F-71 son nuevas.
+- Windows: 7/7 estáticas y 82 de 85 funcionales (85 de 85 con `qemu-img`). F-83, F-84 y F-85 son nuevas y F-75
+  tiene más casos.
+- Linux: 71/71 funcionales y 5/5 de CTRL+C en Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch. F-70,
+  F-71 y F-72 son nuevas.
+- Sellos entre Windows y Linux: 10/10. X-10 es nueva.
 - En real: sesiones completas en español y en inglés con discos sintéticos, y el relanzamiento con
   `sudo` en Debian, Ubuntu y Oracle Linux 7.9. Las adquisiciones no se repitieron. El detalle está en
   [INFORME_PRUEBAS.md](docs/INFORME_PRUEBAS.md), apartado 5.7.

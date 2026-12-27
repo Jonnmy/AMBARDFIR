@@ -92,11 +92,11 @@ SP 800-86 y NIST SP 800-101 Rev. 1. No se declara cumplir ninguna norma; ver [RE
 | | Resultado |
 |---|---|
 | Windows, estáticas | 7 de 7 |
-| Windows, funcionales | 84 de 84 con las herramientas; en el repositorio, 81 y 3 no ejecutadas (necesitan `qemu-img`) |
+| Windows, funcionales | 85 de 85 con las herramientas; en el repositorio, 82 y 3 no ejecutadas (necesitan `qemu-img`) |
 | Linux, estáticas | 8 de 8 en Debian; 7 de 7 en Ubuntu, Oracle Linux 7.9, Fedora y Arch (sin shellcheck) |
-| Linux, funcionales | 70 de 70 en las cinco |
+| Linux, funcionales | 71 de 71 en las cinco |
 | Linux, CTRL+C real | 5 de 5 en las cinco |
-| Sellos entre Windows y Linux | 9 de 9 |
+| Sellos entre Windows y Linux | 10 de 10 |
 
 Hay adquisiciones reales sobre objetivos de prueba en los dos sistemas. No cubren todas las combinaciones. Quedan sin
 probar un teléfono físico, Linux en un equipo físico y un disco físico conectado a una VM de Hyper-V, entre otras cosas

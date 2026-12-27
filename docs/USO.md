@@ -102,12 +102,16 @@ Apunta el hash del último sello en el formulario de cadena de custodia. Para co
 
 ```
 Windows\Verificar-Sellos.bat "E:\AMBARDFIR\Evidencias\CASO-01\Logs"
-Windows\Verificar-Sellos.bat "F:\Copia\Evidencias\CASO-01\Logs" "E:\AMBARDFIR\=F:\Copia\"
+Windows\Verificar-Sellos.bat "F:\Copia\Evidencias\CASO-01\Logs"
 ```
 
-El segundo ejemplo es para una copia en otra ruta. No te saltes el cambio de ruta: sin él, si los originales siguen
-en su sitio, se comprueban ellos y no la copia. Hay que conservar la estructura, con `Evidencias\` y la
-carpeta `Logs\` de la raíz. El verificador muestra al final el hash del último sello, por si no se anotó al salir.
+El segundo ejemplo es una copia. Se comprueban los archivos de la carpeta que indicas, aunque los originales sigan en
+su sitio, y una nota dice dónde se sellaron. Copia la estructura entera, con `Evidencias\` y la carpeta `Logs\` de la
+raíz. Si copias solo la carpeta del caso, el diario de la raíz se busca donde estaba y sale otra nota. Si lo guardaste
+en otro sitio, añade detrás el cambio de ruta: `"E:\AMBARDFIR\Logs\=F:\Registros\"`. Si le falta el `=`, no
+comprueba nada y da error.
+
+El verificador muestra al final el hash del último sello, por si no se anotó al salir.
 
 Si sale `CORRECTO`, nada de lo sellado cambió y no falta ningún sello por el medio. Compara el hash
 final con el que apuntaste. Lo que los sellos no cubren está en [LIMITACIONES.md](LIMITACIONES.md).

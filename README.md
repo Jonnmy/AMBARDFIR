@@ -112,11 +112,11 @@ docs/        guías, limitaciones, informes y formulario de custodia
 | | Windows 11 | Linux (WSL 2) |
 |---|---|---|
 | Estáticas | 7 de 7 | 8 de 8 en Debian; 7 de 7 en las otras cuatro (sin shellcheck) |
-| Funcionales | 84 de 84 con las herramientas instaladas | 70 de 70 |
+| Funcionales | 85 de 85 con las herramientas instaladas | 71 de 71 |
 | CTRL+C real | con robocopy y Docker, en las pruebas reales | 5 de 5 |
 | Dónde | un equipo | Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch |
 
-Tres de las 84 pruebas de Windows necesitan `qemu-img`, que no viene en el repositorio: sin él se ejecutan 81
+Tres de las 85 pruebas de Windows necesitan `qemu-img`, que no viene en el repositorio: sin él se ejecutan 82
 y las otras tres constan como no ejecutadas.
 
 Además de esas pruebas automáticas hay adquisiciones reales, siempre sobre objetivos de prueba:

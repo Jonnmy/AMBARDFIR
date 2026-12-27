@@ -31,10 +31,9 @@ herramienta y versión.
   sello intermedio. No detectan que se borren los últimos sellos ni que se rehaga la cadena entera: por eso el
   hash del último sello se anota fuera del equipo. Lo escrito después del último sello no está protegido y
   `Caso.txt` no se sella. La hora es la del equipo; no hay sellado de tiempo independiente.
-- **Verificar una copia.** Los sellos guardan la ruta completa de cada registro. Si se verifica una copia sin indicar el
-  cambio de ruta y los originales siguen en su sitio, el verificador comprueba los originales y no lo dice: la copia
-  puede salir CORRECTA aunque esté alterada. Tampoco avisa si el cambio de ruta indicado no coincide con ninguna. Pasa en
-  Windows y en Linux; con el cambio de ruta bien puesto, la alteración se detecta.
+- **Verificar una copia.** Se comprueban los archivos de la carpeta indicada. Lo que se selló fuera del caso y no se
+  copió con la misma estructura, como el diario de la raíz, se comprueba en su ruta original, y sale una nota. Si ya no
+  está ahí, cuenta como incidencia aunque el resto coincida.
 - **Cerrojo de sellado.** Windows y Linux no pueden sellar a la vez la misma carpeta. Un cerrojo de más de 5
   minutos se considera abandonado: se borra y queda anotado en el sello.
 - **Motor de hash.** El hash de la evidencia depende de HashMyFiles. Si falta, la adquisición continúa y queda anotado

@@ -2,16 +2,16 @@
 # AMBARDFIR.bat SHA-256 A507BD09D760F2383A0B490B65D71CFFA7D6BF35147D0FBA573E2E7984407A38
 # Rutas temporales como <temporal>; equipo y usuario como <equipo> y <usuario>.
 # Lanzada por partes a la vez (F-01 a F-62 juntas y cada bloque nuevo aparte); aqui van en orden.
-# Repositorio: 81 aprobadas, 0 fallidas, 3 no ejecutadas (F-27, F-76 y F-84: el repositorio no trae qemu-img.exe), de 84.
-# Copia con las herramientas del paquete completo: 84 aprobadas de 84; F-27, F-76 y F-84 al final.
-# Con el .bat de la v3.1.3 fallan F-83 y los cuatro casos nuevos de F-75.
+# Repositorio: 82 aprobadas, 0 fallidas, 3 no ejecutadas (F-27, F-76 y F-84: el repositorio no trae qemu-img.exe), de 85.
+# Copia con las herramientas del paquete completo: 85 aprobadas de 85; F-27, F-76 y F-84 al final.
+# Con el .bat de la v3.1.3 fallan F-83 y los cuatro casos nuevos de F-75; con su journal_seal.ps1, F-85.
 [APROBADO] F-01 - Arranque sin admin, cierre tras 25 lecturas vacias y sello de cierre :: rc=0; sello=True
 [APROBADO] F-02 - Verificacion de 3 sesiones selladas sin alterar :: sellos=3; rc=0
 [APROBADO] F-03 - Anexar al diario tras el sello NO invalida lo sellado :: rc=0
 [APROBADO] F-04 - Modificar 1 byte ya sellado del diario se DETECTA :: rc=1
 [APROBADO] F-05 - Eliminar un sello intermedio se DETECTA :: rc=1
 [APROBADO] F-06 - Editar el contenido de un sello se DETECTA :: rc=1
-[APROBADO] F-07 - Sellado/verificacion con ' & n~ y (); verificacion tras mover con -Remap :: seal='1 439337a24c4f4cd4e4a80707dd19cfbe94c6dd2924b1e2c98ad725121358f204' rc=0 remap rc=0
+[APROBADO] F-07 - Sellado/verificacion con ' & n~ y (); verificacion tras mover con -Remap :: seal='1 a33a6d65ad46f03a67882c7f2f5733da62bfa3d3394196ffeb5c107e2bbcb698' rc=0 remap rc=0
 [APROBADO] F-08 - Ruta de instalacion con ! se rechaza con mensaje claro (antes desviaba evidencia) :: rc=1
 [APROBADO] F-09 - Binarios plantados en el directorio actual NO se ejecutan :: rc=0; marcador=False
 [APROBADO] F-10 - Entradas con & " ! % en el menu no ejecutan comandos :: rc=0; archivos pwn=0
@@ -23,7 +23,7 @@
 [APROBADO] F-16 - RAM: rechaza memdump.raw existente y el .bin previo de DumpIt; Enter da un nombre unico :: rechazos=2
 [APROBADO] F-18 - Ruta de instalacion con ( ) & ^ arranca y cierra ordenadamente (regresion R-01) :: rc=0
 [APROBADO] F-19 - Sellos: carpeta "ubead" (\u), barra final en la carpeta y remapeo "X:\=Y:\" via Verificar-Sellos.bat :: verify=0 bat=0 remap=0
-[APROBADO] F-20 - Sello tras una linea danada: se emite (no bloquea) y Verify senala la rotura :: seal='3 e010a510b08dcda9d4d0a43a0166e1e302cc9d1c8fc5917ed185cdd98828d034' verify rc=1
+[APROBADO] F-20 - Sello tras una linea danada: se emite (no bloquea) y Verify senala la rotura :: seal='3 bf01b25669122585fd26558713cd2caa2cba49a22d9023731a3dc256d98e8bd7' verify rc=1
 [APROBADO] F-21 - Destino dentro del origen: detecta subcarpeta y misma carpeta; no confunde Caso2 con Caso :: A=[1] B=[1] C=[] D=[] E=[1]
 [APROBADO] F-22 - Carpeta de VM ocupada recibe sufijo UTC; vacia, solo con subcarpetas vacias (R3-15) o inexistente se respeta; DEST intacto ::
 [APROBADO] F-23 - Informe de hash con 2 hashes para 3 archivos se marca INCOMPLETO :: [-] Informe de hash INCOMPLETO: 3 archivos, 2 hashes. RES=INCOMPLETO EL=1 N=3/2
@@ -36,7 +36,7 @@
 [APROBADO] F-30 - Salida parcial bloqueada: no afirma el renombrado y deja un testigo .PARCIAL.txt ::
 [APROBADO] F-31 - Nombres tecleados con ^ % ! se sanean sin perder caracteres; el diario guarda el original intacto y el examinador declarado en la cabecera (R3-07) :: T1=[a_b.raw] T2=[x_y.raw] T3=[x_y_z.raw] diario=[2026-01-01T00:00:00Z] [<equipo> - <usuario>] [Examinador: Perito & (2)] [SISTEMA] [-] [EVENTO] original 'a^b x%y x!y!z' fin
 [APROBADO] F-32 - Completitud: imagen MAYOR que un origen aproximado no se declara truncada; con cifra exacta o imagen menor si se avisa (RR-02) :: 2999990000/0:True 2999990000/1:True 3000010000/0:True 3000000000/0:True
-[APROBADO] F-33 - Espacio libre, tamano de volumen y tamano EXACTO de disco se obtienen sin wmic dentro de for /f (RR-01/RR-02) :: FREE=[392765784064] VOL=[1022269321216] DISK=[1024209543168]
+[APROBADO] F-33 - Espacio libre, tamano de volumen y tamano EXACTO de disco se obtienen sin wmic dentro de for /f (RR-01/RR-02) :: FREE=[413750259712] VOL=[1022269321216] DISK=[1024209543168]
 [APROBADO] F-34 - KAPE: 0 copiados = FALLIDO, con errores = PARCIAL, sin recuento = NO verificado; solo sin errores se declara completado (RR-05) :: cero:True parcial:True completo:True sinlinea:True
 [APROBADO] F-35 - E01: el SHA-256 del log de ewfacquire y el de ewfverify se comparan solos (igual / distinto / no comparable) (RR-05) :: igual:True distinto:True falta:True
 [APROBADO] F-36 - Destino con barra final: se recorta tras validar y la proteccion contra sobrescritura ve la imagen previa (RR-06) :: A=[S:] B=[C:\Casos\x] C=[\\srv\rec] D=[C:\sin\barra] USADA=[1]
@@ -74,7 +74,7 @@
 [APROBADO] F-68 - VMware con discos sinteticos: el clon copia en sus dos modos, dice si falta algo y separa los discos externos; reconstruir distingue el estado de un snapshot del estado actual :: 9 casos; fallos: []
 [APROBADO] F-69 - VirtualBox: "solo un snapshot" entrega el disco elegido o ninguno; el clon reune discos externos con el mismo nombre, por piezas o usados solo en un snapshot, y dice INCOMPLETO si no lo pudo comprobar; .vbox y .sav solo se dan por copiados si lo estan :: 10 casos; fallos: []
 [APROBADO] F-70 - Volcado de RAM simulado: completo se registra; menor que la RAM del equipo, con codigo de error o abortado queda como _PARCIAL y su informe de hash lo dice :: 4 casos; fallos: []
-[APROBADO] F-71 - Reloj del diario: tras un salto de una hora hacia delante o hacia atras la marca Z sigue siendo la UTC real; si no se puede volver a medir, la hora se etiqueta como local :: desfase en s tras: base 1, +60 s 61, salto adelante 2, salto atras 3
+[APROBADO] F-71 - Reloj del diario: tras un salto de una hora hacia delante o hacia atras la marca Z sigue siendo la UTC real; si no se puede volver a medir, la hora se etiqueta como local :: desfase en s tras: base 2, +60 s 62, salto adelante 3, salto atras 5
 [APROBADO] F-72 - Registros: una orden de mas de 1023 caracteres se guarda entera y se sella; si Forensic_Commands.log esta retenido la orden pasa al diario; el target !SANS_Triage consta completo :: fallos: []
 [APROBADO] F-73 - Casos y evidencias cuyo nombre coincide tras el recorte a 24 caracteres: carpetas distintas; al reabrir el mismo caso se vuelve a la suya :: R1=\Homicidio_Santo_Domingo_\Disco_duro_del_sospechos R2=\Homicidio_Santo_Domingo__2\Disco_duro_del_sospechos R3=\Homicidio_Santo_Domingo_\Disco_duro_del_sospechos R4=\Homicidio_Santo_Domingo_\Disco_duro_del_sospechos_2 R5=\Caso_ñ___uno\E1 R6=\Caso_ñ___uno\E1
 [APROBADO] F-74 - Desbloqueo solo COMPROBADO si se relee IsReadOnly=False; el disco de sistema no se bloquea; el origen de la copia logica admite barras de mas :: fallos: []
@@ -88,6 +88,7 @@
 [APROBADO] F-82 - Formato de salida del disco de VirtualBox: VDI, VMDK, VHD, RAW, original, opcion invalida y cancelar, en los dos idiomas, sin cerrar AMBARDFIR :: 16 casos; fallos: []
 [APROBADO] F-83 - Al salir hay una pausa tras el sello; el menu de VMs llega a la revision de cifrado de un disco virtual; la particion sin administrador avisa y pregunta :: 14 casos; fallos: []
 [NO EJECUTADA] F-84 - Cifrado de un disco virtual: LUKS, BitLocker y sin cifrar :: NO EJECUTADA: qemu-img no viene en el repositorio
+[APROBADO] F-85 - Verificar una copia comprueba la copia y no el original: alterada, con un archivo de menos, con un cambio de ruta que no sirve, con toda la estructura y con la cadena continuada tras moverla :: 23 casos; fallos: []
 [APROBADO] F-17 - Las pruebas no modifican el orquestador del proyecto (hash al inicio = hash al final) :: inicio=A507BD09D760F238 fin=A507BD09D760F238
 
 # F-27, F-76 y F-84 en la copia con qemu-img.exe:

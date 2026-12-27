@@ -1,12 +1,26 @@
-# AMBARDFIR
+<h1 align="center">
+  <img src="docs/img/banner.svg" alt="AMBARDFIR. Adquisición forense para Windows y Linux" width="100%">
+</h1>
 
 <p align="center">
-  <img src="docs/img/banner.svg" alt="AMBARDFIR: adquisición forense para Windows y Linux" width="100%">
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/versión-3.1.4-f5a623" alt="Versión 3.1.4"></a>
+  <img src="https://img.shields.io/badge/Windows-PowerShell%205.1-3a3a3a" alt="Windows, PowerShell 5.1">
+  <img src="https://img.shields.io/badge/Linux-Bash%204%2B-3a3a3a" alt="Linux, Bash 4 o posterior">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-3a3a3a" alt="Licencia MIT"></a>
+</p>
+
+<p align="center">
+  <a href="#qué-hace">Qué hace</a> ·
+  <a href="#requisitos">Requisitos</a> ·
+  <a href="#preparación-y-uso">Uso</a> ·
+  <a href="#pruebas">Pruebas</a> ·
+  <a href="#limitaciones">Limitaciones</a> ·
+  <a href="#documentación">Documentación</a>
 </p>
 
 AMBARDFIR es un menú de consola para hacer adquisiciones forenses en Windows y en Linux: memoria RAM,
-discos, máquinas virtuales, contenedores y Android. Es mi proyecto final del Tecnólogo en Informática
-Forense del ITLA.
+discos, máquinas virtuales, contenedores y Android. Es mi proyecto final de la carrera de Informática Forense
+del ITLA.
 
 En una adquisición se usan varias herramientas (DumpIt, dc3dd, FTK Imager, KAPE…), cada una con su sintaxis
 y sus registros, y después cuesta reconstruir qué se hizo y en qué orden. AMBARDFIR las lanza desde un solo
@@ -15,27 +29,37 @@ menú, comprueba el resultado, calcula los hashes y lo registra todo en un mismo
 Versión actual: **v3.1.4** (26/12/2026). El programa muestra «v3.1» en toda la serie.
 
 <p align="center">
-  <img src="docs/img/terminal.svg" alt="Arranque de AMBARDFIR en Debian 13: revisión de herramientas y menú principal" width="760">
+  <img src="docs/img/menu-principal.png" alt="Menú principal de AMBARDFIR en Windows, con los módulos de RAM, triaje, discos, máquinas virtuales, Docker, Android y bloqueo de escritura" width="640">
 </p>
-<p align="center"><sub>Arranque de la versión para Linux en Debian 13 (WSL 2).</sub></p>
+<p align="center"><em>Menú principal en Windows 11. La advertencia sale porque se abrió sin administrador.</em></p>
 
 ## Qué hace
 
-Al arrancar revisa las herramientas y los permisos, y pide caso, evidencia y examinador. Durante una
-adquisición:
+**Adquisición**
 
-- bloquea guardar la imagen de un disco en ese mismo disco; en la RAM y la copia lógica avisa si el destino está en
-  el volumen o disco analizado;
-- no sobrescribe evidencia existente;
-- guarda el comando exacto, la versión de la herramienta si se puede obtener, la hora UTC y el código de salida real;
-- calcula el SHA-256, y MD5 o SHA-1 si se piden;
-- marca como parcial lo que quedó incompleto;
-- pregunta antes de cortar si se pulsa CTRL+C.
+- Memoria RAM, triaje, discos y particiones, copia lógica de carpetas, máquinas virtuales, contenedores y Android.
+- Antes de adquirir puede comprobar si hay volúmenes cifrados: BitLocker en Windows; LUKS, BitLocker, APFS y
+  dm-crypt en Linux. En Windows, con `qemu-img`, también revisa discos virtuales e imágenes RAW.
 
-Los registros de cada caso se sellan en cadena. Si alguien cambia una línea ya sellada o quita un sello
-intermedio, el verificador lo detecta. Al cerrar se muestra el hash del último sello, para anotarlo en el
-[formulario de cadena de custodia](docs/FORMULARIO_CADENA_CUSTODIA.md). Los sellos hechos en Windows se
-pueden verificar en Linux y al revés.
+**Integridad y registro**
+
+- Al arrancar revisa las herramientas y los permisos, y pide caso, evidencia y examinador.
+- Calcula el SHA-256, y MD5 o SHA-1 si se piden.
+- Guarda el comando exacto, la versión de la herramienta si se puede obtener, la hora UTC y el código de salida real.
+- Sella en cadena los registros de cada caso. Si alguien cambia una línea ya sellada o quita un sello intermedio,
+  el verificador lo detecta. Los sellos hechos en Windows se pueden verificar en Linux y al revés.
+- Al cerrar muestra el hash del último sello, para anotarlo en el
+  [formulario de cadena de custodia](docs/FORMULARIO_CADENA_CUSTODIA.md).
+
+**Protección**
+
+- No deja guardar la imagen de un disco en ese mismo disco. En la RAM y la copia lógica avisa si el destino está
+  en el volumen o disco analizado.
+- No sobrescribe evidencia existente y marca como parcial lo que quedó incompleto.
+- Si se pulsa CTRL+C, pregunta antes de cortar.
+- Puede bloquear la escritura de un disco por software. No sustituye a un bloqueador físico.
+
+### Herramientas que usa
 
 | Módulo | Windows | Linux |
 |---|---|---|
@@ -48,8 +72,21 @@ pueden verificar en Linux y al revés.
 | Android | adb | adb |
 | Bloqueo de escritura por software | `Set-Disk -IsReadOnly` | `blockdev --setro` |
 
-Antes de adquirir se puede comprobar si hay volúmenes cifrados: BitLocker en Windows; LUKS, BitLocker, APFS y
-dm-crypt en Linux. En Windows, con `qemu-img`, también se revisan discos virtuales e imágenes RAW.
+### Una adquisición y su verificación
+
+Copia lógica de una carpeta con cinco archivos inventados. AMBARDFIR calcula el SHA-256 de cada uno en el origen,
+copia y compara:
+
+<p align="center">
+  <img src="docs/img/copia-logica.png" alt="Resultado de una copia lógica: 5 de 5 archivos con el mismo SHA-256 y tamaño, y registros sellados" width="820">
+</p>
+
+El verificador de sellos sobre ese caso, y después sobre una copia en la que se cambió una palabra del registro
+de comandos:
+
+<p align="center">
+  <img src="docs/img/verificar-sellos.png" alt="Verificar-Sellos.bat da RESULTADO: CORRECTO en el caso original y 4 incidencias en la copia modificada" width="820">
+</p>
 
 ## Requisitos
 
@@ -69,27 +106,32 @@ El detalle por versión de sistema está en [REQUISITOS](docs/REQUISITOS.md).
 AMBARDFIR no se instala. Copia la carpeta a un disco externo, en una ruta corta y sin `!`, `%` ni `^`, y pon
 las herramientas en su sitio. No la copies al equipo que vas a analizar.
 
-En Windows (pide permisos de administrador):
+### Windows
+
+Pide permisos de administrador al abrirse:
 
 ```bat
 Windows\AMBARDFIR.bat
 ```
 
-En Linux:
+### Linux
 
 ```bash
 sudo bash Linux/ambardfir.sh
 ```
 
-Si falta una herramienta de adquisición, AMBARDFIR arranca igual y lo indica en la revisión inicial o al usar el
-módulo. La evidencia y los registros quedan en
-`Evidencias/<caso>/`.
+### Después de adquirir
 
-Para comprobar después los registros de un caso:
+Si falta una herramienta de adquisición, AMBARDFIR arranca igual y lo indica en la revisión inicial o al usar el
+módulo. La evidencia y los registros quedan en `Evidencias/<caso>/`.
+
+Para comprobar los registros de un caso, en Windows:
 
 ```bat
 Windows\Verificar-Sellos.bat "E:\AMBARDFIR\Evidencias\CASO-01\Logs"
 ```
+
+Y en Linux:
 
 ```bash
 bash Linux/verificar_sellos.sh /media/usb/AMBARDFIR/Evidencias/CASO-01/Logs
@@ -109,24 +151,29 @@ docs/        guías, limitaciones, informes y formulario de custodia
 
 ## Pruebas
 
-| | Windows 11 | Linux (WSL 2) |
+**Automáticas**, con la v3.1.4:
+
+| | Windows 11 | Linux en WSL 2 |
 |---|---|---|
-| Estáticas | 7 de 7 | 8 de 8 en Debian; 7 de 7 en las otras cuatro (sin shellcheck) |
-| Funcionales | 85 de 85 con las herramientas instaladas | 71 de 71 |
-| CTRL+C real | con robocopy y Docker, en las pruebas reales | 5 de 5 |
-| Dónde | un equipo | Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch |
+| Estáticas | 7 de 7 | 8 de 8 en Debian; 7 de 7 en las otras cuatro, sin shellcheck |
+| Funcionales | 85 de 85 | 71 de 71 en cada distribución |
+| CTRL+C desde un terminal | Hecho aparte, con robocopy y Docker | 5 de 5 en cada distribución |
 
-Tres de las 85 pruebas de Windows necesitan `qemu-img`, que no viene en el repositorio: sin él se ejecutan 82
-y las otras tres constan como no ejecutadas.
+Las distribuciones son Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch. Tres de las 85 pruebas de
+Windows necesitan `qemu-img`, que no viene en el repositorio: sin él se ejecutan 82 y las otras tres constan como
+no ejecutadas. La verificación de sellos entre los dos sistemas pasa 10 de 10.
 
-Además de esas pruebas automáticas hay adquisiciones reales, siempre sobre objetivos de prueba:
+**Adquisiciones reales**, siempre sobre objetivos de prueba y no todas repetidas en cada versión:
 
-- **Windows:** RAM, un USB, discos virtuales, VMware, VirtualBox, Hyper-V, Docker Desktop y el emulador de Android.
-- **Linux:** discos de prueba en las cinco distribuciones, y Docker, Podman, KVM, LUKS y el emulador de
-  Android en Debian.
+| Entorno | Qué se adquirió |
+|---|---|
+| Windows 11 en un equipo físico | RAM, un USB y discos virtuales |
+| Virtualización sobre ese Windows | VMs de VMware, VirtualBox y Hyper-V, contenedores de Docker Desktop y el emulador de Android |
+| Linux en WSL 2 | Discos de prueba en las cinco distribuciones; Docker, Podman, KVM, LUKS y el emulador de Android en Debian |
 
-No cubren todas las combinaciones de sistema, herramienta y versión. Qué se hizo en cada caso, con sus
-fallos, está en [INFORME_PRUEBAS](docs/INFORME_PRUEBAS.md). Para repetirlas:
+WSL 2 es una máquina virtual: esas pruebas no equivalen a Linux instalado en un equipo físico. Tampoco cubren todas
+las combinaciones de sistema, herramienta y versión. Qué se hizo en cada caso, con sus fallos, está en
+[INFORME_PRUEBAS](docs/INFORME_PRUEBAS.md). Para repetir las automáticas:
 
 ```bat
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Estatico.ps1
@@ -165,12 +212,28 @@ Conviene saber antes de usarlo:
 AMBARDFIR no declara cumplir ninguna norma ISO ni UNE. Las referencias a esas normas no se han contrastado con
 sus textos oficiales. La lista completa está en [LIMITACIONES](docs/LIMITACIONES.md).
 
-## Más documentación
+## Documentación
 
-- [INFORME_FINAL](docs/INFORME_FINAL.md): cómo está hecho y qué se corrigió desde la v3.0
-- [INFORME_AUDITORIA](docs/INFORME_AUDITORIA.md): hallazgos de las revisiones del código
-- [REFERENCIAS](docs/REFERENCIAS.md): guías y normas consultadas
-- [CHANGELOG](CHANGELOG.md): cambios de cada versión
+**Guías de uso**
+
+- [Instalación en Windows](docs/INSTALACION.md)
+- [Uso en Windows](docs/USO.md)
+- [Instalación y uso en Linux](docs/LINUX.md)
+- [Formulario de cadena de custodia](docs/FORMULARIO_CADENA_CUSTODIA.md)
+
+**Documentación técnica**
+
+- [Requisitos](docs/REQUISITOS.md) por versión de Windows
+- [Herramientas de terceros](docs/HERRAMIENTAS_TERCEROS.md): de dónde salen y qué licencia tienen
+- [Limitaciones](docs/LIMITACIONES.md)
+- [Informe final](docs/INFORME_FINAL.md): cómo está hecho y qué se corrigió desde la v3.0
+- [Referencias](docs/REFERENCIAS.md): guías y normas consultadas
+
+**Pruebas y cambios**
+
+- [Informe de pruebas](docs/INFORME_PRUEBAS.md) y [resultados guardados](Pruebas/resultados)
+- [Informe de auditoría](docs/INFORME_AUDITORIA.md): hallazgos de las revisiones del código
+- [Cambios de cada versión](CHANGELOG.md)
 
 ## Licencia y contacto
 

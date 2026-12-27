@@ -1,5 +1,16 @@
 # Cambios
 
+La versión actual es la **v3.1.4**.
+
+| Versión | Fecha | Qué trae |
+|---|---|---|
+| [v3.1.4](#v314-26122026) | 26/12/2026 | Ocho fallos que salieron al contrastar la documentación con el código |
+| [v3.1.3](#v313-26122026) | 26/12/2026 | Seis fallos de VMs, Docker y ADB en Windows, vistos en pruebas reales |
+| [v3.1.2](#v312-26122026) | 26/12/2026 | Revisión de los resultados que se daban por buenos sin comprobarlos |
+| [v3.1.1](#v311-21122026) | 21/12/2026 | SHA-256 siempre y copia lógica verificada contra el origen |
+| [v3.1](#v31-29112026) | 29/11/2026 | Versión para Linux, sellos encadenados y arreglos de la auditoría |
+| [v3.0](#v30-agosto-de-2026) | agosto de 2026 | Primera versión completa, solo para Windows |
+
 Desde la v3.1, cada versión tiene su etiqueta en Git. El programa muestra «v3.1» en toda la serie 3.1.x.
 
 Los códigos (W-01, S-20, RR-05…) identifican hallazgos y los usan también los comentarios del código. Los
@@ -10,14 +21,14 @@ RR se explican en los arreglos del 28/11/2026; los principales de los demás, en
 
 Ocho fallos que salieron al contrastar la documentación con el código.
 
-Windows y Linux:
+### Windows y Linux
 
 - El verificador de sellos podía dar por buena una copia alterada. Los sellos guardan rutas completas y, si los
   originales seguían en su sitio, se comprobaban ellos y no la copia. Ahora comprueba siempre la carpeta que se le
   indica, dice dónde se selló y avisa de lo que ha tenido que buscar fuera de ella. También avisa si el cambio de
   ruta indicado no coincide con nada, y si está mal escrito da error de uso. Los sellos ya hechos siguen valiendo.
 
-Windows:
+### Windows
 
 - Al salir, la ventana se cerraba con el hash del último sello recién escrito y no daba tiempo a anotarlo. Ahora
   espera una tecla.
@@ -29,13 +40,13 @@ Windows:
   hash.
 - `Verificar-Sellos.bat`, llamado desde PowerShell, perdía el cambio de ruta sin decirlo.
 
-Linux:
+### Linux
 
 - LiME salía como no disponible en la revisión inicial y en el inventario aunque el módulo estuviera en su carpeta.
   Ahora consta con su SHA-256 y el kernel para el que se compiló.
 - `AMB_SEAL_LOCK_WAIT` se perdía al aceptar el relanzamiento con `sudo`.
 
-Documentación:
+### Documentación
 
 - README y guías reescritos y contrastados con el código. Se corrigen, entre otros, el nombre por defecto del
   volcado de RAM, las herramientas disponibles para una partición, el alcance de la revisión de cifrado en
@@ -43,7 +54,7 @@ Documentación:
 - LIMITACIONES describe el estado actual y separa lo que está sin probar.
 - Se retiran las notas de preparación de la defensa.
 
-Pruebas:
+### Pruebas
 
 - Windows: 7/7 estáticas y 82 de 85 funcionales (85 de 85 con `qemu-img`). F-83, F-84 y F-85 son nuevas y F-75
   tiene más casos.
@@ -71,7 +82,7 @@ versión de Windows:
   calcula el de todos.
 - Docker y ADB: `docker_inspect.json` y la ficha que identifica el teléfono se quedaban sin hash.
 
-Pruebas:
+### Pruebas
 
 - Windows: 7/7 estáticas y 80 de 82 funcionales (82 de 82 con `qemu-img`). P-06, P-07 y F-82 son
   nuevas, y F-68, F-69 y F-75 tienen más casos. P-06 y P-07 buscan en todo el código los dos errores de
@@ -87,7 +98,7 @@ Revisión completa del código en busca de casos en los que AMBARDFIR daba algo 
 comprobado, o en los que una evidencia podía sobrescribir a otra. La mayoría estaba en los módulos con
 menos pruebas reales.
 
-Windows:
+### Windows
 
 - Imagen de disco: el resultado se decide antes de calcular el hash. Si la imagen mide menos que el
   origen, hay sectores que no se pudieron leer, la herramienta da error o `ewfverify` o FTK no
@@ -127,7 +138,7 @@ Windows:
 - Bloqueo de escritura: no deja bloquear el disco de Windows, y solo dice "desbloqueado" si lo ha
   vuelto a leer.
 
-Linux:
+### Linux
 
 - Un hash que no termina cuenta como SIN VERIFICAR, nunca como distinto ni como bueno, y se leen los
   sectores ilegibles del log de dc3dd, dcfldd y ewfacquire.
@@ -139,7 +150,7 @@ Linux:
 - Si se cierra el terminal con un contenedor en pausa, se reanuda.
 - `verificar_sellos.sh` avisa de lo que quedó sin sellar, igual que en Windows.
 
-Pruebas:
+### Pruebas
 
 - Windows: 5/5 estáticas y 79 de 81 funcionales (81 de 81 con `qemu-img`). F-63 a F-81 son nuevas.
 - Linux: 68/68 funcionales en Oracle Linux 7.9 (bash 4.2) y 9.5 (bash 5.1), las dos en WSL 1. F-56 a
@@ -171,7 +182,10 @@ Fallos de la v3.1.1 que sus pruebas no cubrían, todos en Windows:
   el clon está INCOMPLETO.
 - Un `.vbox` que no se puede leer cuenta como NO MEDIDO, no como "sin cambios".
 - El informe de conversión de `qemu-img` ya no dice que el hash es opcional.
-- Pruebas: Windows 5/5 estáticas y 61 de 62 funcionales (62 de 62 con `qemu-img`). El código de
+
+#### Pruebas
+
+- Windows 5/5 estáticas y 61 de 62 funcionales (62 de 62 con `qemu-img`). El código de
   Linux no cambia; se repitieron sus pruebas en las mismas cinco distribuciones. Las funcionales de
   Windows usan ahora su propio `%TEMP%` y el `PATH` de AMBARDFIR: lanzadas desde Git Bash, o dos a la
   vez, daban fallos falsos. En real se repitió la copia de un solo archivo, el rechazo del destino y el
@@ -209,9 +223,15 @@ Fallos de la v3.1.1 que sus pruebas no cubrían, todos en Windows:
   - robocopy: se registra su código real, el testigo de copia parcial entra en el sello y el
     navegador de origen muestra bien los nombres con `!` y `^`;
   - el menú dice "Docker (motor parado)" si el motor no responde.
-- Documentación: las citas de la SP 800-86 se comprobaron en el PDF oficial; las de la ISO 27037
+
+### Documentación
+
+- Las citas de la SP 800-86 se comprobaron en el PDF oficial; las de la ISO 27037
   quedan marcadas como no contrastadas.
-- Pruebas: Windows 5/5 estáticas y 58 de 59 funcionales (59 de 59 con `qemu-img`); Linux 54/54 y
+
+### Pruebas
+
+- Windows 5/5 estáticas y 58 de 59 funcionales (59 de 59 con `qemu-img`); Linux 54/54 y
   4/4 en Debian, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch; sellos cruzados 9/9. Dos pruebas
   de Linux usaban `cmp`, que Arch no trae sin diffutils: ahora comparan con bash.
 
@@ -220,30 +240,36 @@ Fallos de la v3.1.1 que sus pruebas no cubrían, todos en Windows:
 Resultado de la revisión del 12 y 13/12/2026 (N1…N11 en Windows, L1…L15 en Linux). Detalle en
 [docs/INFORME_AUDITORIA.md](docs/INFORME_AUDITORIA.md), apartado «Auditoría integral».
 
-- Windows:
-  - `% ! ^ & ( )` en el nombre del caso ya no cambian la ruta;
-  - en la imagen de disco, un destino UNC al propio equipo se bloquea igual que una ruta local;
-  - ya no aparece "finalizado correctamente" con una imagen vacía, inexistente o incompleta;
-  - un reintento usa una carpeta nueva y no pisa la imagen parcial;
-  - los logs de ewfacquire y robocopy e `IMG_VERIFICACION.txt` entran en el sellado;
-  - sin candado no se escribe el sello;
-  - la conversión de Hyper-V no sobrescribe;
-  - KAPE sanea el nombre y no reutiliza una carpeta ocupada;
-  - las horas locales ya no se etiquetan como UTC;
-  - `ewfverify.exe` entra en el inventario;
-  - si el diario no se puede escribir, se avisa;
-  - cancelar el UAC ya no cierra la sesión sin decir nada.
-- Linux:
-  - LiME recibe la ruta entre comillas (antes, un espacio la cortaba);
-  - un destino en LVM, LUKS o md sobre el disco de origen se bloquea;
-  - CTRL+C, TERM y HUP marcan el informe y sellan antes de salir;
-  - se hashean todos los segmentos E01;
-  - sin `ewfverify` queda NO VERIFICADO;
-  - Docker y ADB registran el código real de cada comando;
-  - no se escribe nada en un destino que luego se bloquea;
-  - `verificar_sellos.sh --esperado <hash>`.
-  - Ahora exige GNU coreutils y findutils: con busybox no funcionaba bien.
-- Pruebas: Windows 5/5 estáticas y 45 de 46 funcionales (F-27 necesita `qemu-img`); Linux 46/46 y
+#### Windows
+
+- `% ! ^ & ( )` en el nombre del caso ya no cambian la ruta;
+- en la imagen de disco, un destino UNC al propio equipo se bloquea igual que una ruta local;
+- ya no aparece "finalizado correctamente" con una imagen vacía, inexistente o incompleta;
+- un reintento usa una carpeta nueva y no pisa la imagen parcial;
+- los logs de ewfacquire y robocopy e `IMG_VERIFICACION.txt` entran en el sellado;
+- sin candado no se escribe el sello;
+- la conversión de Hyper-V no sobrescribe;
+- KAPE sanea el nombre y no reutiliza una carpeta ocupada;
+- las horas locales ya no se etiquetan como UTC;
+- `ewfverify.exe` entra en el inventario;
+- si el diario no se puede escribir, se avisa;
+- cancelar el UAC ya no cierra la sesión sin decir nada.
+
+#### Linux
+
+- LiME recibe la ruta entre comillas (antes, un espacio la cortaba);
+- un destino en LVM, LUKS o md sobre el disco de origen se bloquea;
+- CTRL+C, TERM y HUP marcan el informe y sellan antes de salir;
+- se hashean todos los segmentos E01;
+- sin `ewfverify` queda NO VERIFICADO;
+- Docker y ADB registran el código real de cada comando;
+- no se escribe nada en un destino que luego se bloquea;
+- `verificar_sellos.sh --esperado <hash>`.
+- Ahora exige GNU coreutils y findutils: con busybox no funcionaba bien.
+
+#### Pruebas
+
+- Windows 5/5 estáticas y 45 de 46 funcionales (F-27 necesita `qemu-img`); Linux 46/46 y
   4/4 en cinco distribuciones; sellos cruzados 7/7. El resumen de `Test-Funcional.ps1` ya no cuenta
   como aprobadas las pruebas que no se ejecutan.
 
@@ -310,6 +336,7 @@ Linux, sin depender de una distribución concreta. Ver [docs/LINUX.md](docs/LINU
 
 La auditoría partió de la versión del 20/08/2026 y este repositorio ya tenía arreglos posteriores, del
 16/10/2026. Se fusionaron las dos líneas. Lo que entra del repositorio:
+
 - `cmd /d` (sin el AutoRun del registro) al sacar la secuencia ESC, al relanzar en OpenConsole, en
   `launch_noctrlc.ps1`, en `forensic_wrapper.ps1` y en el camino sin PowerShell de `:ACQUIRE`.
 - KAPE: el origen se normaliza (`C` o `C:\` pasan a `C:`) y un destino en el mismo volumen que el
@@ -385,6 +412,7 @@ Cada cambio en el código lleva la marca `[v3.1 - AUD <ID>]` con el código del 
 [docs/INFORME_AUDITORIA.md](docs/INFORME_AUDITORIA.md).
 
 #### Adquisición
+
 - **W-01** Ya no se sobrescribe nada. En la RAM (incluidos los `.bin/.json` de DumpIt), en la imagen
   de disco (si la carpeta de la imagen no está vacía) y en la copia lógica (si el nombre ya existe).
   En RAM, si `memdump.raw` existe, el nombre por defecto pasa a `memdump_<fechaUTC>.raw`. Antes un
@@ -411,6 +439,7 @@ Cada cambio en el código lleva la marca `[v3.1 - AUD <ID>]` con el código del 
   se podían comprobar (R-F16).
 
 #### Tercer lote
+
 - **S-05** Si QEMU o VMware en caliente se quedan a medias, la salida se renombra a `_PARCIAL`; si
   no se puede renombrar, se deja un `.PARCIAL.txt` (R3-04).
 - **S-06** Se comprueba el espacio libre antes de QEMU, de VMware en caliente (antes del snapshot,
@@ -426,6 +455,7 @@ Cada cambio en el código lleva la marca `[v3.1 - AUD <ID>]` con el código del 
   INFORME_AUDITORIA).
 
 #### Cuarto lote (23/11/2026, sin cambiar cómo se adquiere)
+
 - **R3-07** Nombres de salida: se leen por variable, se limpian `^ % !` y se conserva la extensión
   al recortar. El diario guarda el nombre original tal cual (`LOG_EVENT "*"`).
 - **R3-05** El log de errores de qemu-img y T_inicio/T_fin siguen al archivo renombrado `_PARCIAL`.
@@ -439,6 +469,7 @@ Cada cambio en el código lleva la marca `[v3.1 - AUD <ID>]` con el código del 
 - Referencias: comprobada en la web del NIST la autoría de NIST SP 800-101 Rev. 1.
 
 #### Seguridad
+
 - **S-01** Sonda de VMDK de VMware: la ruta (que la controla quien preparó la evidencia) ya no se
   mete dentro de un texto de PowerShell; se pasa por una variable de entorno. Con el original se
   pudo ejecutar código (prueba F-11).
@@ -459,6 +490,7 @@ Cada cambio en el código lleva la marca `[v3.1 - AUD <ID>]` con el código del 
   PowerShell del equipo como administrador).
 
 #### Registros
+
 - **F-01** Nuevos `Sistema\lib\journal_seal.ps1` y `Verificar-Sellos.bat`: sellos encadenados
   (SHA-256) del diario global, el diario raíz, el registro de comandos, el inventario y el diario de
   la evidencia, después de cada adquisición y al salir. Van en `Forensic_Seals.jsonl`.
@@ -473,10 +505,12 @@ Cada cambio en el código lleva la marca `[v3.1 - AUD <ID>]` con el código del 
 - **S-09** `hv_savedstate_to_raw.ps1` escribe `.raw.sha256` y `.raw.info.txt` en UTF-8.
 
 #### Compatibilidad
+
 - **W-17** Sin `var` en el C# que compila Add-Type (para PowerShell 2.0 / Windows 7). No está
   probado en PS 2.0.
 
 #### Otros
+
 - Versión 3.1 en el título y la cabecera. `AMBARDFIR.bat` pasado a CRLF.
 - Pruebas que se pueden repetir en `Pruebas\` y documentación en `docs\`.
 

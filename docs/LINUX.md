@@ -39,6 +39,11 @@ El menú principal es el de Windows; los submenús cambian. En todas las adquisi
 SHA-1 se pueden añadir, salvo al copiar los discos o los archivos de una VM. Nunca se sobrescribe una evidencia: si
 el nombre existe, la nueva lleva la hora UTC.
 
+<p align="center">
+  <img src="img/terminal.svg" alt="Texto del arranque de AMBARDFIR en Debian 13: revisión de herramientas y menú principal" width="720">
+</p>
+<p align="center"><em>Texto del arranque en Debian 13 (WSL 2), abreviado y pasado a SVG. No es una captura de pantalla.</em></p>
+
 ### 1. Memoria RAM
 
 - **AVML**, con su interfaz actual o la antigua, o **LiME**, con el módulo `.ko` del kernel exacto.

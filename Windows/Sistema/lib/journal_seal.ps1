@@ -37,8 +37,10 @@
 .PARAMETER Mode     Seal | Verify
 .PARAMETER LogDir   Carpeta que contiene (o contendra) Forensic_Seals.jsonl.
 .PARAMETER Reason   Motivo del sello (texto libre corto). Solo en Seal.
-.PARAMETER Remap    Solo en Verify: "PREFIJO_ANTIGUO=PREFIJO_NUEVO" para verificar
-                    registros que se han movido de unidad o carpeta (p. ej. E:\=F:\).
+.PARAMETER Remap    Solo en Verify: "PREFIJO_ANTIGUO=PREFIJO_NUEVO" (p. ej. E:\=F:\). Se
+                    comprueban siempre los registros de LogDir, aunque se hayan movido o
+                    copiado; solo hace falta para lo que estaba fuera de la carpeta del caso
+                    y no conserva la estructura.
 
     Los archivos a sellar llegan por la variable de entorno AMB_SEAL_FILES (rutas
     separadas por "|"), no por la linea de comandos: asi ninguna ruta con comillas,
@@ -288,10 +290,55 @@ if ($Mode -eq 'Seal') {
 
 # ---------------------------------------------------------------------------
 # Verify
+# [v3.1.4] Los sellos guardan rutas completas. Si se verificaba una copia y el original seguia en
+# su sitio, esas rutas llevaban al original: la copia salia CORRECTA aunque estuviera alterada.
+# Get-SealMove deduce, para cada sello, en que carpeta de registros se hizo (la de
+# Forensic_Commands.log, la lista acumulada o el diario global; sin ninguno, la que conserva
+# dentro el primer archivo) y le quita la parte final comun con LogDir: lo que queda es el cambio de ruta. $null = el sello es de LogDir.
+function Get-SealMove([string[]]$Paths) {
+    if ($Paths.Count -eq 0) { return $null }
+    $a = ''
+    foreach ($p in $Paths) { $q = $p.Replace('/', '\'); if ($q -match '(^|\\)(Forensic_Commands\.log|Forensic_Seal_Files\.lst|Sellos_lista\.txt)$') { $a = $q; break } }
+    if ($a -eq '') {
+        $a = $Paths[0].Replace('/', '\')
+        if ($a.StartsWith($LogFull + '\', [StringComparison]::OrdinalIgnoreCase)) { return $null }
+        if ($a -notmatch '(^|\\)Forensic_Journal_Global\.log$') {
+            $x = $a; $y = ''
+            while (($i = $x.LastIndexOf('\')) -ge 0) {
+                $y = $x.Substring($i) + $y; $x = $x.Substring(0, $i)
+                if (Test-Path -LiteralPath ($LogFull + $y) -PathType Leaf) { $a = $x + '\.'; break }
+            }
+        }
+    }
+    $i = $a.LastIndexOf('\'); if ($i -lt 0) { return $null }
+    $a = $a.Substring(0, $i); $b = $LogFull
+    while ($a -ne '' -and $b -ne '') {
+        $i = $a.LastIndexOf('\'); $j = $b.LastIndexOf('\'); $x = $a.Substring($i + 1)
+        if ($x -eq '' -or -not [string]::Equals($x, $b.Substring($j + 1), [StringComparison]::OrdinalIgnoreCase)) { break }
+        if ($i -lt 0) { $a = '' } else { $a = $a.Substring(0, $i) }
+        if ($j -lt 0) { $b = '' } else { $b = $b.Substring(0, $j) }
+    }
+    if ([string]::Equals($a, $b, [StringComparison]::OrdinalIgnoreCase)) { return $null }
+    return @{ De = $a; A = $b }
+}
+# Ruta dentro de la carpeta que se verifica; $null si el archivo estaba fuera de ella.
+function Get-MovedPath($Move, [string]$Path) {
+    if ($null -eq $Move) { return $Path }
+    $q = $Path.Replace('/', '\')
+    if ($Move.De -eq '') { return ($Move.A + '\' + $q.TrimStart('\')) }
+    if ($q.StartsWith($Move.De + '\', [StringComparison]::OrdinalIgnoreCase)) { return ($Move.A + $q.Substring($Move.De.Length)) }
+    return $null
+}
+$LogFull = $LogDir
+try { $LogFull = [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($LogDir)) } catch { }
+$LogFull = $LogFull.Replace('/', '\').TrimEnd('\')
+$remapUsado = $false; $movidos = @(); $fuera = @(); $move = $null
 $oldP = $null; $newP = $null
 if ($Remap) {
     $i = $Remap.IndexOf('=')
-    if ($i -gt 0) { $oldP = $Remap.Substring(0, $i); $newP = $Remap.Substring($i + 1) }
+    # Seguir sin el cambio de ruta daria un resultado de otra comprobacion distinta de la pedida.
+    if ($i -le 0) { Write-Output "ERROR: el cambio de ruta ($Remap) no tiene la forma PREFIJO_ANTIGUO=PREFIJO_NUEVO. No se ha comprobado nada."; exit 2 }
+    $oldP = $Remap.Substring(0, $i); $newP = $Remap.Substring($i + 1)
 }
 $lines = @(Read-SealLines)  # @(): con un solo sello la funcion devolveria un escalar
 if ($lines.Count -eq 0) {
@@ -321,13 +368,24 @@ foreach ($line in $lines) {
     }
     $prev = $chain
     $fm = [regex]::Matches($body, '\{"path":("(?:[^"\\]|\\.)*"),"bytes":(\d+),"sha256":"([0-9a-f]{64})"\}')
+    $rutas = @(); $conRemap = @()
     foreach ($f in $fm) {
         $path = ConvertFrom-JsonString ($f.Groups[1].Value.Substring(1, $f.Groups[1].Value.Length - 2))
-        if ($oldP -and $path.StartsWith($oldP, [StringComparison]::OrdinalIgnoreCase)) { $path = $newP + $path.Substring($oldP.Length) }
+        $si = [bool]($oldP -and $path.StartsWith($oldP, [StringComparison]::OrdinalIgnoreCase))
+        if ($si) { $path = $newP + $path.Substring($oldP.Length); $remapUsado = $true }
+        $rutas += $path; $conRemap += $si
+    }
+    $move = Get-SealMove $rutas
+    if ($null -ne $move) { $t = "[NOTA] Se sello en $($move.De)\ y se han comprobado los archivos de $($move.A)\."; if ($movidos -notcontains $t) { $movidos += $t } }
+    for ($k = 0; $k -lt $rutas.Count; $k++) {
+        $f = $fm[$k]; $orig = $rutas[$k]
+        $path = Get-MovedPath $move $orig
+        if ($null -eq $path -or ($null -eq $move -and -not $conRemap[$k] -and $conRemap -contains $true)) { $path = $orig; if ($fuera -notcontains $orig -and (Test-Path -LiteralPath $orig -PathType Leaf)) { $fuera += $orig } }
         $len = [long]$f.Groups[2].Value
         $exp = $f.Groups[3].Value
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-            Write-Output "[AVISO] Sello ${seqTxt}: no se encuentra $path (use -Remap si se movio)."
+            if ($path -ne $orig) { Write-Output "[AVISO] Sello ${seqTxt}: no se encuentra $path (se sello en $orig)." }
+            else { Write-Output "[AVISO] Sello ${seqTxt}: no se encuentra $path (use -Remap si se movio)." }
             $errors++
             continue
         }
@@ -343,6 +401,9 @@ foreach ($line in $lines) {
     }
 }
 Write-Output ("Sellos verificados: {0}. Hash del ultimo sello: {1}" -f $lines.Count, $prev)
+$movidos | ForEach-Object { Write-Output $_ }
+$fuera | ForEach-Object { Write-Output "[NOTA] $_ no esta en la carpeta del caso: se ha comprobado en esa ruta." }
+if ($Remap -and -not $remapUsado) { Write-Output "[NOTA] El cambio de ruta indicado ($Remap) no coincide con ninguna ruta sellada: no se ha usado." }
 # [v3.1.2] Lo escrito despues del ultimo sello no lo cubre ninguno. No es una incidencia, pero
 # hay que saberlo: es lo que queda cuando la sesion se corta sin su sello de cierre.
 $um = [regex]::Match($body, ',"reason":("(?:[^"\\]|\\.)*")')
@@ -352,6 +413,7 @@ if ($motivo -notmatch '^Cierre ') { Write-Output "[NOTA] El ultimo sello no es d
 foreach ($f in [regex]::Matches($body, '\{"path":("(?:[^"\\]|\\.)*"),"bytes":(\d+),"sha256":"([0-9a-f]{64})"\}')) {
     $path = ConvertFrom-JsonString ($f.Groups[1].Value.Substring(1, $f.Groups[1].Value.Length - 2))
     if ($oldP -and $path.StartsWith($oldP, [StringComparison]::OrdinalIgnoreCase)) { $path = $newP + $path.Substring($oldP.Length) }
+    $q = Get-MovedPath $move $path; if ($null -ne $q) { $path = $q }
     if ($path -notmatch '\.log$' -or -not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
     $fs = New-Object System.IO.FileStream($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
     try {

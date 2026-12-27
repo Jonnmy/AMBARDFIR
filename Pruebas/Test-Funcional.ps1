@@ -1961,6 +1961,60 @@ foreach ($c in @('luks.raw', 'LUKS'), @('luks.vmdk', 'LUKS'), @('luks.qcow2', 'L
 Report 'F-84' 'Cifrado de un disco virtual con el motor y qemu-img reales: LUKS y BitLocker se detectan en RAW, VMDK, QCOW2 y VHDX, un NTFS sin cifrar no, y el disco no cambia' ($m84.Count -eq 0) ("{0} casos; fallos: [{1}]" -f $n84, ($m84 -join ','))
 Remove-Item -LiteralPath $d84 -Recurse -Force -ErrorAction SilentlyContinue }
 
+# ---- F-85 Verificar una copia comprueba la copia y no el original, que sigue en su sitio ----
+$ps85 = Join-Path $Root 'Sistema\lib\journal_seal.ps1'; $d85 = Join-Path $OutDir 'cop 85'; if (Test-Path -LiteralPath $d85) { Remove-Item -LiteralPath $d85 -Recurse -Force }; $script:m85 = @(); $script:n85 = 0; $u85 = New-Object Text.UTF8Encoding($false)
+function Pon85([string]$f, [string]$t) { New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null; [IO.File]::WriteAllText($f, $t, $u85) }
+function Sella85([string]$b, [string]$motivo) {
+    $env:AMB_SEAL_FILES = "$b\Evidencias\C1\Logs\Forensic_Journal_Global.log|$b\Evidencias\C1\Logs\Forensic_Commands.log|$b\Logs\Forensic_Journal_Global.log|$b\Evidencias\C1\EV\Forensic_Journal.log"
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $ps85 -Mode Seal -LogDir "$b\Evidencias\C1\Logs" -Reason $motivo | Out-Null; $env:AMB_SEAL_FILES = $null }
+function Ver85([string]$caso, [int]$rc, [string]$texto, [string]$dir, [string]$mapa = '') {
+    # Por Verificar-Sellos.bat, como lo usa el operador. AMB_NO_PAUSE evita la pausa final.
+    $env:AMB_NO_PAUSE = '1'; $script:n85++
+    $env:AMB85_B = Join-Path $Root 'Verificar-Sellos.bat'; $env:AMB85_D = $dir; $env:AMB85_M = $mapa
+    $o = (& $lz85 | Out-String -Width 4000); $r = $LASTEXITCODE; $env:AMB_NO_PAUSE = $null
+    if ($r -ne $rc -or -not $o.Contains($texto)) { $script:m85 += $caso }
+    return $o }
+$lz85 = "$d85\lanza.cmd"; Pon85 $lz85 "@call ""%AMB85_B%"" ""%AMB85_D%"" ""%AMB85_M%""`r`n@exit /b %errorlevel%`r`n"
+$b85 = "$d85\base"; $o85 = "$b85\Evidencias\C1"
+Pon85 "$o85\Logs\Forensic_Journal_Global.log" "diario`r`n"; Pon85 "$o85\Logs\Forensic_Commands.log" "orden`r`n"; Pon85 "$o85\EV\Forensic_Journal.log" "ev`r`n"; Pon85 "$b85\Logs\Forensic_Journal_Global.log" "raiz`r`n"
+Sella85 $b85 'uno'; Sella85 $b85 'Cierre de sesion'
+if ((Ver85 'original' 0 'CORRECTO' "$o85\Logs").Contains('[NOTA]')) { $script:m85 += 'nota_de_mas' }
+$c85 = "$d85\copia"; Copy-Item -LiteralPath $o85 -Destination $c85 -Recurse
+if (-not (Ver85 'copia_integra' 0 "se han comprobado los archivos de $c85\" "$c85\Logs").Contains("$b85\Logs\Forensic_Journal_Global.log no esta en la carpeta del caso")) { $script:m85 += 'fuera_sin_avisar' }
+$null = Ver85 'remapeo_inutil' 0 'no coincide con ninguna ruta sellada' "$c85\Logs" 'E:\AMB\=F:\X\'
+$null = Ver85 'remapeo_sin_igual' 2 'No se ha comprobado nada' "$c85\Logs" 'E:\AMB\'
+$null = Ver85 'remapeo_sin_antiguo' 2 'No se ha comprobado nada' "$c85\Logs" '=F:\X\'
+# Llamado desde PowerShell, cmd parte el cambio de ruta en el "=" y el .bat tiene que unirlo.
+$env:AMB_NO_PAUSE = '1'; $bs85 = Join-Path $Root 'Verificar-Sellos.bat'
+$o = (& $bs85 "$c85\Logs" 'E:\AMB\=F:\X\' | Out-String -Width 4000); $script:n85++
+if ($LASTEXITCODE -ne 0 -or -not $o.Contains('indicado (E:\AMB\=F:\X\) no coincide')) { $script:m85 += 'desde_PowerShell' }
+$null = (& $bs85 "$c85\Logs" 'E:\AMB\=F:\X;Y\'); $script:n85++; if ($LASTEXITCODE -ne 2) { $script:m85 += 'partido_en_cuatro' }
+$env:AMB_NO_PAUSE = $null
+Pon85 "$c85\Logs\Forensic_Commands.log" "orxen`r`n"
+$null = Ver85 'copia_alterada' 1 "$c85\Logs\Forensic_Commands.log han CAMBIADO" "$c85\Logs"
+$null = Ver85 'alterada_remapeo_inutil' 1 'CAMBIADO' "$c85\Logs" 'E:\AMB\=F:\X\'
+$null = Ver85 'alterada_remapeo' 1 'CAMBIADO' "$c85\Logs" "$o85\=$c85\"
+Pon85 "$c85\Logs\Forensic_Commands.log" "orden`r`n"; Pon85 "$c85\EV\Forensic_Journal.log" "eX`r`n"
+$null = Ver85 'evidencia_alterada' 1 "$c85\EV\Forensic_Journal.log han CAMBIADO" "$c85\Logs"
+Remove-Item -LiteralPath "$c85\EV\Forensic_Journal.log"; $null = Ver85 'falta_en_la_copia' 1 "no se encuentra $c85\EV\Forensic_Journal.log" "$c85\Logs"
+$t85 = "$d85\todo"; Copy-Item -LiteralPath $b85 -Destination $t85 -Recurse; $tl85 = "$t85\Evidencias\C1\Logs"
+if ((Ver85 'todo_integro' 0 'CORRECTO' $tl85).Contains('no esta en la carpeta')) { $script:m85 += 'raiz_fuera' }
+Pon85 "$t85\Logs\Forensic_Journal_Global.log" "raix`r`n"; $null = Ver85 'raiz_alterada' 1 "$t85\Logs\Forensic_Journal_Global.log han CAMBIADO" $tl85; Pon85 "$t85\Logs\Forensic_Journal_Global.log" "raiz`r`n"
+Sella85 $t85 'Cierre tras copiar'; Remove-Item -LiteralPath $b85 -Recurse -Force
+if ((Ver85 'falta_el_de_fuera' 1 "no se encuentra $b85\Logs\Forensic_Journal_Global.log" "$c85\Logs").Contains('no esta en la carpeta')) { $script:m85 += 'nota_falsa' }
+$null = Ver85 'cadena_continuada' 0 'CORRECTO' $tl85
+Push-Location "$t85\Evidencias"; $null = Ver85 'ruta_relativa' 0 'CORRECTO' 'C1\Logs'; Pop-Location
+Pon85 "$tl85\Forensic_Journal_Global.log" "diariX`r`n"; $null = Ver85 'continuada_alterada' 1 'CAMBIADO' $tl85
+# Un sello sin ningun registro de nombre fijo, con el archivo en una subcarpeta.
+$su85 = "$d85\su"; $sw85 = "$d85\sw"; Pon85 "$su85\sub\x.dat" 'equis'; $env:AMB_SEAL_FILES = "$su85\sub\x.dat"
+& powershell -NoProfile -ExecutionPolicy Bypass -File $ps85 -Mode Seal -LogDir $su85 -Reason 'Cierre de sesion' | Out-Null; $env:AMB_SEAL_FILES = $null; Copy-Item -LiteralPath $su85 -Destination $sw85 -Recurse
+$null = Ver85 'subcarpeta' 0 'CORRECTO' $su85; $null = Ver85 'subcarpeta_copia' 0 "los archivos de $sw85\" $sw85
+Pon85 "$sw85\sub\x.dat" 'equiz'; $null = Ver85 'subcarpeta_alterada' 1 "$sw85\sub\x.dat han CAMBIADO" $sw85
+Remove-Item -LiteralPath "$sw85\sub\x.dat"; $null = Ver85 'subcarpeta_falta' 1 'no se encuentra' $sw85
+Remove-Item -LiteralPath "$su85\sub\x.dat"; $null = Ver85 'subcarpeta_original_falta' 1 "no se encuentra $su85\sub\x.dat" $su85
+Report 'F-85' 'Verificar una copia comprueba la copia y no el original: alterada, con un archivo de menos, con un cambio de ruta que no sirve, con toda la estructura y con la cadena continuada tras moverla' ($script:m85.Count -eq 0) ("{0} casos; fallos: [{1}]" -f $script:n85, ($script:m85 -join ','))
+Remove-Item -LiteralPath $d85 -Recurse -Force -ErrorAction SilentlyContinue
+
 # ---- F-17 el proyecto no fue modificado por las pruebas ----------------------
 $after = (Get-FileHash $Bat -Algorithm SHA256).Hash
 Report 'F-17' 'Las pruebas no modifican el orquestador del proyecto (hash al inicio = hash al final)' ($after -eq $BatHashInicial) ("inicio={0} fin={1}" -f $BatHashInicial.Substring(0,16), $after.Substring(0,16))

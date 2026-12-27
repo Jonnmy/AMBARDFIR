@@ -7,8 +7,7 @@
 #    "prev":"<64 hex>","chain":"<64 hex>"}
 #   chain = SHA-256 (UTF-8) del sello sin el campo "chain"; prev = chain del anterior
 #   (64 ceros en el primero). Escapado JSON: \" \\ y \u00XX para los controles.
-# Un sello escrito aqui se verifica con Verificar-Sellos.bat y viceversa (con -Remap
-# para traducir las rutas entre sistemas).
+# Un sello escrito aqui se verifica con Verificar-Sellos.bat y viceversa.
 #
 # QUE DEMUESTRA y QUE NO: lo mismo que la version de Windows. Lo sellado no ha cambiado
 # despues del sello y no falta ningun sello intermedio. NO protege frente a quien pueda
@@ -147,13 +146,70 @@ seal_emit() {
     ) 9>>"$dir/.Forensic_Seals.lock"
 }
 
-# seal_verify <carpeta_logs> [PREFIJO_ANTIGUO=PREFIJO_NUEVO] -> 0 correcto, 1 incidencias, 2 sin sellos
+# Los sellos guardan rutas completas. Si se verifica una copia y el original sigue en su sitio, esas
+# rutas llevan al original: la copia salia CORRECTA aunque estuviera alterada. sv_origen deduce, para
+# cada sello, en que carpeta de registros se hizo (la de Forensic_Commands.log, la lista acumulada o
+# el diario global; sin ninguno, la que conserva dentro el primer archivo) y le quita la parte final comun con la carpeta que se verifica: lo que
+# queda es el cambio de ruta, SV_O -> SV_N. Usa SV_PATHS (rutas del sello, ya remapeadas) y SV_DIR.
+sv_barras() { SV_B="$1"; [[ "$1" =~ ^([A-Za-z]:|\\\\) ]] && SV_B="${1//\\//}"; return 0; }
+sv_origen() {
+    local p a='' b="$SV_DIR" x y
+    SV_O=''; SV_N=''; SV_MUEVE=0
+    [ "${#SV_PATHS[@]}" -gt 0 ] || return 0
+    for p in "${SV_PATHS[@]}"; do
+        sv_barras "$p"
+        case "${SV_B##*/}" in Forensic_Commands.log|Forensic_Seal_Files.lst|Sellos_lista.txt) a="$SV_B"; break ;; esac
+    done
+    if [ -z "$a" ]; then
+        sv_barras "${SV_PATHS[0]}"; a="$SV_B"
+        [ "${a:0:$((${#SV_DIR} + 1))}" = "$SV_DIR/" ] && return 0
+        if [ "${a##*/}" != Forensic_Journal_Global.log ]; then
+            x="$a"; y=''
+            while [[ "$x" == */* ]]; do
+                y="/${x##*/}$y"; x="${x%/*}"
+                [ -f "$SV_DIR$y" ] && { a="$x/."; break; }
+            done
+        fi
+    fi
+    case "$a" in */*) a="${a%/*}" ;; *) a='.' ;; esac
+    [ "${a:-/}" -ef "$SV_DIR" ] && return 0
+    while [ -n "$a" ] && [ -n "$b" ]; do
+        x="${a##*/}"; y="${b##*/}"
+        { [ -n "$x" ] && [ "$x" = "$y" ]; } || break
+        case "$a" in */*) a="${a%/*}" ;; *) a='' ;; esac
+        b="${b%/*}"
+    done
+    [ "$a" = "$b" ] && return 0
+    SV_O="$a"; SV_N="$b"; SV_MUEVE=1
+}
+# sv_ruta <ruta>: deja en SV_P la ruta dentro de la carpeta que se verifica; 1 si esta fuera de ella.
+sv_ruta() {
+    SV_P="$1"; [ "$SV_MUEVE" = 1 ] || return 0
+    sv_barras "$1"
+    if [ -z "$SV_O" ]; then SV_P="$SV_N/${SV_B#/}"; return 0; fi
+    [ "${SV_B:0:$((${#SV_O} + 1))}" = "$SV_O/" ] || return 1
+    SV_P="$SV_N${SV_B:${#SV_O}}"
+}
+
+# seal_verify <carpeta_logs> [PREFIJO_ANTIGUO=PREFIJO_NUEVO] -> 0 correcto, 1 incidencias, 2 sin sellos o cambio de ruta mal escrito
+# Se comprueban siempre los registros de <carpeta_logs>, aunque se hayan movido o copiado; el cambio de
+# ruta solo hace falta para lo que estaba fuera de la carpeta del caso y no conserva la estructura.
 # Con un prefijo nuevo que empieza por "/" las barras invertidas restantes pasan a "/"
 # (sellos de Windows verificados en Linux, p. ej. "C:\=/mnt/c/").
 seal_verify() {
     local dir="$1" remap="${2:-}" sf="$1/Forensic_Seals.jsonl" oldp='' newp='' prev="$SEAL_GENESIS"
-    local errors=0 n=0 line chain body='' seqt rest pj path len exp got total motivo q
-    if [ -n "$remap" ] && [ "${remap#*=}" != "$remap" ]; then oldp="${remap%%=*}"; newp="${remap#*=}"; fi
+    local errors=0 n=0 line chain body='' seqt rest pj path len exp got total motivo q i orig usado=0
+    local -a SV_PATHS=() lens=() exps=() remap_ok=(); local -A movidos=() fuera=()
+    local SV_DIR SV_O='' SV_N='' SV_MUEVE=0 SV_P='' SV_B=''
+    SV_DIR="$(cd -- "$dir" 2>/dev/null && pwd)" || SV_DIR="$dir"
+    if [ -n "$remap" ]; then
+        # Seguir sin el cambio de ruta daria un resultado de otra comprobacion distinta de la pedida.
+        case "$remap" in
+            =*) oldp='' ;;
+            *=*) oldp="${remap%%=*}"; newp="${remap#*=}" ;;
+        esac
+        [ -n "$oldp" ] || { printf 'ERROR: el cambio de ruta (%s) no tiene la forma PREFIJO_ANTIGUO=PREFIJO_NUEVO. No se ha comprobado nada.\n' "$remap"; return 2; }
+    fi
     if [ ! -s "$sf" ]; then printf 'SIN SELLOS: no existe %s o esta vacio.\n' "$sf"; return 2; fi
     total="$(grep -vc '^[[:space:]]*$' "$sf")"
     while IFS= read -r line || [ -n "$line" ]; do
@@ -171,19 +227,32 @@ seal_verify() {
             printf '[FALLO] Sello %s: no se encadena con el sello anterior (sello eliminado, insertado o reordenado).\n' "$seqt"; errors=$((errors + 1))
         fi
         prev="$chain"
-        rest="$body"
+        rest="$body"; SV_PATHS=(); lens=(); exps=(); remap_ok=()
         while [[ "$rest" =~ \{\"path\":\"(([^\"\\]|\\.)*)\",\"bytes\":([0-9]+),\"sha256\":\"([0-9a-f]{64})\"\} ]]; do
-            pj="${BASH_REMATCH[1]}"; len="${BASH_REMATCH[3]}"; exp="${BASH_REMATCH[4]}"
+            pj="${BASH_REMATCH[1]}"; lens+=("${BASH_REMATCH[3]}"); exps+=("${BASH_REMATCH[4]}"); i=0
             rest="${rest#*"${BASH_REMATCH[0]}"}"
             # Centinela "x": $(...) no debe comerse los saltos de linea finales de la ruta.
             path="$(json_unstr "$pj"; printf x)"; path="${path%x}"
             if [ -n "$oldp" ] && [ "${path:0:${#oldp}}" = "$oldp" ]; then
-                path="$newp${path:${#oldp}}"
+                path="$newp${path:${#oldp}}"; i=1; usado=1
                 [ "${newp:0:1}" = "/" ] && path="${path//\\//}"
             fi
+            SV_PATHS+=("$path"); remap_ok+=("$i")
+        done
+        sv_origen
+        [ "$SV_MUEVE" = 1 ] && movidos["$SV_O"]="$SV_N"
+        for i in "${!SV_PATHS[@]}"; do
+            orig="${SV_PATHS[$i]}"; len="${lens[$i]}"; exp="${exps[$i]}"
+            q=0
+            if ! sv_ruta "$orig"; then q=1
+            elif [ "$SV_MUEVE" = 0 ] && [ "${remap_ok[$i]}" = 0 ] && [[ " ${remap_ok[*]} " == *" 1 "* ]]; then q=1; fi
+            path="$SV_P"
             if [ ! -f "$path" ]; then
-                printf '[AVISO] Sello %s: no se encuentra %s (use el remapeo si se movio).\n' "$seqt" "$path"; errors=$((errors + 1)); continue
+                if [ "$path" != "$orig" ]; then printf '[AVISO] Sello %s: no se encuentra %s (se sello en %s).\n' "$seqt" "$path" "$orig"
+                else printf '[AVISO] Sello %s: no se encuentra %s (use el remapeo si se movio).\n' "$seqt" "$path"; fi
+                errors=$((errors + 1)); continue
             fi
+            [ "$q" = 1 ] && fuera["$orig"]=1
             got="$(sha256_prefix "$path" "$len")"
             if [ -z "$got" ]; then
                 printf '[FALLO] Sello %s: %s es MAS CORTO que cuando se sello (truncado).\n' "$seqt" "$path"; errors=$((errors + 1))
@@ -195,6 +264,9 @@ seal_verify() {
     # shellcheck disable=SC2034  # lo lee verificar_sellos.sh (--esperado)
     SV_ULTIMO="$prev"
     printf 'Sellos verificados: %s. Hash del ultimo sello: %s\n' "$total" "$prev"
+    for i in "${!movidos[@]}"; do printf '[NOTA] Se sello en %s/ y se han comprobado los archivos de %s/.\n' "$i" "${movidos[$i]}"; done
+    for i in "${!fuera[@]}"; do printf '[NOTA] %s no esta en la carpeta del caso: se ha comprobado en esa ruta.\n' "$i"; done
+    [ -n "$remap" ] && [ "$usado" = 0 ] && printf '[NOTA] El cambio de ruta indicado (%s) no coincide con ninguna ruta sellada: no se ha usado.\n' "$remap"
     # Lo escrito despues del ultimo sello no lo cubre ninguno: no es una incidencia, pero se dice. Es
     # lo que queda cuando la sesion se corta sin su sello de cierre.
     motivo=''; [[ "$body" =~ ,\"reason\":\"(([^\"\\]|\\.)*)\" ]] && motivo="$(json_unstr "${BASH_REMATCH[1]}")"
@@ -207,6 +279,7 @@ seal_verify() {
             path="$newp${path:${#oldp}}"
             [ "${newp:0:1}" = "/" ] && path="${path//\\//}"
         fi
+        sv_ruta "$path"; path="$SV_P"
         case "$path" in *.log) [ -f "$path" ] || continue ;; *) continue ;; esac
         # El asiento que anuncia el propio sello siempre queda detras de el.
         q="$(tail -c "+$((len + 1))" -- "$path" | grep -v 'Sello encadenado n\.' | grep -c '[^[:space:]]')"

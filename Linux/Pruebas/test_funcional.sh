@@ -428,6 +428,31 @@ mkdir -p "$SB/b71"; printf '#!/bin/sh\necho "$1"\n' > "$SB/b71/sudo"; chmod +x "
 o="$( eval "$(declare -f comprobar_root | sed -e 's/\[ -t 0 \]/true/')"; id() { echo 1000; }; confirmar() { return 0; }; unset AMB_NO_SUDO; PATH="$SB/b71:$PATH"; comprobar_root 2>/dev/null | tail -n1 )"
 chk "F-71 sudo conserva FORENSIC_LANG, NO_COLOR, EVID_ROOT y AMB_SEAL_LOCK_WAIT" eval '[ "$(grep -oE "=.*" <<<"$o")" = "=FORENSIC_LANG,NO_COLOR,EVID_ROOT,AMB_SEAL_LOCK_WAIT" ]'
 
+# F-72 Verificar una copia comprueba la copia y no el original, que sigue en su sitio.
+B72="$SB/b 72"; O72="$B72/Evidencias/C1"; mkdir -p "$O72/Logs" "$O72/EV" "$B72/Logs"; echo diario > "$O72/Logs/Forensic_Journal_Global.log"; echo orden > "$O72/Logs/Forensic_Commands.log"; echo ev > "$O72/EV/Forensic_Journal.log"; echo raiz > "$B72/Logs/Forensic_Journal_Global.log"
+s72() { seal_emit "$1/Evidencias/C1/Logs" "$2" "$1/Evidencias/C1/Logs/Forensic_Journal_Global.log" "$1/Evidencias/C1/Logs/Forensic_Commands.log" "$1/Evidencias/C1/EV/Forensic_Journal.log" "$1/Logs/Forensic_Journal_Global.log" >/dev/null 2>&1; }
+m72=''; n72=0; c72() { # c72 <caso> <rc esperado> <texto esperado o -> <carpeta> [remapeo]
+    local r; o="$(seal_verify "$4" "${5:-}" 2>&1)"; r=$?; n72=$((n72 + 1)); { [ "$r" = "$2" ] && { [ "$3" = - ] || grep -qF -- "$3" <<<"$o"; }; } || m72="$m72 $1"; }
+s72 "$B72" "uno"; s72 "$B72" "Cierre de la sesion"
+c72 original 0 CORRECTO "$O72/Logs"; grep -q NOTA <<<"$o" && m72="$m72 nota_de_mas"
+cp -r "$O72" "$SB/c72"; c72 copia_integra 0 "se han comprobado los archivos de $SB/c72/" "$SB/c72/Logs"; grep -qF "$B72/Logs/Forensic_Journal_Global.log no esta en la carpeta del caso" <<<"$o" || m72="$m72 fuera_sin_avisar"
+c72 remapeo_inutil 0 "no coincide con ninguna ruta sellada" "$SB/c72/Logs" "/otro/=/x/"
+c72 remapeo_sin_igual 2 "No se ha comprobado nada" "$SB/c72/Logs" "$O72/"; c72 remapeo_sin_antiguo 2 "No se ha comprobado nada" "$SB/c72/Logs" "=$SB/c72/"
+bash "$R/verificar_sellos.sh" "$SB/c72/Logs" a=b sobra >/dev/null 2>&1; [ $? = 2 ] || m72="$m72 argumento_de_mas"
+echo orxen > "$SB/c72/Logs/Forensic_Commands.log"; c72 copia_alterada 1 "$SB/c72/Logs/Forensic_Commands.log han CAMBIADO" "$SB/c72/Logs"; c72 alterada_remapeo_inutil 1 CAMBIADO "$SB/c72/Logs" "/otro/=/x/"; c72 alterada_remapeo 1 CAMBIADO "$SB/c72/Logs" "$O72/=$SB/c72/"
+echo orden > "$SB/c72/Logs/Forensic_Commands.log"; echo eX > "$SB/c72/EV/Forensic_Journal.log"; c72 evidencia_alterada 1 "$SB/c72/EV/Forensic_Journal.log han CAMBIADO" "$SB/c72/Logs"
+rm -f "$SB/c72/EV/Forensic_Journal.log"; c72 falta_en_la_copia 1 "no se encuentra $SB/c72/EV/Forensic_Journal.log" "$SB/c72/Logs"
+cp -r "$B72" "$SB/t72"; c72 todo_integro 0 CORRECTO "$SB/t72/Evidencias/C1/Logs"; grep -q "no esta en la carpeta" <<<"$o" && m72="$m72 raiz_fuera"
+echo raix > "$SB/t72/Logs/Forensic_Journal_Global.log"; c72 raiz_alterada 1 "$SB/t72/Logs/Forensic_Journal_Global.log han CAMBIADO" "$SB/t72/Evidencias/C1/Logs"; echo raiz > "$SB/t72/Logs/Forensic_Journal_Global.log"
+s72 "$SB/t72" "Cierre tras copiar"; rm -rf "$B72"; c72 falta_el_de_fuera 1 "no se encuentra $B72/Logs/Forensic_Journal_Global.log" "$SB/c72/Logs"; grep -q "no esta en la carpeta" <<<"$o" && m72="$m72 nota_falsa"
+c72 cadena_continuada 0 CORRECTO "$SB/t72/Evidencias/C1/Logs"; o="$(cd "$SB/t72/Evidencias" && seal_verify C1/Logs 2>&1)" || m72="$m72 ruta_relativa"
+echo diariX > "$SB/t72/Evidencias/C1/Logs/Forensic_Journal_Global.log"; c72 continuada_alterada 1 CAMBIADO "$SB/t72/Evidencias/C1/Logs"
+# Un sello sin ningun registro de nombre fijo, con el archivo en una subcarpeta (como F-19 en Windows).
+mkdir -p "$SB/u72/sub"; echo equis > "$SB/u72/sub/x.dat"; seal_emit "$SB/u72" "Cierre de la sesion" "$SB/u72/sub/x.dat" >/dev/null 2>&1; cp -r "$SB/u72" "$SB/w72"
+c72 subcarpeta 0 CORRECTO "$SB/u72"; c72 subcarpeta_copia 0 "los archivos de $SB/w72/" "$SB/w72"; echo equiz > "$SB/w72/sub/x.dat"; c72 subcarpeta_alterada 1 "$SB/w72/sub/x.dat han CAMBIADO" "$SB/w72"
+rm -f "$SB/w72/sub/x.dat"; c72 subcarpeta_falta 1 "no se encuentra" "$SB/w72"; rm -f "$SB/u72/sub/x.dat"; c72 subcarpeta_original_falta 1 "no se encuentra $SB/u72/sub/x.dat" "$SB/u72"
+chk "F-72 Verificar una copia comprueba la copia, no el original ($n72 casos; fallos:[$m72 ])" [ -z "$m72" ]
+
 # F-30 Sesion completa no interactiva (idioma, caso, entorno, inventario, sellos, salida).
 # Si no se es root, AMB_NO_SUDO evita relanzar con sudo.
 out="$(printf '1\nCASO-T\nEV-T\nTester\n8\n\n0\n' | EVID_ROOT="$SB/Evid" AMB_NO_SUDO=1 bash "$R/ambardfir.sh" 2>&1)"; rc=$?

@@ -22,7 +22,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 set -- "${pos[@]+"${pos[@]}"}"
-if [ $# -lt 1 ] || [ -z "$1" ]; then uso; fi
+if [ $# -lt 1 ] || [ $# -gt 2 ] || [ -z "$1" ]; then uso; fi
 if [ -n "$esperado" ] && ! [[ "$esperado" =~ ^[0-9a-f]{64}$ ]]; then
     echo "--esperado: el hash debe tener 64 caracteres hexadecimales. / must be 64 hex characters." >&2; exit 2
 fi

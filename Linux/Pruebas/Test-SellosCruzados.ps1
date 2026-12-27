@@ -41,7 +41,7 @@ function SealLin($reason, [string[]]$files, [string]$envx = '') {
     & wsl.exe -d $Distro -u root -e bash -c $cmd
     return $LASTEXITCODE
 }
-function VerWin($map) { $env:AMB_REMAP = ''; $o = & $psx -NoProfile -ExecutionPolicy Bypass -File $seal -Mode Verify -LogDir $sb -Remap $map; return @($LASTEXITCODE, ($o -join "`n")) }
+function VerWin($map) { $env:AMB_REMAP = ''; $mp = @(); if ($map) { $mp = @('-Remap', $map) }; $o = & $psx -NoProfile -ExecutionPolicy Bypass -File $seal -Mode Verify -LogDir $sb @mp; return @($LASTEXITCODE, ($o -join "`n")) }
 function VerLin($map) { $o = & wsl.exe -d $Distro -u root -e bash "$lx/verificar_sellos.sh" $sbL $map; return @($LASTEXITCODE, ($o -join "`n")) }
 
 try {
@@ -79,6 +79,13 @@ try {
     [IO.File]::WriteAllText($sf, $orig, (New-Object Text.UTF8Encoding($false)))
     $rw = VerWin $mapL2W
     if ($rw[0] -eq 0) { Ok 'X-07 Restaurado el original, vuelve a verificar' } else { Ko 'X-07 Restauracion' $rw[1] }
+    # Sin remapeo: cada sistema encuentra la carpeta por si mismo, tambien en una copia alterada.
+    $sb0 = $sb; $sbL0 = $sbL
+    $r1 = VerWin ''; $r2 = VerLin ''
+    $cp = $sb + '_cop'; Copy-Item -LiteralPath $sb -Destination $cp -Recurse; $bc = [IO.File]::ReadAllBytes("$cp\Forensic_Commands.log"); $bc[0] = [byte][char]'X'; [IO.File]::WriteAllBytes("$cp\Forensic_Commands.log", $bc)
+    $sb = $cp; $sbL = ToWsl $cp; $r3 = VerWin ''; $r4 = VerLin ''; $sb = $sb0; $sbL = $sbL0
+    Remove-Item -LiteralPath $cp -Recurse -Force
+    if ($r1[0] -eq 0 -and $r2[0] -eq 0 -and $r3[0] -eq 1 -and $r4[0] -eq 1 -and $r3[1] -match '_cop\\Forensic_Commands.log han CAMBIADO' -and $r4[1] -match '_cop/Forensic_Commands.log han CAMBIADO') { Ok 'X-10 Sin remapeo, los dos verifican la cadena mixta y detectan la copia alterada' } else { Ko 'X-10 Sin remapeo' "win=$($r1[0]) lin=$($r2[0]) copia win=$($r3[0]) lin=$($r4[0]) $($r1[1]) $($r2[1])" }
     # Cerrojo entre sistemas: un Forensic_Seals.lock reciente con contenido de Windows impide
     # sellar en Linux (codigo 1, ningun sello nuevo, el cerrojo ajeno no se toca).
     $lk = Join-Path $sb 'Forensic_Seals.lock'

@@ -1,5 +1,9 @@
 > **Qué es esto:** el informe de la revisión de seguridad y control de calidad de la primera auditoría, hecha sobre la v3.0.
 >
+> **Quién lo escribió:** Claude, de Anthropic, el 15/11/2026, con Claude Code y dentro del propio proyecto. No es una auditoría independiente.
+>
+> **Términos del texto:** «agente 3» es esta misma revisión, «scratchpad» es su carpeta temporal y «el encargo», las instrucciones que recibió.
+>
 > Se conserva como se escribió, porque es el registro original de la revisión y los códigos de hallazgo del repositorio remiten a él. Los números de línea son los del código de aquel momento, así que no coinciden con la versión actual. Las rutas, el nombre del equipo y los usuarios están anonimizados. Lo que se arregló de aquí está resumido en [INFORME_AUDITORIA.md](../INFORME_AUDITORIA.md).
 
 # Informe del agente 3 - Seguridad y control de calidad (AMBARDFIR v3.0)

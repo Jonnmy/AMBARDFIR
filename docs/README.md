@@ -35,7 +35,9 @@ requisitos, instalación, herramientas y uso. En Linux está todo en una sola gu
 
 ### Informes originales de las revisiones
 
-Se conservan como se escribieron, con los números de línea del código de aquel momento.
+Los escribió Claude, de Anthropic, en noviembre de 2026, con instrucciones distintas para cada parte. No son una
+auditoría independiente, aunque A4 y A6 usen esa palabra. Se conservan como se escribieron, con los números de línea del
+código de aquel momento.
 
 | Anexo | Revisión |
 |---|---|

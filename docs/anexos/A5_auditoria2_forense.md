@@ -1,5 +1,9 @@
 > **Qué es esto:** el informe de la segunda auditoría, en la parte forense. Revisó los arreglos de una versión intermedia de la v3.1.
 >
+> **Quién lo escribió:** Claude, de Anthropic, el 15/11/2026, con Claude Code y dentro del propio proyecto. No es una auditoría independiente.
+>
+> **Términos del texto:** «agente 1» y «agente 3» son A1 y A3, y la auditoría que llama «mía» es A2. «El director» es la sesión principal de Claude Code, que le dio las instrucciones, y «el autor», Euclides Junior Ángeles Alcántara. Los apartados 4, 6 y 7 son textos propuestos y avisos para preparar la defensa: no describen la versión actual.
+>
 > Se conserva como se escribió, porque es el registro original de la revisión y los códigos de hallazgo del repositorio remiten a él. Los números de línea son los del código de aquel momento, así que no coinciden con la versión actual. Las rutas, el nombre del equipo y los usuarios están anonimizados. Lo que se arregló de aquí está resumido en [INFORME_AUDITORIA.md](../INFORME_AUDITORIA.md).
 
 # Segunda auditoria forense (DFIR) - AMBARDFIR v3.1

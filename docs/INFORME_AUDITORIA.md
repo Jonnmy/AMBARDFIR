@@ -1,6 +1,7 @@
 # Auditoría del código (v3.0 a v3.1.5)
 
-Resumen de lo que encontraron las revisiones del código y cómo se arregló. La primera, sobre la v3.0, se
+Resumen de lo que encontraron las revisiones del código y cómo se arregló. Todas se hicieron con Claude, de Anthropic,
+dentro del propio proyecto: no son una auditoría independiente. La primera, sobre la v3.0, se
 dividió en tres áreas: Windows, forense y seguridad. La segunda y la tercera repasaron los arreglos. Sus
 informes originales, con la evidencia y el impacto de cada hallazgo, están en [anexos](anexos/) (A1 a A6).
 Las pruebas están en [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md) y lo que queda pendiente, en

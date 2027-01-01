@@ -1,5 +1,9 @@
 > **Qué es esto:** el informe de la revisión forense de la primera auditoría (adquisición, RAM, triaje, bloqueo de escritura, ADB/Docker y custodia), hecha sobre la v3.0.
 >
+> **Quién lo escribió:** Claude, de Anthropic, el 15/11/2026, con Claude Code y dentro del propio proyecto. No es una auditoría independiente.
+>
+> **Términos del texto:** «agente 2» es esta misma revisión; A1 y A3 son las otras dos partes de la primera auditoría. El apartado 4 compara el código con las diapositivas de entonces, no con la documentación actual.
+>
 > Se conserva como se escribió, porque es el registro original de la revisión y los códigos de hallazgo del repositorio remiten a él. Los números de línea son los del código de aquel momento, así que no coinciden con la versión actual. Las rutas, el nombre del equipo y los usuarios están anonimizados. Lo que se arregló de aquí está resumido en [INFORME_AUDITORIA.md](../INFORME_AUDITORIA.md).
 
 # Informe forense (agente 2) - AMBARDFIR v3.0 - Adquisicion, RAM, triaje, write blocker, ADB/Docker, custodia

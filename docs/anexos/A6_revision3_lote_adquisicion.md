@@ -1,5 +1,9 @@
 > **Qué es esto:** el informe de la tercera revisión, sobre el lote de arreglos de adquisición de la v3.1.
 >
+> **Quién lo escribió:** Claude, de Anthropic, el 17/11/2026, con Claude Code y dentro del propio proyecto. No es una auditoría independiente, aunque el texto diga «independiente».
+>
+> **Términos del texto:** «scratchpad» es la carpeta temporal de la revisión.
+>
 > Se conserva como se escribió, porque es el registro original de la revisión y los códigos de hallazgo del repositorio remiten a él. Los números de línea son los del código de aquel momento, así que no coinciden con la versión actual. Las rutas, el nombre del equipo y los usuarios están anonimizados. Lo que se arregló de aquí está resumido en [INFORME_AUDITORIA.md](../INFORME_AUDITORIA.md).
 
 # Informe de revisión independiente rev3 - AMBARDFIR v3.1 (lote 3)

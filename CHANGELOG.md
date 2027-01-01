@@ -16,7 +16,8 @@ Desde la v3.1, cada versión tiene su etiqueta en Git. El programa muestra «v3.
 
 Los códigos (W-01, S-20, RR-05…) identifican hallazgos y los usan también los comentarios del código. Los
 RR se explican en los arreglos del 28/11/2026; los principales de los demás, en
-[docs/INFORME_AUDITORIA.md](docs/INFORME_AUDITORIA.md).
+[docs/INFORME_AUDITORIA.md](docs/INFORME_AUDITORIA.md). Los que van detrás de «Prueba» o «Pruebas» (F-36, P-05…) son de
+pruebas y llevan otra numeración: el hallazgo F-10 no tiene relación con la prueba F-10.
 
 ## v3.1.5 (31/12/2026)
 
@@ -277,7 +278,7 @@ Resultado de la revisión del 12 y 13/12/2026 (N1…N11 en Windows, L1…L15 en 
 - ya no aparece "finalizado correctamente" con una imagen vacía, inexistente o incompleta;
 - un reintento usa una carpeta nueva y no pisa la imagen parcial;
 - los logs de ewfacquire y robocopy e `IMG_VERIFICACION.txt` entran en el sellado;
-- sin candado no se escribe el sello;
+- sin cerrojo no se escribe el sello;
 - la conversión de Hyper-V no sobrescribe;
 - KAPE sanea el nombre y no reutiliza una carpeta ocupada;
 - las horas locales ya no se etiquetan como UTC;
@@ -438,8 +439,9 @@ los R-xx de la segunda auditoría. Ninguno cambia lo que lee o escribe una herra
 
 Punto de partida: `AMBARDFIR.bat` v3.0 (SHA-256
 `F07ED4E45FE4BFB423BC469B99A8633C483960FE5D867134BC7714ECA1CB5ADA`).
-Cada cambio en el código lleva la marca `[v3.1 - AUD <ID>]` con el código del hallazgo en
-[docs/INFORME_AUDITORIA.md](docs/INFORME_AUDITORIA.md).
+En el código, los cambios de esta auditoría suelen llevar la marca `[v3.1 - AUD <ID>]`, con el código del hallazgo en
+[docs/INFORME_AUDITORIA.md](docs/INFORME_AUDITORIA.md). Los posteriores usan otras: `[v3.1 - PRUEBA REAL <ID>]`,
+`[fix <ID>]` o la versión, como `[v3.1.2]`. Las marcas ayudan a localizar un cambio, pero la lista es la de este archivo.
 
 #### Adquisición
 

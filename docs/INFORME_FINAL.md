@@ -39,7 +39,7 @@ sellos tienen el mismo formato en los dos sistemas.
 
 | Componente | Función |
 |---|---|
-| `Windows\AMBARDFIR.bat` | Programa principal (unas 19 600 líneas) |
+| `Windows\AMBARDFIR.bat` | Programa principal (19 739 líneas en la v3.1.5) |
 | `Sistema\lib\forensic_wrapper.ps1`, `launch_noctrlc.ps1` | Ejecución de las herramientas y control de CTRL+C |
 | `Sistema\lib\journal_seal.ps1`, `Verificar-Sellos.bat` | Sellos de los registros y su verificación |
 | `Sistema\lib\source_hash.ps1` | Hash del origen, relectura y comparación con la copia |

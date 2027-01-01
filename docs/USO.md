@@ -63,7 +63,7 @@ En todos los módulos se calcula el SHA-256 con HashMyFiles; solo eliges si aña
 HashMyFiles, avisa y deja anotado que no hay hash. La ruta de
 destino no puede llevar `!`, `%` ni `^`.
 
-**Triaje (2).** KapeTriage, SANS_Triage u otro target, el origen, el destino (no puede estar
+**Triaje (2, «Triage» en el menú).** KapeTriage, SANS_Triage u otro target, el origen, el destino (no puede estar
 en el volumen de origen) y el formato: `.vhdx` o `.zip`. Es un triaje, no una copia completa del disco.
 
 **Máquinas virtuales (4).** VMware, VirtualBox o Hyper-V. Puedes sacar la memoria, el disco o la

@@ -1,6 +1,9 @@
 # Pruebas de la serie v3.1
 
-Fechas: 15/11/2026; cuarto lote, 23/11/2026. Entorno: Windows 11 Pro build 26300, PowerShell 5.1,
+Las pruebas se hicieron entre el 15/11/2026 y el 31/12/2026, y cada campaña lleva su fecha y la versión que se
+probó. Este texto se corrigió por última vez el 01/01/2027, sin repetir ninguna prueba.
+
+Entorno de Windows: Windows 11 Pro build 26300, PowerShell 5.1,
 sin permisos de administrador y sin VMware/VirtualBox/Hyper-V/Docker/adb instalados al principio
 (desde el 13/12/2026 sí lo estaban, apartados 5.3 a 5.9). Las pruebas de
 los apartados 1 a 4 no ejecutan ninguna herramienta de adquisición, no piden administrador ni tocan
@@ -14,6 +17,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Funcional.ps1 [
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1
 ```
 Los resultados de la última campaña están en `Pruebas\resultados\`: `RESULTADOS_funcional_v31.txt` (Windows, 86 funcionales, 31/12/2026) y `RESULTADOS_linux_v31.txt` (Linux en WSL: las 24 distribuciones del 29/11/2026, la repetición del 22/12/2026 en cinco y las del 26/12/2026, en dos y luego dos veces en cinco). Las rutas temporales y el nombre del equipo están anonimizados. Las estáticas y el manifiesto no guardan archivo: se repiten en segundos con los comandos de arriba (7/7 el 31/12/2026 y 2584/0 el 21/12/2026).
+
+Los códigos de este informe son de pruebas. Varios coinciden con los de los hallazgos de
+[INFORME_AUDITORIA.md](INFORME_AUDITORIA.md), que llevan otra numeración:
+
+| Código | Aquí, una prueba | En la auditoría, un hallazgo |
+|---|---|---|
+| F-01, F-02… | Funcionales. Windows (apartado 1) y Linux (apartado 6) numeran las suyas por separado | Parte forense de la primera auditoría |
+| R-01, R-02… | Reales de Linux (apartado 6.3) | Segunda auditoría |
+| R3-01, R3-02… | Tanda R3 de Linux (apartado 6.3) | Tercera revisión |
+| L-01, L-02… | Reales de Windows (apartado 5) | Linux, en diciembre (L1 a L15, sin guion) |
+
+Los códigos W, S, R-F, RR, N y D son de hallazgos. En la tabla del apartado 1, el que va entre paréntesis es el hallazgo
+que cubre cada prueba. En el apartado 5, algunas pruebas llevan el código del hallazgo que comprueban (R-F05, RR-02 y
+RR-03).
 
 ## 1. Pruebas automáticas
 
@@ -70,7 +87,7 @@ detecta el fallo. "—" quiere decir que eso no existía en la v3.0.
 | F-40 | Nombres con `% ! ^ & ( )` (N1, auditoría del 12/12/2026) | Rutinas literales `SANITIZE_SEG` y `SN_CORE`; nombres con esos caracteres y `%PATH%`, pasados luego por un `call` | Todos sustituidos por `_`; el valor llega intacto tras el `call` | APROBADO | — |
 | F-41 | UNC al propio equipo en la imagen de disco (N2) | Rutina literal `ADQ_DVS_UNCRES`; nueve rutas (`\\localhost`, `\\127.0.0.1`, `\\<equipo>`, `\\?\`, `\\.\`, `\\?\UNC\`, servidor remoto…) y un disco físico consultado con `Get-Partition` (solo lectura) | Las del propio equipo se resuelven a su letra y se bloquean si es la del origen; las que no se resuelven, también; el servidor remoto pasa | APROBADO | — |
 | F-42 | Sin "finalizado correctamente" tras una imagen incompleta (N4) | Rutina literal `CHECK_ADQ_COMPLETENESS`; imagen vacía, truncada, inexistente y exacta | PARCIAL / PARCIAL / NOVERIF / sin marca | APROBADO | — |
-| F-43 | Sellado con el candado ocupado o un archivo ilegible (N6) | `journal_seal.ps1` real; mutex tomado por la prueba; archivo abierto en exclusiva | Código 1 y ningún sello escrito; el archivo ilegible queda nombrado en `reason` y la cadena verifica | APROBADO | — |
+| F-43 | Sellado con el cerrojo ocupado o un archivo ilegible (N6) | `journal_seal.ps1` real; mutex tomado por la prueba; archivo abierto en exclusiva | Código 1 y ningún sello escrito; el archivo ilegible queda nombrado en `reason` y la cadena verifica | APROBADO | — |
 | F-44 | KAPE: nombre saneado y carpeta ocupada (N8) | Líneas literales del módulo KAPE; carpeta con un archivo previo | Nombre saneado; carpeta ocupada rechazada y su contenido intacto | APROBADO | — |
 | F-45 | Reintento tras un fallo de imagen (N11) | Rutina literal `ADQ_RETRY_NEWNAME`; carpeta con una imagen parcial y su log | Carpeta y nombre nuevos con sufijo UTC; los archivos del intento fallido intactos | APROBADO | — |
 | F-46 | Conversión de Hyper-V sin sobrescribir (N5) | Comprobación literal del script y del .bat (la conversión real necesita el SDK de Windows y un estado guardado) | `CreateNew`, nombre nuevo si existe y `MARK_PARTIAL` tras un fallo | APROBADO | — |
@@ -115,7 +132,7 @@ detecta el fallo. "—" quiere decir que eso no existía en la v3.0.
 | F-17 | Las pruebas no modifican el proyecto | Hash del .bat al inicio y al final | Iguales | APROBADO | APROBADO |
 | H-01 | Manifiesto de herramientas | `Verificar-Herramientas.ps1` | 2 584 coinciden, 0 incidencias | APROBADO | — |
 
-Resultado final de la v3.1: **5/5 estáticas y 39/39 funcionales** (29/11/2026, después de la fusión; antes, el 28/11/2026, después de los arreglos de las pruebas reales, RR-05…RR-08 incluidos). P-02 cuenta 585 etiquetas: la fusión añade `SANITIZE_NAME_IN` y `VBOX_PARSE_VM_LINE_IN` y quita `TIH_HMF`, `TIH_PS` y `TIH_CHECK` (el inventario ya no tiene plan B con PowerShell).
+Resultado de la v3.1: **5/5 estáticas y 39/39 funcionales** (29/11/2026, después de la fusión; antes, el 28/11/2026, después de los arreglos de las pruebas reales, RR-05…RR-08 incluidos). P-02 cuenta 585 etiquetas: la fusión añade `SANITIZE_NAME_IN` y `VBOX_PARSE_VM_LINE_IN` y quita `TIH_HMF`, `TIH_PS` y `TIH_CHECK` (el inventario ya no tiene plan B con PowerShell).
 
 Después de la auditoría del 12–13/12/2026 (N1…N11, «Auditoría integral» en [INFORME_AUDITORIA.md](INFORME_AUDITORIA.md)): **5/5 estáticas y 45 de 46 funcionales**, 0 fallidas. La que falta es F-27, que no se ejecuta porque en el equipo no está `qemu-img.exe`. P-02 cuenta ahora 594 etiquetas. F-40…F-46 son nuevas. N3 (sellar los logs de ewfacquire y robocopy), W-07 y W-14 no tienen prueba propia: solo se comprobó que el resto sigue pasando.
 
@@ -167,7 +184,7 @@ impiden escribir en `Logs` (W-07), `UTCNOW` con una base de un día antes (W-10)
 atacar los sellos. Encontraron la regresión R-01 y los defectos R-02…R-09 y R-F01…R-F04, ya
 arreglados y cubiertos por F-18…F-20.
 
-## 3b. Tercera revisión (arreglos de adquisición)
+## Tercera revisión (arreglos de adquisición)
 
 Se repasaron los arreglos de adquisición (S-05, S-06, F-10, W-16, F-16, R-F10, R-03, R-10, R-13, R-14, R-16, W-19). No había errores de sintaxis, pero sí 15 defectos (R3-01…R3-15). En ese momento se arreglaron R3-01…R3-04, R3-06, R3-08…R3-12, R3-14 y parte de R3-13 (pruebas F-29 y F-30). R3-05, R3-07, R3-15 y el resto de R3-13 se arreglaron después, en el cuarto lote del 23/11/2026. El informe está en [A6](anexos/A6_revision3_lote_adquisicion.md).
 
@@ -510,9 +527,11 @@ La primera versión de esta prueba era en Python (`test_interrupcion.py`) y la q
 
 ### 6.3 Pruebas reales (Debian 13 en WSL)
 
-Herramientas: dc3dd 7.3.1, dcfldd 1.9.2, ewf-tools 20140816, rsync 3.5.0, qemu-utils 10.0.13 y
-cryptsetup 2.7.5, todas de los paquetes de Debian. AVML 0.21.0 (SHA-256 `e75597dc…4460`) y UAC 3.4.0
+Herramientas: dc3dd (paquete 7.3.1-3; el programa se identifica como 7.2.646), dcfldd 1.9.2, ewf-tools 20140816,
+rsync 3.5.0, qemu-utils 10.0.13 y cryptsetup 2.7.5, todas de los paquetes de Debian. AVML 0.21.0 (SHA-256 `e75597dc…4460`) y UAC 3.4.0
 (SHA-256 `d333b729…87db`, igual al publicado) se pusieron en `herramientas/`, como si fuera el medio del examinador.
+Las versiones de qemu-utils, cryptsetup, AVML y UAC se apuntaron al instalarlas, el 29/11/2026, y no constan en los
+archivos de resultados.
 
 | ID | Qué se probó | Resultado medido | Veredicto |
 |---|---|---|---|
@@ -526,17 +545,17 @@ cryptsetup 2.7.5, todas de los paquetes de Debian. AVML 0.21.0 (SHA-256 `e75597d
 | R-13 | ewfacquire (E01) | `ewfverify` correcto; contenido exportado con `ewfexport` = origen; caso/examinador en `ewfinfo` | APROBADO |
 | R-15 | Cifrado con un contenedor LUKS2 de prueba abierto | "LUKS version 2"; el mapeo `amb_luks` aparece como volumen cifrado ABIERTO | APROBADO |
 | R-16 | qcow2 → RAW (módulo 4.3) | RAW = origen; el hash del qcow2 no cambió antes y después | APROBADO |
-| R-17 | AVML sobre la VM de WSL | 16 285 067 648 bytes; cabecera LiME; el hash del framework coincide con un SHA-256 independiente; metadatos `_sistema.txt` | APROBADO tras corrección (2) |
+| R-17 | AVML sobre la VM de WSL | 16 285 067 648 bytes; cabecera LiME; el hash de AMBARDFIR coincide con un SHA-256 independiente; metadatos `_sistema.txt` | APROBADO tras corrección (2) |
 | R-18 | UAC, perfil `ir_triage` | Contenedor de 11 634 462 bytes con `live_response`; veredicto EXITO leído del log de UAC | APROBADO tras corrección (3) |
 | R-19 | Sesiones completas | Código de salida 0; sellos verificados (10 y 11 sellos); inventario con AVML desde el medio del examinador | APROBADO |
 | R-20 | Integridad del origen | El SHA-256 del loop de origen no cambió en ninguna tanda | APROBADO |
-| R-21 | Tanda 1 en **Oracle Linux 7.9** (bash 4.2, util-linux 2.23 sin `setsid -w`, es decir, la vía de control de trabajos) | 11/15: pasan write blocker, imagen dd = origen con relectura, desbloqueo, sesión con código 0 y sellos. Los 4 restantes (origen montado y disco lleno) **no se pudieron montar**: la imagen de WSL no trae `mkfs.ext4`, así que el guion no creó los sistemas de archivos de prueba. Es un fallo del entorno de prueba, no del framework | PARCIAL (entorno) |
+| R-21 | Tanda 1 en **Oracle Linux 7.9** (bash 4.2, util-linux 2.23 sin `setsid -w`, es decir, la vía de control de trabajos) | 11/15: pasan el bloqueo de escritura, imagen dd = origen con relectura, desbloqueo, sesión con código 0 y sellos. Los 4 restantes (origen montado y disco lleno) **no se pudieron montar**: la imagen de WSL no trae `mkfs.ext4`, así que el guion no creó los sistemas de archivos de prueba. Es un fallo del entorno de prueba, no de AMBARDFIR | PARCIAL (entorno) |
 
 Fallos que salieron en estas pruebas y que ya están arreglados (cada vez que se arreglaba algo se repetían las tandas enteras):
 
 1. El aviso de origen montado no se mostraba: `lsblk` recibía `loop0` en lugar de `/dev/loop0`. Además, el rechazo no quedaba en el diario.
-2. AVML 0.21.0 exige el subcomando `acquire`. La primera ejecución terminó con código 2 y 0 bytes, y el framework lo declaró ERROR sin dejar archivo. Ahora detecta qué interfaz usa la herramienta.
-3. UAC 3.4.0 solo funciona ejecutado desde su carpeta ("Required files not found"). Sin contenedor de salida, el framework lo declaró FALLIDO.
+2. AVML 0.21.0 exige el subcomando `acquire`. La primera ejecución terminó con código 2 y 0 bytes, y AMBARDFIR lo declaró ERROR sin dejar archivo. Ahora detecta qué interfaz usa la herramienta.
+3. UAC 3.4.0 solo funciona ejecutado desde su carpeta ("Required files not found"). Sin contenedor de salida, AMBARDFIR lo declaró FALLIDO.
 
 Después de los cambios del apartado 6.1 (comprobar las utilidades imprescindibles y la alternativa a `setsid -w`) se repitieron en Debian la tanda 1 (15/15, sin la carpeta del archivo bloqueado), las 32 funcionales y la compatibilidad de sellos (7/7). La tanda 2 no se repitió, porque en Debian esos cambios no tocan cómo se ejecuta la herramienta (`setsid -w` existe).
 
@@ -564,7 +583,7 @@ Todo esto se creó solo para estas pruebas:
 | R-32…R-35 | adb contra el emulador | getprop/paquetes/batería/fecha/logcat; `pull -a` = original y nombres con espacios; `/data/system` (sin permiso) → AVISO "0 archivos copiados", sin carpeta vacía; bugreport zip válido | APROBADO tras correcciones (7) y (8) |
 | R-36 | Sellos de todas las sesiones de la tanda 3 | Cadena verificada (15 sellos) | APROBADO |
 | R-37 | LiME (módulo 1.2) | 17 138 577 504 bytes; cabecera EMiL; el primer rango coincide con la primera zona "System RAM" de `/proc/iomem`; hash = SHA-256 independiente; módulo descargado y registrado. El volcado se borró tras hashearlo | APROBADO (ver nota) |
-| R-38 | Write blocker sobre el disco SCSI `/dev/sde` | `--getro=1` en disco y partición; una escritura sobre la partición es rechazada; el SHA-256 del disco no cambia | APROBADO |
+| R-38 | Bloqueo de escritura sobre el disco SCSI `/dev/sde` | `--getro=1` en disco y partición; una escritura sobre la partición es rechazada; el SHA-256 del disco no cambia | APROBADO |
 | R-39 | dc3dd del disco bloqueado | Imagen = disco; el hash de dc3dd al leer coincide | APROBADO |
 | R-40 | Partición del disco montada; respuesta N | Detectado "particiones MONTADAS"; "El operador NO continuo" en el diario | APROBADO |
 | R-41/R-42 | Desbloqueo y sellos | `--getro=0` verificado; cadena verificada | APROBADO |
@@ -576,7 +595,7 @@ Fallos que salieron en estas pruebas y que ya están arreglados:
 5. **Una segunda adquisición del mismo objetivo sobrescribía evidencia ya sellada** (`definicion.xml`, `dominfo.txt`, `discos.txt`; también los metadatos de contenedores y de Android). La verificación de sellos lo detectó como "truncado". Ahora usan `nombre_unico` o el nuevo `prefijo_unico`.
 6. **El módulo de contenedores nunca funcionaba.** En `docker_elegir`, una variable local `id` tapaba la del llamador y la sesión terminaba con "id: unbound variable".
 7. **`adb shell` consumía la entrada del examinador.** El listado previo al `pull` se ejecutaba en primer plano y se tragaba las respuestas siguientes. Ahora recibe `</dev/null`. Además, `acquire` da `</dev/null` a toda herramienta, para que el modo `set -m` (util-linux antiguo) se comporte igual que `setsid -w`.
-8. **Un `adb pull` sin permiso se declaraba EXITO.** Termina con código 0 y "0 files pulled", y el framework lo registraba como adquirido con un hash de carpeta vacía.
+8. **Un `adb pull` sin permiso se declaraba EXITO.** Termina con código 0 y "0 files pulled", y AMBARDFIR lo registraba como adquirido con un hash de carpeta vacía.
 
 Después de los arreglos se repitieron enteras las tandas 1 (19/19, con el archivo bloqueado), 2 (26/26) y 3 (32/32), las pruebas I-01…I-04 y la pasada por todas las distribuciones.
 

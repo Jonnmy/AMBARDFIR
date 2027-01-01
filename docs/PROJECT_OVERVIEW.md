@@ -201,18 +201,18 @@ Un sello prueba que el registro no cambió desde ese momento. No prueba quién l
 ## Pruebas y resultados
 
 Las pruebas automáticas de la v3.1.5 pasan en Windows 11 (7 estáticas y 86 funcionales). Las de Linux son de la v3.1.4,
-con el mismo código, y pasan en cinco distribuciones sobre WSL 2 (71 funcionales en cada una). Los sellos hechos en un sistema se verifican en el otro. La tabla por
-sistema está en el [README](../README.md#pruebas).
+con el mismo código, y pasan en cinco distribuciones sobre WSL 2 (71 funcionales en cada una). Los sellos hechos en un
+sistema se verifican en el otro. La tabla por sistema está en el [README](../README.md#pruebas).
 
 Las adquisiciones reales se hicieron sobre objetivos de prueba: la RAM de mi equipo, un USB, discos virtuales, VMs,
 contenedores y el emulador de Android. No se repitieron todas en cada versión. Algunos resultados medidos:
 
-| Qué se probó | Resultado | Referencia |
+| Qué se probó | Resultado | Prueba y versión |
 |---|---|---|
 | Volcado de RAM con DumpIt | 35 420 372 992 bytes. Tres cálculos del SHA-256 dan lo mismo | L-01, v3.1 |
 | Imagen de un USB con dc3dd | Igual a una lectura del disco hecha aparte, y a otra de cuatro días después | L-03, v3.1 |
 | Imagen RAW de una VM de VMware | Mismo SHA-256 que una conversión independiente | RW-08b, v3.1.3 |
-| Discos de prueba en cinco distribuciones de Linux | Entre 8 y 13 comprobaciones en cada una, todas correctas | R3-01, v3.1.2 |
+| Discos de prueba en cinco distribuciones de Linux | Entre 8 y 13 comprobaciones en cada una, todas correctas | R3-01 de Linux, v3.1.2 |
 | Triaje con KAPE | Fallido: copió 0 de 1 319 archivos y salió con código 0 | L-13, v3.1 |
 
 Todas las pruebas, con las que fallaron, están en el [informe](INFORME_PRUEBAS.md) y sus
@@ -235,10 +235,10 @@ La lista entera está en [LIMITACIONES](LIMITACIONES.md).
   resultado sale de contar lo copiado, no del código de salida (RR-05).
 - Varios fallos no aparecieron en las pruebas simuladas. La protección contra sobrescritura, por ejemplo, fallaba con un
   destino en la raíz de una unidad, y eso solo salió en las pruebas reales (RR-06).
-- Una corrección de la v3.1 impedía arrancar desde una ruta con paréntesis (R-01). Se vio en la segunda auditoría, y
-  ahora tiene su propia prueba (F-18).
-- La presentación del proyecto hablaba de registros encadenados que el código todavía no tenía (F-01). Se hicieron en la
-  v3.1.
+- Una corrección de la v3.1 impedía arrancar desde una ruta con paréntesis (hallazgo R-01). Se vio en la segunda
+  auditoría, y ahora tiene su propia prueba (F-18).
+- La presentación del proyecto hablaba de registros encadenados que el código todavía no tenía (hallazgo F-01). Se
+  hicieron en la v3.1.
 - Comparar las guías con el código sacó los fallos que corrige la v3.1.4.
 - El verificador de sellos daba CORRECTO con diarios que nunca se habían sellado, porque solo mira lo que está en la
   lista. Salió al investigar otro fallo, y desde la v3.1.5 una prueba comprueba que todo diario escrito entra en ella

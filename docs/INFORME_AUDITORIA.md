@@ -6,9 +6,12 @@ informes originales, con la evidencia y el impacto de cada hallazgo, están en [
 Las pruebas están en [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md) y lo que queda pendiente, en
 [LIMITACIONES.md](LIMITACIONES.md).
 
+En las tablas, la columna ID lleva el código del hallazgo y la de verificación, el de la prueba que lo cubre. Son dos
+numeraciones: el hallazgo F-01 no tiene relación con la prueba F-01.
+
 ## Resumen
-- El código estaba bien pensado y las limitaciones ya se avisaban en pantalla y en el diario. No
-  salió ningún defecto crítico.
+
+- No salió ningún defecto crítico. Muchas limitaciones ya se avisaban en pantalla y en el diario.
 - La presentación del proyecto anunciaba funciones que el código no tenía: registros encadenados,
   versión para Linux y SHA-256 en todos los artefactos. Las tres existen desde la v3.1 o la v3.1.1.
 
@@ -90,7 +93,7 @@ equipo. Los números de línea cambian con los arreglos; cito la rutina.
 | N3 | MEDIO | Los logs de ewfacquire y robocopy e `IMG_VERIFICACION.txt` no entraban en el sellado | Se añaden a la lista del sello; `IMG_VERIFICACION.txt` lleva un sello propio porque se escribe después | Sin prueba propia; el resto sigue pasando |
 | N4 | MEDIO | "Finalizado correctamente" tras una imagen vacía, inexistente o de tamaño distinto | `CHECK_ADQ_COMPLETENESS` pasa PARCIAL o NOVERIF a `HASH_EVIDENCE` y queda en el diario | F-42 |
 | N5 | BAJO-MEDIO | La conversión de Hyper-V sobrescribía y dejaba un `.raw` truncado con nombre de imagen completa | `CreateNew`, nombre nuevo si ya existe y `MARK_PARTIAL` tras un fallo | F-46 (literal) |
-| N6 | BAJO | Si el candado del sello no se conseguía, el sello se escribía igual; un archivo ilegible abortaba todo el sello | Sin candado no hay sello (código 1); el archivo ilegible queda nombrado en el sello | F-43 |
+| N6 | BAJO | Si el cerrojo del sello no se conseguía, el sello se escribía igual; un archivo ilegible abortaba todo el sello | Sin cerrojo no hay sello (código 1); el archivo ilegible queda nombrado en el sello | F-43 |
 | N7 | BAJO | Horas locales etiquetadas como UTC; fecha de KAPE dependiente del idioma | La etiqueta dice hora local si no es UTC; KAPE usa `UTCNOW` | Inspección |
 | N8 | BAJO | Nombre de evidencia de KAPE sin sanear y carpeta de destino ya usada sin comprobar | Se sanea y una carpeta con archivos se rechaza | F-44 |
 | N9 | BAJO | `ewfverify.exe` se ejecutaba pero no estaba en el inventario | Añadido | Inspección |
@@ -110,7 +113,7 @@ equipo. Los números de línea cambian con los arreglos; cito la rutina.
 | L5 | MEDIO | Sin `ewfverify` no se avisaba; solo se hasheaba el `.E01` y no los segmentos `.E02…` | Aviso y estado NO VERIFICADO; se hashean todos los segmentos | F-41 |
 | L6 | MEDIO | Se creaba la carpeta y un archivo de prueba en el destino antes de comprobar si estaba en el disco de origen | Primero la comprobación (sobre el padre que existe), después se crea | F-36 |
 | L7 | MEDIO | Docker y ADB registraban código 0 sin haber comprobado los comandos | Cada comando pasa por `acquire` con su código real | F-42 |
-| L8–L15 | BAJO / INFO | Diferencia de hash origen-imagen sin marcar como parcial; `realpath` ausente aceptaba el destino; código 130 en una ejecución que terminó bien; fallos de VM y Docker sin testigo; `rmmod` y `ewfinfo` fuera del registro; saltos de línea en rutas dentro del sello; sello sin candado tras 60 s; el diario dentro del hash de carpeta | Todos arreglados; además `verificar_sellos.sh --esperado <hash>` compara el último sello con el hash anotado fuera del equipo | F-38, F-39, F-40, F-43, F-46, F-47 |
+| L8–L15 | BAJO / INFO | Diferencia de hash origen-imagen sin marcar como parcial; `realpath` ausente aceptaba el destino; código 130 en una ejecución que terminó bien; fallos de VM y Docker sin testigo; `rmmod` y `ewfinfo` fuera del registro; saltos de línea en rutas dentro del sello; sello sin cerrojo tras 60 s; el diario dentro del hash de carpeta | Todos arreglados; además `verificar_sellos.sh --esperado <hash>` compara el último sello con el hash anotado fuera del equipo | F-38, F-39, F-40, F-43, F-46, F-47 |
 
 Resultados: Windows 5/5 estáticas y 45 de 46 funcionales (F-27 no se ejecuta sin `qemu-img`); Linux
 46/46 funcionales y 4/4 de CTRL+C en Debian, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch; 7/7

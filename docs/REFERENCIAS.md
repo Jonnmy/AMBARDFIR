@@ -27,13 +27,21 @@ ninguna.
 
 ## Otras referencias citadas en el código
 
-No se comprobaron en su fuente: ISO/IEC 27041:2015 (idoneidad de los métodos), ISO/IEC 27042:2015 (análisis e
-interpretación), NIST SP 800-131A (transición de algoritmos criptográficos), NIST CFTT, SWGDE y la *ACPO Good
+No se comprobaron en su fuente: ISO/IEC 27042:2015 (análisis e interpretación), NIST SP 800-131A (transición de algoritmos criptográficos), NIST CFTT, SWGDE y la *ACPO Good
 Practice Guide for Digital Evidence*.
 
-El código cita las normas por su título; en un comentario queda una mención a los apartados 6 y 7 de ISO/IEC 27041,
-sin contrastar. Los informes originales de la auditoría
-([anexos](anexos/)) sí citan algunas cláusulas de ISO/IEC 27037, sin contrastar. Los apartados 3.1.1, 3.1.2 y 4.2.2
+De **ISO/IEC 27041:2015** (*Guidance on assuring suitability and adequacy of incident investigative method*, 1.ª edición,
+junio de 2015) se comprobaron el título y el índice en la
+[vista previa oficial](https://www.vde-verlag.de/iec-normen/preview-pdf/info_isoiec27041{ed1.0}en.pdf) el 01/01/2027, no
+el texto completo. Tres comentarios de `AMBARDFIR.bat` le atribuyen que pida o recomiende conservar la versión y los
+metadatos de la herramienta, y uno cita los apartados 6 y 7. Eso no se ha podido comprobar: según el índice, el 6 trata
+de modelos de aseguramiento y el 7, de las evidencias para ese aseguramiento. Registrar la versión de cada herramienta es
+una decisión de AMBARDFIR, para saber con qué se hizo cada adquisición. Los tres comentarios están pendientes de
+corregir. El programa también nombra la norma, sin apartados, entre las referencias del inventario de herramientas y del
+informe de memoria de VMware.
+
+Los informes originales de la auditoría ([anexos](anexos/)) mencionan cláusulas de ISO/IEC 27037, 27041 y 27042, sin
+contrastar. Los apartados 3.1.1, 3.1.2 y 4.2.2
 de NIST SP 800-86 que citan esos anexos se comprobaron en el índice del documento oficial.
 
 ## Documentación de herramientas
@@ -46,9 +54,8 @@ de NIST SP 800-86 que citan esos anexos se comprobaron en el índice del documen
 
 ## Cómo se usan
 
-En la documentación se distingue:
-- **Principio de una guía**: lo que recomiendan las anteriores (p. ej. orden de
-  volatilidad, documentar toda alteración, medio de destino distinto del origen).
-- **Recomendación técnica**: buenas prácticas generales (p. ej. SHA-256 frente a MD5/SHA-1).
-- **Decisión de diseño propia**: p. ej. advertir —y no bloquear— cuando el destino de la RAM está
-  en el volumen del sistema; sellar los registros por puntos de control y no por línea.
+De las guías salen principios como el orden de volatilidad, documentar lo que se altera y guardar la copia en un medio
+distinto del origen. Usar SHA-256 en lugar de MD5 o SHA-1 es una práctica general.
+
+Otras decisiones son del proyecto y no se atribuyen a ninguna norma: avisar, sin bloquear, cuando el destino de la RAM
+está en el volumen del sistema, y sellar los registros por puntos de control y no línea a línea.

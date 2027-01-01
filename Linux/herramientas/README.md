@@ -18,7 +18,7 @@ Linux/herramientas/
 | Herramienta | Uso en AMBARDFIR | Fuente oficial | Licencia |
 |---|---|---|---|
 | AVML | Volcado de RAM sin módulo de kernel (módulo 1) | https://github.com/microsoft/avml/releases | MIT |
-| LiME | Volcado de RAM con módulo de kernel (módulo 1) | https://github.com/504ensicsLabs/LiME | GPL-2.0 |
+| LiME | Volcado de RAM con módulo de kernel (módulo 1) | https://github.com/jtsylve/LiME (antes en `504ensicsLabs/LiME`) | GPL-2.0 |
 | UAC | Triaje de artefactos (módulo 2) | https://github.com/tclahr/uac/releases | Apache-2.0 |
 | dc3dd | Imagen RAW con hash al vuelo (módulo 3) | paquete `dc3dd` de la distribución | GPL |
 | dcfldd | Imagen RAW con hash al vuelo (módulo 3) | paquete `dcfldd` de la distribución | GPL |
@@ -52,7 +52,7 @@ Las licencias indicadas son las que publica cada proyecto. Compruébalas en su f
 ## Probado
 
 En las pruebas reales del proyecto (`docs/INFORME_PRUEBAS.md`, apartado Linux) se usaron AVML 0.21.0, UAC 3.4.0 y
-los paquetes de Debian 13: dc3dd 7.3.1, dcfldd 1.9.2, ewf-tools 20140816, rsync 3.5.0, qemu-utils 10.0.13 y
+los paquetes de Debian 13: dc3dd 7.3.1-3 (se identifica como 7.2.646), dcfldd 1.9.2, ewf-tools 20140816, rsync 3.5.0, qemu-utils 10.0.13 y
 cryptsetup 2.7.5. También se probaron LiME (rama master, compilado para el kernel 6.18.58.1 de WSL), libvirt 11.3.0
 con qemu-system-x86 10.0.13, docker.io 26.1.5, podman 5.4.2 y adb 1.0.41 contra el emulador de Android. Cualquier
 otra versión no está probada.

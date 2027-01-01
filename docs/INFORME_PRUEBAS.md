@@ -14,7 +14,7 @@ Para repetirlas:
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Estatico.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Funcional.ps1 [-OutDir <carpeta>]
-powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1 -Manifest Pruebas\MANIFIESTO_HERRAMIENTAS_SHA256.txt
+powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1
 ```
 Los resultados de la última campaña están en `Pruebas\resultados\`: `RESULTADOS_funcional_v31.txt` (Windows, 86 funcionales, 31/12/2026) y `RESULTADOS_linux_v31.txt` (Linux en WSL: las 24 distribuciones del 29/11/2026, la repetición del 22/12/2026 en cinco y las del 26/12/2026, en dos y luego dos veces en cinco). Las rutas temporales y el nombre del equipo están anonimizados. Las estáticas y el manifiesto no guardan archivo: se repiten en segundos con los comandos de arriba (7/7 el 31/12/2026 y 2584/0 el 21/12/2026).
 

@@ -1,6 +1,6 @@
 # AMBARDFIR v3.1 - Manifiesto SHA-256 de las herramientas de terceros (Windows\Sistema\herramientas)
 # Generado: 2026-11-15. Formato: SHA256<dos espacios>ruta relativa a Windows\. Excluye scripts propios y residuos de ejecucion.
-# Verificar: powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1 -Manifest Pruebas\MANIFIESTO_HERRAMIENTAS_SHA256.txt
+# Verificar: powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1
 
 23E412B20A2242361EBA5CE39DDB32EFEA7CFFFE6E153B621C53761355A08EA9  Sistema\herramientas\Adquisicion\Discos\dc3dd\cyggcc_s-seh-1.dll
 B7C82F5C9999EEB972B0F7D67AE34AA816FFF011BC9DEF2C5DC7D9FB7E5A46C8  Sistema\herramientas\Adquisicion\Discos\dc3dd\cygiconv-2.dll

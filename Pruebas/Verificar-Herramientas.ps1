@@ -3,7 +3,7 @@
 # Uso: powershell -NoProfile -ExecutionPolicy Bypass -File Verificar-Herramientas.ps1
 param(
     [string]$Base = (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) '..\Windows'),
-    [string]$Manifest = (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) '..\MANIFIESTO_HERRAMIENTAS_SHA256.txt')
+    [string]$Manifest = (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'MANIFIESTO_HERRAMIENTAS_SHA256.txt')
 )
 $Base = (Resolve-Path $Base).Path
 $sha = [System.Security.Cryptography.SHA256]::Create()

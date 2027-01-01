@@ -17,7 +17,8 @@ Desde la v3.1, cada versión tiene su etiqueta en Git. El programa muestra «v3.
 
 Después de la v3.1.6 ha cambiado la documentación, no AMBARDFIR. Los informes originales de la auditoría y el archivo
 `NOTICE` ya no están en `main`, pero siguen en la etiqueta v3.1.6. El manifiesto de herramientas está ahora en `Pruebas`, y
-`Verificar-Herramientas.ps1` lo busca ahí.
+`Verificar-Herramientas.ps1` lo busca ahí. Si no lo encuentra o no tiene ningún hash, ese script para y termina con código
+2; antes decía «Incidencias: 0» y terminaba con código 0.
 
 Los códigos (W-01, S-20, RR-05…) identifican hallazgos y los usan también los comentarios del código. Los
 RR se explican en los arreglos del 28/11/2026; los demás, en

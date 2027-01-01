@@ -9,6 +9,16 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-b06a12?style=flat-square&labelColor=120d07" alt="Licencia MIT"></a>
 </p>
 
+<p align="center">
+  <a href="#una-sesión-real">Una sesión real</a> &nbsp;|&nbsp;
+  <a href="#qué-hace">Qué hace</a> &nbsp;|&nbsp;
+  <a href="#arquitectura">Arquitectura</a> &nbsp;|&nbsp;
+  <a href="#pruebas">Pruebas</a> &nbsp;|&nbsp;
+  <a href="#limitaciones">Limitaciones</a> &nbsp;|&nbsp;
+  <a href="#instalación-y-uso">Instalación</a> &nbsp;|&nbsp;
+  <a href="#documentación">Documentación</a>
+</p>
+
 AMBARDFIR es un programa de consola para hacer adquisiciones forenses en Windows y en Linux: memoria RAM, discos,
 máquinas virtuales, contenedores y Android. Lanza las herramientas de adquisición desde un solo menú, comprueba lo que
 han producido, calcula los hashes y sella los registros para que se note si alguien los cambia.
@@ -16,36 +26,44 @@ han producido, calcula los hashes y sella los registros para que se note si algu
 Es mi proyecto final del Tecnólogo en Informática Forense del ITLA. El nombre viene del ámbar dominicano, que conserva
 lo que atrapa.
 
-| Si quieres | Ve a |
-|---|---|
-| Ver el programa funcionando | [Una sesión real](#una-sesión-real) |
-| Saber qué puede adquirir | [Qué hace](#qué-hace) |
-| Entender cómo está construido | [Arquitectura](#arquitectura) y [visión general del proyecto](docs/PROJECT_OVERVIEW.md) |
-| Revisar qué está probado y qué no | [Pruebas](#pruebas) y [limitaciones](#limitaciones) |
-| Usarlo | [Instalación y uso](#instalación-y-uso) |
-
-## Por qué existe
-
-En una adquisición se usan varias herramientas (DumpIt, dc3dd, FTK Imager, KAPE…), cada una con su sintaxis y sus
-registros. Después cuesta reconstruir qué se hizo y en qué orden, y si falta un hash o un comando es difícil justificar
-cómo se obtuvo la evidencia.
-
-AMBARDFIR no sustituye a esas herramientas ni analiza la evidencia. Añade lo que va alrededor:
-
-- **Un registro único.** El comando exacto, la hora UTC, la duración y el código de salida real de cada herramienta.
-- **Una comprobación del resultado.** Que una herramienta termine con código 0 no demuestra que haya copiado algo.
-- **Registros difíciles de alterar sin que se note.** Cada sello guarda el hash del anterior, y los sellos hechos en
-  Windows se pueden verificar en Linux y al revés.
-
 ## Una sesión real
 
-Copia lógica de una carpeta con cinco archivos inventados, en Windows 11 con la v3.1.4. AMBARDFIR saca el SHA-256 de
-cada archivo en el origen, copia, compara y sella:
+Copia lógica de una carpeta con cinco archivos inventados. AMBARDFIR saca el SHA-256 de cada archivo en el origen,
+copia, compara y sella:
 
 <p align="center">
   <img src="docs/img/sesion-copia-logica.gif" alt="Sesión de AMBARDFIR: revisión del equipo, menú, elección de la carpeta, aviso de mismo volumen, copia, 5 de 5 archivos con el mismo SHA-256 y sello de cierre" width="820">
 </p>
 <p align="center"><sub>Las esperas están acortadas y falta una pantalla, la que lista las unidades del equipo.</sub></p>
+
+De esa copia queda esta entrada en el registro de comandos:
+
+<p align="center">
+  <a href="docs/img/registro-comandos.png"><img src="docs/img/recortes/registro-comandos.png" alt="Entrada de Forensic_Commands.log con el módulo, el caso, el comando exacto de robocopy, el código de salida real, las horas UTC y la duración" width="820"></a>
+</p>
+
+Más tarde se puede comprobar si alguien cambió los registros. Aquí se verifican los de otro caso, que está intacto, y
+los de una copia en la que se cambió una palabra:
+
+<p align="center">
+  <a href="docs/img/verificar-sellos.png"><img src="docs/img/recortes/verificar-sellos.png" alt="Verificar-Sellos.bat da CORRECTO en el caso original y 4 incidencias en la copia modificada" width="820"></a>
+</p>
+
+Los archivos, los casos y el nombre del equipo son de prueba. Cada imagen lleva arriba la versión con la que se hizo,
+porque el programa muestra «v3.1» en toda la serie.
+
+## Por qué existe
+
+En una adquisición se usan varias herramientas (DumpIt, dc3dd, FTK Imager, KAPE…), cada una con su sintaxis y sus
+registros. Después cuesta reconstruir qué se hizo y en qué orden, y si falta un hash o un comando es difícil justificar
+cómo se obtuvo la evidencia. AMBARDFIR se ocupa de esa parte:
+
+| Hace | No hace |
+|---|---|
+| Anotar el comando exacto, la hora UTC, la duración y el código de salida real de cada herramienta | Analizar la evidencia |
+| Comprobar el resultado. Que una herramienta termine con código 0 no demuestra que haya copiado algo | Traer las herramientas: se descargan aparte |
+| Calcular el SHA-256 y, donde se puede, comparar la copia con el origen | Sustituir a un bloqueador de escritura físico |
+| Sellar los registros en cadena. Los sellos de Windows se verifican en Linux y al revés | Ocuparse del permiso para adquirir, los precintos, los traspasos ni las firmas |
 
 ## Qué hace
 
@@ -110,6 +128,12 @@ En todos los módulos:
 Antes de adquirir también puede buscar cifrado: BitLocker en Windows; LUKS, BitLocker, APFS y dm-crypt en Linux. En
 Windows, con `qemu-img`, lo busca además en discos virtuales e imágenes RAW.
 
+La versión de Linux, con la imagen de un disco de prueba de 48 MB y la relectura del origen:
+
+<p align="center">
+  <a href="docs/img/linux-imagen-dc3dd.png"><img src="docs/img/recortes/linux-imagen-dc3dd.png" alt="Imagen con dc3dd de un disco de prueba en Linux: el SHA-256 de lo leído, el de la imagen y el de la relectura del origen coinciden" width="820"></a>
+</p>
+
 ## Arquitectura
 
 La versión de Windows y la de Linux son código distinto. Coinciden en lo que dejan escrito: el diario y los sellos
@@ -141,13 +165,13 @@ flowchart TB
 
 Cualquiera de los dos verificadores sirve para los dos sistemas.
 
-| Tecnología | Líneas | Para qué se usa |
-|---|---:|---|
-| Batch | 19&nbsp;766 | El menú y los módulos de Windows |
-| PowerShell | 5&nbsp;348 | Ejecutar las herramientas sin que CTRL+C las corte, sellar, comparar con el origen, leer datos de las VMs y buscar cifrado |
-| Bash | 2&nbsp;752 | La versión de Linux entera |
+| Lenguaje | Para qué se usa |
+|---|---|
+| Batch | El menú y los módulos de Windows |
+| PowerShell | Ejecutar las herramientas sin que CTRL+C las corte, sellar, comparar con el origen, leer datos de las VMs y buscar cifrado |
+| Bash | La versión de Linux entera |
 
-Las pruebas son otras 3&nbsp;025 líneas. El código propio no usa bibliotecas de terceros.
+El código propio no usa bibliotecas de terceros.
 
 ```
 AMBARDFIR/
@@ -161,19 +185,25 @@ AMBARDFIR/
 ## Flujo de una adquisición
 
 ```mermaid
-flowchart TB
-    A["Revisar el equipo, los permisos y las herramientas"] --> B["Pedir caso, evidencia y examinador"]
-    B --> C["Elegir módulo, origen y destino"]
-    C --> D{"¿Destino permitido<br/>y nombre libre?"}
-    D -- "No: pide otro" --> C
-    D -- "Sí" --> E["Ejecutar la herramienta y recoger su código de salida real"]
-    E --> F{"¿El resultado<br/>está completo?"}
-    F -- "No" --> G["Marcarlo como fallido o parcial"]
-    F -- "Sí" --> H["Calcular el SHA-256 y, donde se puede, comparar con el origen"]
-    G --> I["Anotar y sellar los registros"]
-    H --> I
-    I -- "Otra evidencia" --> C
-    I -- "Salir" --> J["Sello de cierre: su hash se apunta en el formulario de custodia"]
+flowchart LR
+    subgraph P["Preparar"]
+        direction TB
+        A["Revisar equipo, permisos<br/>y herramientas"] --> B["Caso, evidencia<br/>y examinador"]
+        B --> C["Módulo, origen<br/>y destino"]
+        C --> D{"¿Destino<br/>permitido?"}
+        D -- "No" --> C
+    end
+    subgraph Q["Adquirir"]
+        direction TB
+        E["Ejecutar la herramienta"] --> F{"¿Resultado<br/>completo?"}
+        F -- "Sí" --> H["SHA-256 y, donde se puede,<br/>comparar con el origen"]
+        F -- "No" --> G["Marcarlo como<br/>fallido o parcial"]
+    end
+    subgraph R["Cerrar"]
+        direction TB
+        I["Anotar y sellar<br/>los registros"] --> J["Al salir, sello de cierre:<br/>su hash va al formulario<br/>de custodia"]
+    end
+    P --> Q --> R
 
     classDef paso fill:#2a1c0c,stroke:#f5a623,color:#f7ead4
     classDef duda fill:#1c1a17,stroke:#f5a623,color:#f7ead4
@@ -181,70 +211,41 @@ flowchart TB
     class A,B,C,E,G,H,I paso
     class D,F duda
     class J fin
+    style P fill:none,stroke:#b06a12
+    style Q fill:none,stroke:#b06a12
+    style R fill:none,stroke:#b06a12
 ```
 
-En los discos y en la copia lógica, lo parcial también lleva su hash: acredita esos archivos, no una copia completa.
+En una misma sesión se pueden hacer varias adquisiciones, y los registros se sellan después de cada una. En los discos
+y en la copia lógica, lo parcial también lleva su hash: acredita esos archivos, no una copia completa.
 
-Hay cosas que siguen dependiendo de quien examina: el orden de volatilidad, el permiso para adquirir, los precintos,
-los traspasos y las firmas. El programa avisa si se salta la RAM, pero no obliga. El
-[formulario de cadena de custodia](docs/FORMULARIO_CADENA_CUSTODIA.md) recoge lo que no queda en los registros.
-
-## Capturas
-
-Pantallas reales de la v3.1.4 en Windows 11, salvo la de Linux. Los archivos, el caso y el nombre del equipo son de
-prueba. El programa muestra «v3.1» en toda la serie. Pulsa una para verla a tamaño completo.
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <a href="docs/img/menu-principal.png"><img src="docs/img/menu-principal.png" alt="Menú principal con los siete módulos, el registro de comandos y el cambio de idioma"></a>
-      <br><b>Menú principal.</b> La advertencia sale porque se abrió sin administrador.
-    </td>
-    <td width="50%" valign="top">
-      <a href="docs/img/copia-logica.png"><img src="docs/img/copia-logica.png" alt="Copia lógica con 5 de 5 archivos iguales en SHA-256 y tamaño, y registros sellados"></a>
-      <br><b>Adquisición.</b> Cinco archivos copiados y comparados con el origen.
-    </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      <a href="docs/img/verificar-sellos.png"><img src="docs/img/verificar-sellos.png" alt="Verificar-Sellos.bat da CORRECTO en el caso original y 4 incidencias en la copia modificada"></a>
-      <br><b>Verificación.</b> Un caso intacto y una copia en la que se cambió una palabra del registro.
-    </td>
-    <td valign="top">
-      <a href="docs/img/registro-comandos.png"><img src="docs/img/registro-comandos.png" alt="Informe de comparación con 5 archivos coincidentes y entrada de Forensic_Commands.log con el comando, la hora y el código real"></a>
-      <br><b>Informes.</b> La comparación con el origen y una entrada del registro de comandos.
-    </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      <a href="docs/img/linux-imagen-dc3dd.png"><img src="docs/img/linux-imagen-dc3dd.png" alt="Imagen con dc3dd de un disco de prueba de 48 MB en Linux, con la relectura del origen coincidente"></a>
-      <br><b>Linux, con la v3.1.3.</b> Imagen de un disco de prueba de 48 MB y relectura del origen.
-    </td>
-    <td valign="top">
-      <a href="docs/img/pruebas-estaticas.png"><img src="docs/img/pruebas-estaticas.png" alt="Las siete pruebas estáticas de Windows aprobadas"></a>
-      <br><b>Pruebas.</b> Las siete estáticas de Windows.
-    </td>
-  </tr>
-</table>
+El programa avisa si se salta la RAM, pero el orden de volatilidad lo decide quien examina. Lo que no queda en los
+registros se apunta en el [formulario de cadena de custodia](docs/FORMULARIO_CADENA_CUSTODIA.md).
 
 ## Pruebas
 
-Son pruebas mías, no una auditoría independiente.
+Son pruebas mías, no una auditoría independiente. Las hay de dos clases y no demuestran lo mismo.
 
-**Automáticas**, con la v3.1.5 en Windows y la v3.1.4 en Linux, cuyo código es el mismo:
+**Las automáticas** comprueban el código de AMBARDFIR en una carpeta temporal, sin tocar discos. En muchas, la
+herramienta externa está simulada, así que no dicen si una adquisición de verdad sale bien.
 
-| | Windows 11 | Linux en WSL 2 |
+| | Windows 11, v3.1.5 | Linux en WSL 2, v3.1.4 |
 |---|---|---|
 | Estáticas | 7 de 7 | 8 de 8 en Debian; 7 de 7 en las otras cuatro, sin shellcheck |
 | Funcionales | 86 de 86 | 71 de 71 en cada distribución |
 | CTRL+C desde un terminal | Hecho aparte, con robocopy y Docker | 5 de 5 en cada distribución |
 
-Las distribuciones son Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch. Tres de las 86 pruebas de
-Windows necesitan `qemu-img`, que no viene en el repositorio: sin él se ejecutan 83 y las otras tres constan como
-no ejecutadas. La verificación de sellos entre los dos sistemas pasa 10 de 10. Muchas de estas pruebas simulan la
-herramienta externa.
+La v3.1.5 no cambió el código de Linux. Las distribuciones son Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y
+Arch. Tres de las 86 pruebas de Windows necesitan `qemu-img`, que no viene en el repositorio: sin él se ejecutan 83 y
+las otras tres constan como no ejecutadas. La verificación de sellos entre los dos sistemas pasa 10 de 10 y se hizo con
+la v3.1.4.
 
-**Adquisiciones reales**, siempre sobre objetivos de prueba y no todas repetidas en cada versión:
+<p align="center">
+  <a href="docs/img/pruebas-estaticas.png"><img src="docs/img/recortes/pruebas-estaticas.png" alt="Las siete pruebas estáticas de Windows aprobadas, con la v3.1.4" width="820"></a>
+</p>
+
+**Las adquisiciones reales** usan la herramienta de verdad sobre objetivos de prueba. Se hicieron entre noviembre y
+diciembre de 2026 con versiones distintas, y no todas se repitieron en cada una:
 
 | Entorno | Qué se adquirió |
 |---|---|
@@ -278,6 +279,31 @@ Todo se crea en una carpeta temporal y el proyecto no se modifica. Los resultado
 [Pruebas/resultados](Pruebas/resultados).
 
 </details>
+
+## Limitaciones
+
+Sin probar:
+
+- un teléfono Android físico;
+- Linux instalado en un equipo físico (todo se hizo en WSL);
+- un disco físico conectado a una VM de Hyper-V;
+- las versiones posteriores a la v3.1 en 19 de las 24 distribuciones en las que se probó aquella;
+- la RAM y el triaje de Linux con esas versiones (se probaron con la v3.1);
+- en Windows, la imagen de una partición sin ser administrador.
+
+Conviene saber antes de usarlo:
+
+- El bloqueo de escritura es por software y no sustituye a un bloqueador físico.
+- Un volcado de RAM de un equipo encendido nunca es una copia exacta de un instante.
+- El SHA-256 acredita que la copia coincide con el origen en las imágenes de disco verificadas y en la copia
+  lógica. En la RAM, los contenedores y Android solo acredita que el archivo no cambió después de calcularlo.
+- KAPE 1.3.0.2 no copió ningún archivo en el Windows 11 de las pruebas; AMBARDFIR lo marca como fallido.
+- VirtualBox reescribe la configuración de la VM original al copiar su disco. AMBARDFIR lo mide y lo registra.
+- Quien controle todos los archivos podría rehacer la cadena de sellos entera: el último hash hay que
+  anotarlo fuera del equipo.
+
+AMBARDFIR no declara cumplir ninguna norma ISO ni UNE. Las referencias a esas normas no se han contrastado con
+sus textos oficiales. La lista completa está en [LIMITACIONES](docs/LIMITACIONES.md).
 
 ## Instalación y uso
 
@@ -320,52 +346,28 @@ bash Linux/verificar_sellos.sh /media/usb/AMBARDFIR/Evidencias/CASO-01/Logs
 
 Úsalo solo en sistemas sobre los que tengas permiso.
 
-## Limitaciones
-
-Sin probar:
-
-- un teléfono Android físico;
-- Linux instalado en un equipo físico (todo se hizo en WSL);
-- un disco físico conectado a una VM de Hyper-V;
-- las versiones posteriores a la v3.1 en 19 de las 24 distribuciones en las que se probó aquella;
-- la RAM y el triaje de Linux con esas versiones (se probaron con la v3.1);
-- en Windows, la imagen de una partición sin ser administrador.
-
-Conviene saber antes de usarlo:
-
-- El bloqueo de escritura es por software y no sustituye a un bloqueador físico.
-- Un volcado de RAM de un equipo encendido nunca es una copia exacta de un instante.
-- El SHA-256 acredita que la copia coincide con el origen en las imágenes de disco verificadas y en la copia
-  lógica. En la RAM, los contenedores y Android solo acredita que el archivo no cambió después de calcularlo.
-- KAPE 1.3.0.2 no copió ningún archivo en el Windows 11 de las pruebas; AMBARDFIR lo marca como fallido.
-- VirtualBox reescribe la configuración de la VM original al copiar su disco. AMBARDFIR lo mide y lo registra.
-- Quien controle todos los archivos podría rehacer la cadena de sellos entera: el último hash hay que
-  anotarlo fuera del equipo.
-
-AMBARDFIR no declara cumplir ninguna norma ISO ni UNE. Las referencias a esas normas no se han contrastado con
-sus textos oficiales. La lista completa está en [LIMITACIONES](docs/LIMITACIONES.md).
-
 ## Documentación
 
-| Para usarlo | Para entenderlo | Para comprobarlo |
-|---|---|---|
-| [Instalación en Windows](docs/INSTALACION.md) | [Visión general del proyecto](docs/PROJECT_OVERVIEW.md) | [Informe de pruebas](docs/INFORME_PRUEBAS.md) |
-| [Uso en Windows](docs/USO.md) | [Informe final](docs/INFORME_FINAL.md) | [Resultados guardados](Pruebas/resultados) |
-| [Instalación y uso en Linux](docs/LINUX.md) | [Requisitos](docs/REQUISITOS.md) | [Informe de auditoría](docs/INFORME_AUDITORIA.md) y sus [anexos](docs/anexos) |
-| [Herramientas de terceros](docs/HERRAMIENTAS_TERCEROS.md) | [Referencias](docs/REFERENCIAS.md) | [Limitaciones](docs/LIMITACIONES.md) |
-| [Formulario de custodia](docs/FORMULARIO_CADENA_CUSTODIA.md) | [Cambios de cada versión](CHANGELOG.md) | [Manifiesto de herramientas](MANIFIESTO_HERRAMIENTAS_SHA256.txt) |
+| Para | Documentos |
+|---|---|
+| Usarlo en Windows | [Requisitos](docs/REQUISITOS.md), [instalación](docs/INSTALACION.md), [uso](docs/USO.md) y [herramientas](docs/HERRAMIENTAS_TERCEROS.md) |
+| Usarlo en Linux | [Guía de Linux](docs/LINUX.md) y [herramientas](Linux/herramientas/README.md) |
+| Entender el proyecto | [Visión general](docs/PROJECT_OVERVIEW.md) e [informe final](docs/INFORME_FINAL.md) |
+| Comprobar las pruebas | [Informe de pruebas](docs/INFORME_PRUEBAS.md) y [resultados guardados](Pruebas/resultados) |
+| Ver qué falló y qué falta | [Auditoría](docs/INFORME_AUDITORIA.md), [limitaciones](docs/LIMITACIONES.md) y [cambios de cada versión](CHANGELOG.md) |
 
-## Créditos y referencias
+El [índice de la documentación](docs/README.md) explica qué hay en cada archivo, con los anexos, los resultados y las
+capturas.
+
+## Créditos y contacto
 
 El código es de Euclides Junior Ángeles Alcántara y tiene licencia [MIT](LICENSE). Las herramientas que lanza son de sus
-autores y tienen sus propias licencias; están en [HERRAMIENTAS_TERCEROS](docs/HERRAMIENTAS_TERCEROS.md).
+autores y tienen sus propias licencias ([NOTICE](NOTICE)).
 
 El procedimiento se apoya en algunos principios de RFC 3227, ISO/IEC 27037, NIST SP 800-86 y NIST SP 800-101 Rev. 1. Las
-fuentes, y cuáles no se han contrastado, están en [REFERENCIAS](docs/REFERENCIAS.md). Las letras del banner usan
-[Jersey 25](https://fonts.google.com/specimen/Jersey+25), con licencia OFL.
+fuentes, y cuáles no se han contrastado, están en [REFERENCIAS](docs/REFERENCIAS.md). Las letras del banner y de los
+marcos son [Jersey 25](https://fonts.google.com/specimen/Jersey+25), con licencia OFL.
 
-## Contacto
-
-Web del proyecto: [euclides-angeles.pages.dev/ambar-forensics](https://euclides-angeles.pages.dev/ambar-forensics/).
-Para avisar de un fallo de seguridad, escribe a EuclidesJ.Angeles@protonmail.com antes de abrir un issue. No
-subas evidencias ni registros de casos reales.
+El proyecto también está explicado en [mi web](https://euclides-angeles.pages.dev/ambar-forensics/). Para avisar de un
+fallo de seguridad, escribe a EuclidesJ.Angeles@protonmail.com antes de abrir un issue. No subas evidencias ni registros
+de casos reales.

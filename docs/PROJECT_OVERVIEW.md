@@ -9,7 +9,7 @@ está construido, por qué se hizo así y qué enseñaron las pruebas. Para usar
 | Versión | 3.1.5, del 31 de diciembre de 2026 |
 | Alcance | Adquisición, comprobación, registro y sellado. No analiza la evidencia |
 | Sistemas | Windows 11 con PowerShell 5.1 y Linux con bash 4 o posterior |
-| Código | 27&nbsp;866 líneas de Batch, PowerShell y Bash, y 3&nbsp;025 de pruebas |
+| Lenguajes | Batch, PowerShell y Bash |
 | Licencia | MIT. Las herramientas que lanza tienen las suyas |
 
 [Contexto](#contexto) | [Objetivos](#objetivos) | [Arquitectura](#arquitectura) |

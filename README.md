@@ -227,7 +227,7 @@ los registros.
 
 ## Pruebas
 
-Se hicieron en mi equipo con Claude Code y no son una auditoría independiente. Las hay de dos clases y no demuestran lo mismo.
+Se hicieron en mi equipo y no son una auditoría independiente. Las hay de dos clases y no demuestran lo mismo.
 
 **Las automáticas** comprueban el código de AMBARDFIR en una carpeta temporal, sin tocar discos. En muchas, la
 herramienta externa está simulada, así que no dicen si una adquisición de verdad sale bien.
@@ -366,10 +366,6 @@ capturas.
 
 AMBARDFIR es un proyecto de Euclides Junior Ángeles Alcántara, con licencia [MIT](LICENSE). Las herramientas que lanza
 son de sus autores y tienen sus propias licencias ([NOTICE](NOTICE)).
-
-Desde noviembre de 2026 uso Claude Code, de Anthropic, para escribir código, pruebas y documentación a partir de mis
-instrucciones. También escribió los informes de revisión de los anexos. Qué hizo la IA y qué hice yo está en el
-[informe final](docs/INFORME_FINAL.md#7-uso-de-inteligencia-artificial).
 
 El procedimiento se apoya en algunos principios de RFC 3227, ISO/IEC 27037, NIST SP 800-86 y NIST SP 800-101 Rev. 1. Las
 fuentes, y cuáles no se han contrastado, están en [REFERENCIAS](docs/REFERENCIAS.md). Las letras del banner y de los

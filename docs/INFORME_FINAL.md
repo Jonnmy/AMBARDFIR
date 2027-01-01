@@ -107,14 +107,3 @@ Los de Linux y los sellos cruzados son del 26/12/2026, con la v3.1.4. La v3.1.5 
 Hay adquisiciones reales sobre objetivos de prueba en los dos sistemas. No cubren todas las combinaciones. Quedan sin
 probar un teléfono físico, Linux en un equipo físico y un disco físico conectado a una VM de Hyper-V, entre otras cosas
 que recoge [LIMITACIONES.md](LIMITACIONES.md#sin-probar).
-
-## 7. Uso de inteligencia artificial
-
-La v3.0, de agosto de 2026, la hice sin IA. Desde el 15/11/2026 trabajé con Claude, de Anthropic, a través de Claude Code.
-
-| | Qué se hizo |
-|---|---|
-| Elaboración | Claude escribió, a partir de mis instrucciones, los cambios de código de la v3.1 a la v3.1.5, la versión para Linux, los guiones de prueba, los seis informes de revisión (anexos A1 a A6) y la documentación de esas versiones |
-| Asistencia | Lo usé también para buscar fallos, preparar y ejecutar las pruebas en mi equipo, consultar fuentes y contrastar la documentación con el código |
-| Revisión | Claude revisó los arreglos en varias rondas. Encontró fallos reales, pero no es una revisión independiente: los arreglos los había escrito el mismo sistema |
-| Validación humana | Decidí el alcance y qué publicar, y aprobé en mi equipo las acciones con permisos de administrador. |

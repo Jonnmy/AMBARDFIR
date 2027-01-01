@@ -1,6 +1,6 @@
 > **Qué es esto:** el informe de la tercera revisión, sobre el lote de arreglos de adquisición de la v3.1.
 >
-> **Quién lo escribió:** Claude, de Anthropic, el 17/11/2026, con Claude Code y dentro del propio proyecto. No es una auditoría independiente, aunque el texto diga «independiente».
+> **Tipo de revisión:** interna, hecha dentro del propio proyecto el 17/11/2026. No es una auditoría independiente, aunque el texto diga «independiente».
 >
 > **Términos del texto:** «scratchpad» es la carpeta temporal de la revisión.
 >

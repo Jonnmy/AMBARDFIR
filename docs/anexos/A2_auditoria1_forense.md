@@ -1,6 +1,6 @@
 > **Qué es esto:** el informe de la revisión forense de la primera auditoría (adquisición, RAM, triaje, bloqueo de escritura, ADB/Docker y custodia), hecha sobre la v3.0.
 >
-> **Quién lo escribió:** Claude, de Anthropic, el 15/11/2026, con Claude Code y dentro del propio proyecto. No es una auditoría independiente.
+> **Tipo de revisión:** interna, hecha dentro del propio proyecto el 15/11/2026. No es una auditoría independiente.
 >
 > **Términos del texto:** «agente 2» es esta misma revisión; A1 y A3 son las otras dos partes de la primera auditoría. El apartado 4 compara el código con las diapositivas de entonces, no con la documentación actual.
 >

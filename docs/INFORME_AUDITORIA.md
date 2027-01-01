@@ -2,13 +2,17 @@
 
 Resumen de lo que encontraron las revisiones del código y cómo se arregló. Todas se hicieron dentro
 del propio proyecto: no son una auditoría independiente. La primera, sobre la v3.0, se
-dividió en tres áreas: Windows, forense y seguridad. La segunda y la tercera repasaron los arreglos. Sus
-informes originales, con la evidencia y el impacto de cada hallazgo, están en [anexos](anexos/) (A1 a A6).
+dividió en tres áreas: Windows, forense y seguridad. La segunda y la tercera repasaron los arreglos.
 Las pruebas están en [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md) y lo que queda pendiente, en
 [LIMITACIONES.md](LIMITACIONES.md).
 
+Los seis informes originales (A1 a A6), con la evidencia y el impacto de cada hallazgo, ya no están en la rama
+principal. Siguen en la etiqueta v3.1.6, en
+[docs/anexos](https://github.com/Jonnmy/AMBARDFIR/tree/v3.1.6/docs/anexos).
+
 En las tablas, la columna ID lleva el código del hallazgo y la de verificación, el de la prueba que lo cubre. Son dos
-numeraciones: el hallazgo F-01 no tiene relación con la prueba F-01.
+numeraciones: el hallazgo F-01 no tiene relación con la prueba F-01. Los códigos que aparecen en los comentarios del
+código se explican aquí, menos los RR, que están en el [CHANGELOG](../CHANGELOG.md).
 
 ## Resumen
 
@@ -25,7 +29,7 @@ numeraciones: el hallazgo F-01 no tiene relación con la prueba F-01.
 | F-01 | ALTO | "Logs JSONL encadenados" inexistentes → sellado encadenado implementado | F-01…F-07, F-19, F-20 |
 | F-04 | ALTO | robocopy sin /R /W (cuelgue); copia parcial sin hash | Inspección + robocopy real (2.ª auditoría) |
 | R-01 | ALTO | Regresión introducida en v3.1 (ruta con paréntesis) | F-18 |
-| F-03/W-06 | MEDIO | Destino en el volumen de origen sin aviso (RAM, lógica, KAPE) | F-15 |
+| F-03/W-06 | ALTO/MEDIO | Destino en el volumen de origen sin aviso (RAM, lógica, KAPE) | F-15 |
 | S-02, R-02 | MEDIO | Rutas sin escapar en literales PowerShell | P-04 genérico |
 | S-20, S-21 | MEDIO | Inyección de comandos dentro del contenedor/teléfono (alteraría la evidencia) | argv simulado (2.ª auditoría) |
 | W-02 | MEDIO | Secuestro de binarios por directorio actual | F-09 (original: reproducido) |
@@ -35,7 +39,49 @@ numeraciones: el hallazgo F-01 no tiene relación con la prueba F-01.
 | W-07 | MEDIO | Pérdida silenciosa de logs (corrección parcial) | ACL de denegación (2.ª aud.) |
 | W-15/S-14 | MEDIO | KAPE ejecutaba el perfil PowerShell del host; cmd.exe por nombre | Inspección |
 | R-F01/R-F02 | MEDIO | Sello antes del hash; informe de hash sin sellar | Inspección |
-| S-07/W-12, S-09, R-04…R-09, R-12, R-F04, R-F16, W-11, W-14, W-17 | BAJO | Saneado, codificación, robustez del sellado, citas de cláusulas no verificables | F-14, F-19, F-20, inspección |
+| S-09 | MEDIO | La ficha y el `.raw.sha256` de Hyper-V perdían la `ñ` y las tildes, porque se guardaban en ASCII | Inspección |
+| S-07/W-12 | BAJO | Un caso llamado `..` guardaba la evidencia fuera de `Evidencias`; tampoco se filtraban nombres reservados como `CON` | F-14 |
+| W-11 | BAJO | No arrancaba desde una ruta con `&` o `^` | F-18 |
+| W-14 | BAJO | Con un apóstrofo en la ruta fallaba la petición de administrador | Inspección |
+| W-17 | BAJO | Los scripts usaban `var` de C# 3, que PowerShell 2.0 no compila | P-05 |
+| F-18/R-F16 | BAJO | El programa citaba cláusulas de normas sin haberlas contrastado: se quitaron los números | Inspección |
+
+### Segunda auditoría: registros, sellos y marcas de tiempo
+
+| ID | Sev. | Hallazgo | Arreglo | Verificación |
+|---|---|---|---|---|
+| R-03 | MEDIO | Solo se sellaba el diario de la evidencia en curso. Los de adquisiciones anteriores podían quedarse fuera | Lista de archivos que se acumula por caso | F-29 |
+| R-04 | BAJO | Con la última línea de sellos dañada fallaban todos los sellos posteriores, sin aviso en pantalla | Se abre un tramo nuevo y se dice en el propio sello | F-20 |
+| R-05, R-F04 | BAJO | El verificador leía mal las rutas con una carpeta como `ubead` y decía que el archivo no estaba | La ruta se descodifica en una sola pasada | F-19 |
+| R-06 | BAJO | Una barra al final de la ruta hacía fallar `Verificar-Sellos.bat` | Se quita antes de usarla | F-19 |
+| R-07 | BAJO | Dos sesiones sobre el mismo caso podían sellar a la vez y partir la cadena en dos | Cerrojo mientras se sella | F-43 |
+| R-08 | BAJO | La fecha del sello dependía del idioma de Windows: en tailandés salía el año 2569 | Formato fijo | Inspección |
+| R-09 | BAJO | El arreglo de S-09 añadía una marca al principio del `.raw.sha256` y `sha256sum -c` lo rechazaba | UTF-8 sin esa marca | Inspección |
+| R-10 | BAJO | Sin PowerShell ni WMIC, la hora llevaba `/` y `:`, que no valen en un nombre de archivo | Se sustituyen por `-` | Tercera revisión |
+| R-12 | BAJO | La protección de W-02 seguía puesta en la consola al cerrar AMBARDFIR | Se define solo para la sesión | Inspección |
+| R-13 | BAJO | La duración de una adquisición se calculaba suponiendo que no pasaba de 24 horas | Se usan la fecha y la hora completas | Tercera revisión |
+| R-14 | BAJO | La prueba de escritura de W-07 se hacía en la carpeta `Logs` inicial y no en la del caso | Se repite en la del caso | Tercera revisión |
+| R-16 | INFO | Dos variables internas quedaban en el entorno de las herramientas de adquisición | Se vacían después de usarlas | Inspección |
+
+### Hallazgos de la v3.0 que se arreglaron más tarde
+
+La segunda auditoría los dejó como limitaciones. La mayoría se resolvió en la v3.1.1, cuando el SHA-256 pasó a ser
+obligatorio y la copia se empezó a comparar con el origen.
+
+| ID | Sev. | Hallazgo | Arreglo | Verificación |
+|---|---|---|---|---|
+| F-02 | ALTO | La presentación hablaba de una versión para Linux que no existía | Hecha en la v3.1 | Pruebas de Linux |
+| F-05 | MEDIO | La copia lógica no conservaba las fechas de las carpetas, podía seguir uniones NTFS y fallaba con archivos protegidos aunque se fuera administrador | robocopy con `/DCOPY:DAT /XJ` y, como administrador, `/B /COPYALL` | F-48 |
+| F-06 | MEDIO | En la copia lógica solo se calculaba el hash de la copia, sin compararlo con el origen | SHA-256 de cada archivo del origen antes de copiar, y comparación al terminar | F-49 |
+| F-07 | MEDIO | «Copia byte-fiel» se afirmaba solo con la palabra del operador de que el disco estaba apagado | Se contrasta con el estado del disco (W-16) | Tercera revisión |
+| F-09 | MEDIO | Se podía elegir solo MD5 o SHA-1, o no calcular ningún hash | SHA-256 siempre; los otros solo se añaden | F-47 |
+| F-10 | MEDIO | El E01 de ewfacquire no se volvía a leer para comprobarlo | `ewfverify` después de cada imagen | Tercera revisión |
+| F-11 | MEDIO | dd no calcula hash y se detiene en el primer error de lectura | Relectura automática del origen. Lo de detenerse sigue igual y está en LIMITACIONES | F-50 |
+| F-12 | MEDIO | Los registros no llevaban hash y el inventario de herramientas se sobrescribía en cada sesión | Sellos (F-01) e inventario por sesión (W-03/W-04) | F-02 a F-07 |
+| F-16 | BAJO | El aviso de que faltaba la RAM solo salía al copiar un disco | También en KAPE y en la copia lógica | Tercera revisión |
+| S-04 | MEDIO | No se comprobaba el origen después de copiarlo, salvo en los clones completos | Relectura en las imágenes de disco. En las VMs sigue pendiente | F-50 |
+| S-05 | MEDIO | Una salida a medias de QEMU o de VMware conservaba el nombre de una imagen completa | Se renombra a `_PARCIAL` | F-26 |
+| S-06 | MEDIO | No se miraba si la imagen de una VM cabía en el destino | Se compara con el tamaño virtual. En los clones completos sigue pendiente | F-27, F-28 |
 
 ## Arreglos que cambian cómo se adquiere
 
@@ -50,8 +96,7 @@ numeraciones: el hallazgo F-01 no tiene relación con la prueba F-01.
 ## Tercera revisión
 
 Revisó S-05, S-06, F-10, W-16, F-16, R-F10, R-03, R-10, R-13, R-14, R-16 y W-19. No encontró
-errores de sintaxis, pero sí 15 defectos (R3-01…R3-15). El informe está en
-[A6](anexos/A6_revision3_lote_adquisicion.md).
+errores de sintaxis, pero sí 15 defectos (R3-01…R3-15).
 
 | ID | Sev. | Hallazgo | Estado |
 |---|---|---|---|
@@ -116,13 +161,7 @@ equipo. Los números de línea cambian con los arreglos; cito la rutina.
 | L7 | MEDIO | Docker y ADB registraban código 0 sin haber comprobado los comandos | Cada comando pasa por `acquire` con su código real | F-42 |
 | L8–L15 | BAJO / INFO | Diferencia de hash origen-imagen sin marcar como parcial; `realpath` ausente aceptaba el destino; código 130 en una ejecución que terminó bien; fallos de VM y Docker sin testigo; `rmmod` y `ewfinfo` fuera del registro; saltos de línea en rutas dentro del sello; sello sin cerrojo tras 60 s; el diario dentro del hash de carpeta | Todos arreglados; además `verificar_sellos.sh --esperado <hash>` compara el último sello con el hash anotado fuera del equipo | F-38, F-39, F-40, F-43, F-46, F-47 |
 
-Resultados: Windows 5/5 estáticas y 45 de 46 funcionales (F-27 no se ejecuta sin `qemu-img`); Linux
-46/46 funcionales y 4/4 de CTRL+C en Debian, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch; 7/7
-de sellos cruzados. Detalle en [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md).
-
-Después de quitar las limitaciones de diseño el 20–21/12/2026: Windows 5/5 estáticas y 58 de 59
-funcionales (59 de 59 con `qemu-img` real); Linux 54/54 y 4/4 en las mismas cinco distribuciones;
-9/9 de sellos cruzados.
+Los resultados de las pruebas que se repitieron después están en [INFORME_PRUEBAS.md](INFORME_PRUEBAS.md).
 
 El 22/12/2026 repasé ese código y encontré fallos que las pruebas no veían (detalle en
 [CHANGELOG.md](../CHANGELOG.md)). El más serio: al copiar un solo archivo con `!` en el nombre no se
@@ -149,12 +188,45 @@ El 31/12/2026, al preparar las sesiones de la documentación, los eventos de una
 otra evidencia. Al buscar la causa salió un segundo fallo, más serio: algunos diarios nunca se sellaban y el verificador
 no lo decía. Los dos eran de Windows y se corrigieron en la v3.1.5 (F-86).
 
+## Fallos de las pruebas de diciembre de 2026
+
+Los comentarios del código usan también los códigos de estas pruebas, con la marca `[fix …]`. Los D-xx salieron el
+13/12/2026 con VMs y contenedores, y la lista entera está en
+[windows_VM_20261213](../Pruebas/resultados/RESULTADOS_windows_VM_20261213.txt). Los O-x son observaciones del
+[20/12/2026](../Pruebas/resultados/RESULTADOS_windows_reales_20261220.txt), y los que solo llevan un número, arreglos de
+esa misma tanda.
+
+| Código | Qué pasaba | Verificación |
+|---|---|---|
+| D-12 | VirtualBox: una VM apagada salía como «estado transitorio» y no se podía adquirir | F-52 |
+| D-13 | El permiso de administrador se pedía dos veces al arrancar | F-56 |
+| D-14 | Hyper-V: en dos de los tres modos no se copiaba ningún disco | RW-08d |
+| D-16 | Con `ñ` o tildes en el nombre de la VM, la imagen RAW se quedaba sin hash | F-53 |
+| O-1 | El registro de comandos guardaba un 1 en lugar del código real de robocopy | F-55 |
+| O-2 | El aviso de copia parcial no entraba en el sello | Sin prueba propia |
+| O-3 | Al elegir el origen, los nombres con `!` o `^` se veían mal | RW-05a' |
+| O-4 | El menú decía que Docker estaba disponible con el motor parado | F-59 |
+| O-5 | Después de trabajar con una VM, el sello de cierre salía con el nombre de esa VM | Sin prueba propia |
+| fix 1 | Copiar la raíz de una unidad (`C:\`) copiaba la carpeta actual de esa unidad | F-48 |
+| fix 5 | El clon completo de VirtualBox no copiaba el disco padre si estaba en otra carpeta | F-57 |
+| fix 6 | VirtualBox reescribe la configuración de la VM original. Se mide antes y después y se anota | F-58 |
+| fix 7 | Un `adb pull` que no copiaba nada se daba por adquirido | F-54 |
+
+## Lo que solo está en los informes originales
+
+Ningún otro documento cita estos hallazgos, y aquí solo se enumeran: W-08, W-13, W-20 a W-22, S-08, S-12, S-13,
+S-15 a S-19, F-19, F-20, R-11, R-15, R-F03 y R-F12 a R-F15. Son de severidad baja o informativos, menos S-12, que es
+MEDIO: 56 de los 241 binarios de terceros de entonces no llevaban firma digital. AMBARDFIR guarda el SHA-256 de las
+herramientas en cada sesión, pero no lo compara con ninguna lista; eso se hace aparte, con
+`Pruebas\Verificar-Herramientas.ps1`.
+
 ## Pendiente
 
 Sin corregir, y descrito en [LIMITACIONES.md](LIMITACIONES.md):
 
 - S-06: el espacio libre no se comprueba en los clones completos.
 - S-04: en las VMs, solo el clon completo calcula el hash del origen antes y después.
+- S-10: al convertir un disco virtual con `qemu-img` no se comprueba si el destino es la carpeta del origen.
 - F-08: el bloqueo de escritura es por software.
 - F-14: límites del triaje con KAPE.
 - F-17: el teléfono no se aísla de la red durante la extracción.

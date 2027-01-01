@@ -528,8 +528,8 @@ La primera versión de esta prueba era en Python (`test_interrupcion.py`) y la q
 ### 6.3 Pruebas reales (Debian 13 en WSL)
 
 Herramientas: dc3dd (paquete 7.3.1-3; el programa se identifica como 7.2.646), dcfldd 1.9.2, ewf-tools 20140816,
-rsync 3.5.0, qemu-utils 10.0.13 y cryptsetup 2.7.5, todas de los paquetes de Debian. AVML 0.21.0 (SHA-256 `e75597dc…4460`) y UAC 3.4.0
-(SHA-256 `d333b729…87db`, igual al publicado) se pusieron en `herramientas/`, como si fuera el medio del examinador.
+rsync 3.5.0, qemu-utils 10.0.13 y cryptsetup 2.7.5, todas de los paquetes de Debian. AVML 0.21.0 (SHA-256
+`e75597dc…4460`) y UAC 3.4.0 (SHA-256 `d333b729…87db`, igual al publicado) se pusieron en `herramientas/`, como si fuera el medio del examinador.
 Las versiones de qemu-utils, cryptsetup, AVML y UAC se apuntaron al instalarlas, el 29/11/2026, y no constan en los
 archivos de resultados.
 

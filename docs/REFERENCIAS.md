@@ -27,8 +27,8 @@ ninguna.
 
 ## Otras referencias citadas en el código
 
-No se comprobaron en su fuente: ISO/IEC 27042:2015 (análisis e interpretación), NIST SP 800-131A (transición de algoritmos criptográficos), NIST CFTT, SWGDE y la *ACPO Good
-Practice Guide for Digital Evidence*.
+No se comprobaron en su fuente: ISO/IEC 27042:2015 (análisis e interpretación), NIST SP 800-131A (transición de
+algoritmos criptográficos), NIST CFTT, SWGDE y la *ACPO Good Practice Guide for Digital Evidence*.
 
 De **ISO/IEC 27041:2015** (*Guidance on assuring suitability and adequacy of incident investigative method*, 1.ª edición,
 junio de 2015) se comprobaron el título y el índice en la

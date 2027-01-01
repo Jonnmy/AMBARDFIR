@@ -4,7 +4,8 @@ Proyecto de grado del Tecnólogo en Informática Forense (ITLA). Autor: Euclides
 
 La v3.0 (agosto de 2026) era solo para Windows y no tenía manuales ni pruebas repetibles. Entre el 15/11 y el
 26/12/2026 se auditó, se corrigió, se probó con adquisiciones reales y se añadió la versión para Linux. Este informe
-resume cómo está hecho AMBARDFIR y qué cambió. El detalle está en:
+resume cómo está hecho AMBARDFIR y qué cambió. Los objetivos, las decisiones y los diagramas están en
+[PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md), y el detalle, en:
 
 - [CHANGELOG.md](../CHANGELOG.md): cambios de cada versión;
 - [INFORME_AUDITORIA.md](INFORME_AUDITORIA.md): hallazgos y su verificación;

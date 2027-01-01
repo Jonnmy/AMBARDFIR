@@ -2,7 +2,7 @@
 
 Fechas: 15/11/2026; cuarto lote, 23/11/2026. Entorno: Windows 11 Pro build 26300, PowerShell 5.1,
 sin permisos de administrador y sin VMware/VirtualBox/Hyper-V/Docker/adb instalados al principio
-(desde el 13/12/2026 sí lo estaban, apartados 5.3 a 5.7). Las pruebas de
+(desde el 13/12/2026 sí lo estaban, apartados 5.3 a 5.8). Las pruebas de
 los apartados 1 a 4 no ejecutan ninguna herramienta de adquisición, no piden administrador ni tocan
 ningún disco: todo pasa en una carpeta temporal aparte. Las adquisiciones reales (RAM, USB, discos
 virtuales), hechas como administrador, están en el apartado 5.
@@ -394,6 +394,19 @@ para la prueba y borrado al terminar.
 
 No se repitieron las adquisiciones reales de los apartados anteriores. Queda sin probar la imagen de una partición sin ser
 administrador.
+
+### 5.8 Sesiones para la documentación (31/12/2026)
+
+Con el código de la v3.1.4, sin administrador, y con archivos y un disco virtual inventados. De la primera sesión salen la
+animación y la captura de los informes del README. Las pruebas automáticas de Windows se repitieron ese día: 7 de 7 y
+85 de 85.
+
+| ID | Qué se probó | Resultado medido | Veredicto |
+|---|---|---|---|
+| RW-10a | Copia lógica de cinco archivos, desde el arranque hasta la salida | 5 de 5 iguales en SHA-256 y tamaño; cinco sellos. El caso no tiene `Forensic_Journal.log` de la evidencia: los eventos están en el diario del caso | APROBADO |
+| RW-10b | Convertir un VMDK de 8 MiB con qemu-img y, en la misma sesión, una copia lógica con otra evidencia | Las dos salen bien, pero los eventos de la copia se escriben en el `Forensic_Journal.log` de la conversión | **FALLIDO**, sin corregir ([LIMITACIONES](LIMITACIONES.md#hashes-registros-y-custodia)) |
+
+Linux no se repitió: ese día WSL no arrancaba en el equipo.
 
 ## 6. Versión para Linux (29/11/2026)
 

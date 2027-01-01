@@ -151,4 +151,6 @@ Sin corregir, y descrito en [LIMITACIONES.md](LIMITACIONES.md):
 - F-14: límites del triaje con KAPE.
 - F-17: el teléfono no se aísla de la red durante la extracción.
 - D-04: el log de robocopy usa la página de códigos de la consola.
+- Copia lógica de Windows después de otra adquisición en la misma sesión: sus eventos se escriben en el diario de la
+  evidencia anterior (31/12/2026, prueba RW-10b).
 - F-13 y F-15 son decisiones de diseño: AMBARDFIR no sustituye al formulario de custodia y usa `%TEMP%`.

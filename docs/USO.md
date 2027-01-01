@@ -88,7 +88,8 @@ En `Evidencias\<CASO>\Logs\`:
 | `Forensic_Seals.jsonl` | Los sellos encadenados de los registros |
 
 En cada carpeta de evidencia también quedan su `Forensic_Journal.log`, los informes de hash y los
-logs de la herramienta que se usó.
+logs de la herramienta que se usó. La copia lógica no tiene diario propio: lo suyo se anota en el del caso o,
+si antes hubo otra adquisición en la sesión, en el de esa evidencia (ver [LIMITACIONES.md](LIMITACIONES.md)).
 
 ## 5. Sellos
 

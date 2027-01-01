@@ -42,6 +42,9 @@ herramienta y versión.
   [formulario](FORMULARIO_CADENA_CUSTODIA.md). (F-13)
 - **Informe de hash de una carpeta.** Se marca INCOMPLETO si no hay un hash por archivo. Con varias máscaras
   separadas por comas esa comprobación no se hace. (W-18)
+- **Diario de la copia lógica.** La copia lógica de Windows no crea su `Forensic_Journal.log`. Sus eventos van al diario
+  del caso, pero si en la misma sesión se hizo antes otra adquisición se escriben en el diario de esa evidencia. No se
+  pierden, quedan sellados y nombran su propia evidencia. Para evitarlo, haz la copia lógica en una sesión aparte.
 - **Diario.** Si no se puede escribir, se avisa una vez por archivo y la adquisición continúa. (W-07)
 - **Horas.** Sin PowerShell ni WMIC, las marcas son hora local sin zona, y así se etiquetan. (R-10)
 

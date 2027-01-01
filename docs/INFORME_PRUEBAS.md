@@ -14,7 +14,7 @@ Para repetirlas:
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Estatico.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Funcional.ps1 [-OutDir <carpeta>]
-powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1 -Manifest Pruebas\MANIFIESTO_HERRAMIENTAS_SHA256.txt
 ```
 Los resultados de la última campaña están en `Pruebas\resultados\`: `RESULTADOS_funcional_v31.txt` (Windows, 86 funcionales, 31/12/2026) y `RESULTADOS_linux_v31.txt` (Linux en WSL: las 24 distribuciones del 29/11/2026, la repetición del 22/12/2026 en cinco y las del 26/12/2026, en dos y luego dos veces en cinco). Las rutas temporales y el nombre del equipo están anonimizados. Las estáticas y el manifiesto no guardan archivo: se repiten en segundos con los comandos de arriba (7/7 el 31/12/2026 y 2584/0 el 21/12/2026).
 
@@ -188,7 +188,7 @@ arreglados y cubiertos por F-18…F-20.
 
 ## Tercera revisión (arreglos de adquisición)
 
-Se repasaron los arreglos de adquisición (S-05, S-06, F-10, W-16, F-16, R-F10, R-03, R-10, R-13, R-14, R-16, W-19). No había errores de sintaxis, pero sí 15 defectos (R3-01…R3-15). En ese momento se arreglaron R3-01…R3-04, R3-06, R3-08…R3-12, R3-14 y parte de R3-13 (pruebas F-29 y F-30). R3-05, R3-07, R3-15 y el resto de R3-13 se arreglaron después, en el cuarto lote del 23/11/2026. El informe está en [A6](anexos/A6_revision3_lote_adquisicion.md).
+Se repasaron los arreglos de adquisición (S-05, S-06, F-10, W-16, F-16, R-F10, R-03, R-10, R-13, R-14, R-16, W-19). No había errores de sintaxis, pero sí 15 defectos (R3-01…R3-15). En ese momento se arreglaron R3-01…R3-04, R3-06, R3-08…R3-12, R3-14 y parte de R3-13 (pruebas F-29 y F-30). R3-05, R3-07, R3-15 y el resto de R3-13 se arreglaron después, en el cuarto lote del 23/11/2026. El detalle está en [INFORME_AUDITORIA.md](INFORME_AUDITORIA.md#tercera-revisión).
 
 ## 4. Lo que no se probó en Windows
 

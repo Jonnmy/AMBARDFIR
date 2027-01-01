@@ -44,7 +44,7 @@ HashMyFiles hace falta siempre: sin él no se calculan los hashes.
 Para compararlas con las versiones usadas en las pruebas:
 
 ```bat
-powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1 -Manifest Pruebas\MANIFIESTO_HERRAMIENTAS_SHA256.txt
 ```
 
 Con otras versiones, o si faltan algunas, el script lo indica. No impide usar AMBARDFIR, pero conviene anotarlo. En

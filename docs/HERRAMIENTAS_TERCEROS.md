@@ -35,6 +35,9 @@ usan si están instalados.
 
 ## Licencias
 
+La [licencia MIT](../LICENSE) de AMBARDFIR cubre solo su propio código. No da ningún derecho sobre las herramientas de
+terceros, que no forman parte del repositorio y se rigen por sus licencias.
+
 Resumen orientativo, no es asesoramiento legal. Antes de redistribuir algo, comprueba la licencia vigente.
 
 - **GPL o LGPL:** dc3dd (las DLL de Cygwin tienen la suya), dd, libewf, qemu-img, 7-Zip y el paquete base de
@@ -49,9 +52,9 @@ Resumen orientativo, no es asesoramiento legal. Antes de redistribuir algo, comp
 
 ## Comprobar las versiones
 
-[`MANIFIESTO_HERRAMIENTAS_SHA256.txt`](../MANIFIESTO_HERRAMIENTAS_SHA256.txt) contiene el SHA-256 de los 2 584
+[`MANIFIESTO_HERRAMIENTAS_SHA256.txt`](../Pruebas/MANIFIESTO_HERRAMIENTAS_SHA256.txt) contiene el SHA-256 de los 2 584
 archivos de la carpeta de herramientas usada en las pruebas (15/11/2026). `Pruebas\Verificar-Herramientas.ps1` los
-compara con los tuyos. Que no coincidan significa que tienes otra versión o que falta algún archivo. Esa carpeta tenía
+compara con los tuyos; el comando está en [INSTALACION.md](INSTALACION.md#3-poner-las-herramientas). Que no coincidan significa que tienes otra versión o que falta algún archivo. Esa carpeta tenía
 también programas que AMBARDFIR no ejecuta: Volatility 3 (`volatility3-develop\`, 1 134 archivos del manifiesto),
 vm2dmp y otras utilidades de libewf, DumpIt y VMware. Pueden faltar.
 

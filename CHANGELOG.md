@@ -15,8 +15,11 @@ La versión actual es la **v3.1.6**.
 
 Desde la v3.1, cada versión tiene su etiqueta en Git. El programa muestra «v3.1» en toda la serie 3.1.x.
 
+Después de la v3.1.6 solo ha cambiado la documentación. Los informes originales de la auditoría y el archivo `NOTICE` ya
+no están en `main`, pero siguen en la etiqueta v3.1.6. El manifiesto de herramientas está ahora en `Pruebas`.
+
 Los códigos (W-01, S-20, RR-05…) identifican hallazgos y los usan también los comentarios del código. Los
-RR se explican en los arreglos del 28/11/2026; los principales de los demás, en
+RR se explican en los arreglos del 28/11/2026; los demás, en
 [docs/INFORME_AUDITORIA.md](docs/INFORME_AUDITORIA.md). Los que van detrás de «Prueba» o «Pruebas» (F-36, P-05…) son de
 pruebas y llevan otra numeración: el hallazgo F-10 no tiene relación con la prueba F-10.
 

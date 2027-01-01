@@ -1,9 +1,10 @@
 # Cambios
 
-La versión actual es la **v3.1.4**.
+La versión actual es la **v3.1.5**.
 
 | Versión | Fecha | Qué trae |
 |---|---|---|
+| [v3.1.5](#v315-31122026) | 31/12/2026 | Dos fallos del diario de eventos en Windows |
 | [v3.1.4](#v314-26122026) | 26/12/2026 | Ocho fallos que salieron al contrastar la documentación con el código |
 | [v3.1.3](#v313-26122026) | 26/12/2026 | Seis fallos de VMs, Docker y ADB en Windows, vistos en pruebas reales |
 | [v3.1.2](#v312-26122026) | 26/12/2026 | Revisión de los resultados que se daban por buenos sin comprobarlos |
@@ -16,6 +17,35 @@ Desde la v3.1, cada versión tiene su etiqueta en Git. El programa muestra «v3.
 Los códigos (W-01, S-20, RR-05…) identifican hallazgos y los usan también los comentarios del código. Los
 RR se explican en los arreglos del 28/11/2026; los principales de los demás, en
 [docs/INFORME_AUDITORIA.md](docs/INFORME_AUDITORIA.md).
+
+## v3.1.5 (31/12/2026)
+
+Dos fallos del diario de eventos en Windows. El primero salió al preparar las sesiones de la documentación y el segundo,
+al buscar la causa. En Linux no existían y su código no cambia.
+
+### Windows
+
+- Al volver a un menú, AMBARDFIR seguía apuntando a la carpeta de la última evidencia, y lo que se hacía después podía
+  acabar en el diario de esa evidencia. En la copia lógica pasaba con todos sus eventos, y con la salida que consta en
+  el registro de comandos. Ahora cada menú empieza sin carpeta y la copia lógica tiene su propio
+  `Forensic_Journal.log`, junto a sus informes.
+- Algunos diarios se quedaban sin sellar, y el verificador respondía CORRECTO aunque se hubieran cambiado. Ocurría
+  cuando se anotaba algo en la carpeta de la evidencia antes de crear la del módulo: el aviso de destino en el mismo
+  disco del volcado de RAM, el destino bloqueado del triaje con KAPE o el nombre rechazado de una imagen de disco.
+  Ahora un diario entra en la lista de sellado en cuanto se escribe en él.
+
+Los sellos hechos con versiones anteriores siguen valiendo, pero no cubren esos diarios. Para saber si uno quedó
+sellado, busca su ruta en `Forensic_Seals.jsonl`.
+
+### Pruebas
+
+- Windows: 7/7 estáticas y 83 de 86 funcionales (86 de 86 con `qemu-img`). F-86 es nueva y falla con el código de la
+  v3.1.4.
+- En real, sin administrador y con datos inventados: una conversión de disco seguida de una copia lógica, una copia
+  lógica sola y un triaje cancelado antes de ejecutar KAPE. La primera y la última se hicieron también con la v3.1.4.
+  Detalle en [docs/INFORME_PRUEBAS.md](docs/INFORME_PRUEBAS.md), apartado 5.9.
+- No se repitieron las pruebas de Linux ni las de sellos cruzados, porque WSL no arranca en el equipo. Tampoco un
+  volcado de RAM ni una imagen de disco.
 
 ## v3.1.4 (26/12/2026)
 

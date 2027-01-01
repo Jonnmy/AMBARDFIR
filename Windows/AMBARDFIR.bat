@@ -326,6 +326,9 @@ if defined _NOCTRLC_FALTA (
 )
 
 :MENU_PRINCIPAL
+:: [v3.1.5] Al entrar en un menu se suelta la carpeta de la ultima evidencia: si no, :LOG_EVENT
+:: seguia escribiendo en SU diario lo que hacia el modulo siguiente (copia logica, bloqueo...).
+set "DEST="
 set "HE_MODO="
 :: [fix O-5] Fuera de un modulo los asientos no llevan la VM/contenedor del ultimo
 :: flujo: el sello de cierre salia etiquetado [VIRTUALBOX] [VM ...] (prueba real).
@@ -667,6 +670,7 @@ exit /b 0
 :: write blocker fisico; documentar en cadena de custodia.
 :: ===========================================================================
 :MENU_WRITEBLOCK
+set "DEST="
 set "HE_MODO="
 cls
 echo !C_BORDER!!LINE!!C_RESET!
@@ -903,9 +907,9 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Archivo: !CMD_LOG!!C_RESET!
 echo !C_BORDER!!LINE!!C_RESET!
 type "!CMD_LOG!"
 echo !C_BORDER!!LINE!!C_RESET!
-if defined DEST (
-    if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Event journal of the last evidence: !DEST!\Forensic_Journal.log!C_RESET!
-    if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Diario de eventos de la última evidencia: !DEST!\Forensic_Journal.log!C_RESET!
+if defined _JS_LAST_DEST (
+    if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Event journal of the last evidence: !_JS_LAST_DEST!\Forensic_Journal.log!C_RESET!
+    if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Diario de eventos de la última evidencia: !_JS_LAST_DEST!\Forensic_Journal.log!C_RESET!
 ) else (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Per-evidence event journal: Forensic_Journal.log inside each destination folder.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Diario de eventos por evidencia: Forensic_Journal.log dentro de cada carpeta de destino.!C_RESET!
@@ -922,6 +926,7 @@ goto MENU_PRINCIPAL
 
 
 :MENU_VOLCADO
+set "DEST="
 set "HE_MODO="
 cls
 echo !C_BORDER!!LINE!!C_RESET!
@@ -1276,6 +1281,7 @@ pause
 goto MENU_VOLCADO
 
 :MENU_ADQUISICION
+set "DEST="
 set "HE_MODO="
 cls
 echo !C_BORDER!!LINE!!C_RESET!
@@ -1608,6 +1614,8 @@ if not exist "!LOG_DEST!" (
     pause
     goto ADQ_LOG_DEST_ASK
 )
+:: [v3.1.5] Desde aqui los asientos van al diario de esta copia, junto a sus informes (como en Linux).
+set "DEST=!LOG_DEST!"
 
 :ADQ_LOG_NAME_ASK
 set "LOG_NAME=evidencia_logica"
@@ -6302,6 +6310,7 @@ pause
 goto :eof
 
 :MENU_TRIAGE
+set "DEST="
 set "HE_MODO="
 cls
 echo !C_BORDER!!LINE!!C_RESET!
@@ -6332,6 +6341,7 @@ call :WAIT 2
 goto MENU_TRIAGE
 
 :MENU_ARTEFACTOS
+set "DEST="
 set "HE_MODO="
 cls
 echo !C_BORDER!!LINE!!C_RESET!
@@ -6371,6 +6381,7 @@ if "!art_opt!"=="0" goto MENU_PRINCIPAL
 goto MENU_ARTEFACTOS
 
 :MENU_OTRO
+set "DEST="
 set "HE_MODO="
 cls
 echo !C_BORDER!!LINE!!C_RESET!
@@ -7129,6 +7140,7 @@ if /i "!PA_VOLVER!"=="MENU_ADQUISICION" goto MENU_ADQUISICION
 goto MENU_VM
 
 :MENU_VM
+set "DEST="
 set "HE_MODO="
 :: [v3.1 - AUD R-F] Inventario de herramientas ANTES de cualquier accion directa
 :: del modulo (vmrun suspend, snapshot, Stop-VM, docker, adb), no despues.
@@ -7221,6 +7233,7 @@ call :WAIT 2
 goto MENU_VM
 
 :MENU_VM_VMWARE
+set "DEST="
 set "HE_MODO="
 if defined _vmmeta if exist "!_vmmeta!" del /f /q "!_vmmeta!" >nul 2>&1
 if defined _vmlista if exist "!_vmlista!" del /f /q "!_vmlista!" >nul 2>&1
@@ -7260,6 +7273,7 @@ call :WAIT 2
 goto MENU_VM_VMWARE
 
 :MENU_VM_VBOX
+set "DEST="
 set "HE_MODO="
 :: [fix O-5] Cada flujo de VirtualBox fija su propio contexto; el menu lo limpia.
 set "LOGCTX_PLAT=" & set "LOGCTX_VM=" & set "LOGCTX_UUID="
@@ -12933,6 +12947,7 @@ exit /b 0
 :: =====================================================
 
 :MENU_HYPERV
+set "DEST="
 set "HE_MODO="
 cls
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Verifying Hyper-V environment...!C_RESET!
@@ -13003,6 +13018,7 @@ pause
 goto MENU_VM
 
 :HV_MENU_SHOW
+set "DEST="
 cls
 echo !C_BORDER!!LINE!!C_RESET!
 call :HDR TITLE "HYPER-V - FORENSIC ACQUISITION" "HYPER-V - ADQUISICIÓN FORENSE"
@@ -15719,6 +15735,7 @@ if not errorlevel 1 set "DOCKER_ENGINE=1"
 exit /b 0
 
 :MENU_DOCKER
+set "DEST="
 set "HE_MODO="
 :: [v3.1 - AUD R-F] Inventario de herramientas ANTES de cualquier accion directa
 :: del modulo (vmrun suspend, snapshot, Stop-VM, docker, adb), no despues.
@@ -15742,6 +15759,7 @@ pause
 goto MENU_PRINCIPAL
 
 :DK_MENU_SHOW
+set "DEST="
 :: Aqui vuelven TODAS las operaciones del modulo (19 saltos), no a
 :: :MENU_DOCKER. Sin limpiar aqui, la eleccion de hash de una adquisicion
 :: se reutilizaba en la siguiente y el operador ya no podia elegir.
@@ -17358,6 +17376,7 @@ exit /b 0
 :: =====================================================
 
 :MENU_QEMU
+set "DEST="
 set "HE_MODO="
 cls
 echo !C_BORDER!!LINE!!C_RESET!
@@ -19101,6 +19120,13 @@ call :UTCNOW LGT
 if "!DEST!"=="" goto LE_GLOBAL
 if not exist "!DEST!" goto LE_GLOBAL
 set "_le_file=!DEST!\Forensic_Journal.log"
+:: [v3.1.5] El diario entra en la lista de sellado al escribir en el. Antes solo entraba el que DEST
+:: senalaba en el momento del sello: el de EV-01, donde RAM y KAPE avisan antes de crear su carpeta,
+:: se quedaba sin sellar y un cambio en el no se detectaba.
+if /i "!DEST!"=="!_JS_LAST_DEST!" goto LE_WRITE
+if not defined LOG_DIR goto LE_WRITE
+if not exist "!LOG_DIR!\" goto LE_WRITE
+2>nul >>"!LOG_DIR!\Forensic_Seal_Files.lst" echo(!_le_file!&& set "_JS_LAST_DEST=!DEST!"
 goto LE_WRITE
 :LE_GLOBAL
 :: LOG_INIT resuelve LOG_DIR a partir de SYS_DIR. Sin SYS_DIR resolveria una ruta

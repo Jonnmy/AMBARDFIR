@@ -1,6 +1,6 @@
 # Limitaciones
 
-Lo que AMBARDFIR no hace, no garantiza o no se ha probado, con el código de la v3.1.4. Entre paréntesis, el
+Lo que AMBARDFIR no hace, no garantiza o no se ha probado, con el código de la v3.1.5. Entre paréntesis, el
 código del hallazgo relacionado: los F, S y W se explican en los [anexos](anexos/) de la auditoría y los RR, en el
 [CHANGELOG](../CHANGELOG.md). Salvo que se diga otra cosa, se refiere
 a la versión de Windows; lo propio de la de Linux está en [LINUX.md](LINUX.md#5-limitaciones).
@@ -16,6 +16,8 @@ a la versión de Windows; lo propio de la de Linux está en [LINUX.md](LINUX.md#
   pruebas automáticas de la v3.1.2, en WSL 1.
 - El volcado de RAM (AVML, LiME) y el triaje (UAC) de Linux con esas tres versiones. Se probaron con la v3.1.
 - La imagen de una partición de Windows sin ser administrador.
+- El arreglo de los diarios de la v3.1.5 en un volcado de RAM, una imagen de disco o un triaje completo. Está probado con
+  las rutinas del programa y en una sesión de triaje cancelada.
 - La v3.1 en un Windows que no sea el 11 y con PowerShell anterior a 5.1. Hay rutas alternativas en el código, pero
   solo se han comprobado con análisis estático.
 
@@ -42,9 +44,9 @@ herramienta y versión.
   [formulario](FORMULARIO_CADENA_CUSTODIA.md). (F-13)
 - **Informe de hash de una carpeta.** Se marca INCOMPLETO si no hay un hash por archivo. Con varias máscaras
   separadas por comas esa comprobación no se hace. (W-18)
-- **Diario de la copia lógica.** La copia lógica de Windows no crea su `Forensic_Journal.log`. Sus eventos van al diario
-  del caso, pero si en la misma sesión se hizo antes otra adquisición se escriben en el diario de esa evidencia. No se
-  pierden, quedan sellados y nombran su propia evidencia. Para evitarlo, haz la copia lógica en una sesión aparte.
+- **Diarios de casos anteriores a la v3.1.5.** En Windows pueden tener diarios de evidencia sin sellar, y el verificador
+  no lo avisa: solo comprueba lo que se selló. También puede haber eventos de una copia lógica en el diario de otra
+  evidencia. El [CHANGELOG](../CHANGELOG.md#v315-31122026) explica cómo comprobarlo.
 - **Diario.** Si no se puede escribir, se avisa una vez por archivo y la adquisición continúa. (W-07)
 - **Horas.** Sin PowerShell ni WMIC, las marcas son hora local sin zona, y así se etiquetan. (R-10)
 

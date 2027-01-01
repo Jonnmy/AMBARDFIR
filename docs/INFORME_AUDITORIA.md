@@ -1,4 +1,4 @@
-# Auditoría del código (v3.0 a v3.1.4)
+# Auditoría del código (v3.0 a v3.1.5)
 
 Resumen de lo que encontraron las revisiones del código y cómo se arregló. La primera, sobre la v3.0, se
 dividió en tres áreas: Windows, forense y seguridad. La segunda y la tercera repasaron los arreglos. Sus
@@ -141,6 +141,10 @@ en los dos. El de los dos era el más serio: el verificador de sellos podía dar
 originales seguían en su sitio. Se corrigieron en la v3.1.4 (F-75, F-83, F-84 y F-85 en Windows; F-70, F-71 y F-72 en
 Linux; X-10 en los sellos cruzados).
 
+El 31/12/2026, al preparar las sesiones de la documentación, los eventos de una copia lógica aparecieron en el diario de
+otra evidencia. Al buscar la causa salió un segundo fallo, más serio: algunos diarios nunca se sellaban y el verificador
+no lo decía. Los dos eran de Windows y se corrigieron en la v3.1.5 (F-86).
+
 ## Pendiente
 
 Sin corregir, y descrito en [LIMITACIONES.md](LIMITACIONES.md):
@@ -151,6 +155,4 @@ Sin corregir, y descrito en [LIMITACIONES.md](LIMITACIONES.md):
 - F-14: límites del triaje con KAPE.
 - F-17: el teléfono no se aísla de la red durante la extracción.
 - D-04: el log de robocopy usa la página de códigos de la consola.
-- Copia lógica de Windows después de otra adquisición en la misma sesión: sus eventos se escriben en el diario de la
-  evidencia anterior (31/12/2026, prueba RW-10b).
 - F-13 y F-15 son decisiones de diseño: AMBARDFIR no sustituye al formulario de custodia y usa `%TEMP%`.

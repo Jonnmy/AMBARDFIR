@@ -6,10 +6,10 @@ está construido, por qué se hizo así y qué enseñaron las pruebas. Para usar
 
 | Autor | Euclides Junior Ángeles Alcántara |
 |---|---|
-| Versión | 3.1.4, del 26 de diciembre de 2026 |
+| Versión | 3.1.5, del 31 de diciembre de 2026 |
 | Alcance | Adquisición, comprobación, registro y sellado. No analiza la evidencia |
 | Sistemas | Windows 11 con PowerShell 5.1 y Linux con bash 4 o posterior |
-| Código | 27&nbsp;840 líneas de Batch, PowerShell y Bash, y 2&nbsp;983 de pruebas |
+| Código | 27&nbsp;866 líneas de Batch, PowerShell y Bash, y 3&nbsp;025 de pruebas |
 | Licencia | MIT. Las herramientas que lanza tienen las suyas |
 
 [Contexto](#contexto) | [Objetivos](#objetivos) | [Arquitectura](#arquitectura) |
@@ -31,6 +31,7 @@ El proyecto empezó llamándose ForensicScript y fue creciendo:
 | v3.1 | 29/11/2026 | Versión para Linux, sellos encadenados y arreglos de la auditoría del código |
 | v3.1.1 a v3.1.3 | diciembre de 2026 | SHA-256 siempre, copia lógica comparada con el origen y fallos vistos en pruebas reales |
 | v3.1.4 | 26/12/2026 | Fallos que salieron al contrastar la documentación con el código |
+| v3.1.5 | 31/12/2026 | Diarios de Windows escritos en la carpeta de otra evidencia o sin sellar |
 
 El detalle está en el [CHANGELOG](../CHANGELOG.md).
 
@@ -166,7 +167,7 @@ flowchart LR
 ```
 
 La evidencia no entra en los sellos directamente: lo que se sella es el informe con su hash. En Windows, `Caso.txt`
-queda sin sellar, y la copia lógica no tiene diario propio (ver [LIMITACIONES](LIMITACIONES.md#hashes-registros-y-custodia)).
+queda sin sellar (ver [LIMITACIONES](LIMITACIONES.md#hashes-registros-y-custodia)).
 
 ## Sellos de los registros
 
@@ -199,8 +200,8 @@ Un sello prueba que el registro no cambió desde ese momento. No prueba quién l
 
 ## Pruebas y resultados
 
-Las pruebas automáticas de la v3.1.4 pasan en Windows 11 (7 estáticas y 85 funcionales) y en cinco distribuciones de
-Linux sobre WSL 2 (71 funcionales en cada una). Los sellos hechos en un sistema se verifican en el otro. La tabla por
+Las pruebas automáticas de la v3.1.5 pasan en Windows 11 (7 estáticas y 86 funcionales). Las de Linux son de la v3.1.4,
+con el mismo código, y pasan en cinco distribuciones sobre WSL 2 (71 funcionales en cada una). Los sellos hechos en un sistema se verifican en el otro. La tabla por
 sistema está en el [README](../README.md#pruebas).
 
 Las adquisiciones reales se hicieron sobre objetivos de prueba: la RAM de mi equipo, un USB, discos virtuales, VMs,
@@ -239,6 +240,9 @@ La lista entera está en [LIMITACIONES](LIMITACIONES.md).
 - La presentación del proyecto hablaba de registros encadenados que el código todavía no tenía (F-01). Se hicieron en la
   v3.1.
 - Comparar las guías con el código sacó los fallos que corrige la v3.1.4.
+- El verificador de sellos daba CORRECTO con diarios que nunca se habían sellado, porque solo mira lo que está en la
+  lista. Salió al investigar otro fallo, y desde la v3.1.5 una prueba comprueba que todo diario escrito entra en ella
+  (F-86).
 - Hizo falta separar cuatro resultados (correcto, parcial, fallido y sin verificar), porque con «bien» y «mal» no se
   podía decir lo que no se había comprobado.
 

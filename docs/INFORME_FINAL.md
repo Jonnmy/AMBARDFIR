@@ -1,9 +1,9 @@
-# Informe final: de la v3.0 a la v3.1.4
+# Informe final: de la v3.0 a la v3.1.5
 
 Proyecto de grado del Tecnólogo en Informática Forense (ITLA). Autor: Euclides Junior Ángeles Alcántara.
 
 La v3.0 (agosto de 2026) era solo para Windows y no tenía manuales ni pruebas repetibles. Entre el 15/11 y el
-26/12/2026 se auditó, se corrigió, se probó con adquisiciones reales y se añadió la versión para Linux. Este informe
+31/12/2026 se auditó, se corrigió, se probó con adquisiciones reales y se añadió la versión para Linux. Este informe
 resume cómo está hecho AMBARDFIR y qué cambió. Los objetivos, las decisiones y los diagramas están en
 [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md), y el detalle, en:
 
@@ -65,6 +65,8 @@ estado de sus VMs (D-12) y los snapshots no se copiaban.
 
 Las revisiones de diciembre buscaron casos en los que se daba por bueno algo sin haberlo comprobado. De ahí salen el
 SHA-256 en todos los módulos, la copia lógica comparada archivo por archivo, la relectura del origen y las marcas de parcial.
+La última, la v3.1.5, corrige en Windows los diarios que se escribían en la carpeta de otra evidencia o se quedaban sin
+sellar.
 
 ## 4. Criterios forenses
 
@@ -88,12 +90,15 @@ SP 800-86 y NIST SP 800-101 Rev. 1. No se declara cumplir ninguna norma; ver [RE
 - 56 binarios de terceros de la carpeta de pruebas no llevan firma digital. El manifiesto SHA-256 permite comprobar
   que son los mismos.
 
-## 6. Resultados de las pruebas (v3.1.4)
+## 6. Resultados de las pruebas (v3.1.5)
+
+Los de Linux y los sellos cruzados son del 26/12/2026, con la v3.1.4. La v3.1.5 no cambia el código de Linux ni
+`journal_seal.ps1`, que es el que sella y verifica en Windows.
 
 | | Resultado |
 |---|---|
 | Windows, estáticas | 7 de 7 |
-| Windows, funcionales | 85 de 85 con las herramientas; en el repositorio, 82 y 3 no ejecutadas (necesitan `qemu-img`) |
+| Windows, funcionales | 86 de 86 con las herramientas; en el repositorio, 83 y 3 no ejecutadas (necesitan `qemu-img`) |
 | Linux, estáticas | 8 de 8 en Debian; 7 de 7 en Ubuntu, Oracle Linux 7.9, Fedora y Arch (sin shellcheck) |
 | Linux, funcionales | 71 de 71 en las cinco |
 | Linux, CTRL+C real | 5 de 5 en las cinco |

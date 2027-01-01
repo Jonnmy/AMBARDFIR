@@ -144,3 +144,13 @@ RW-09a | Menu 4, opcion 5, con discos LUKS, BitLocker y NTFS sin cifrar; en espa
 RW-09b | Salir con la opcion 0, en español y en ingles | A los 5 segundos la ventana sigue abierta con el hash del ultimo sello; se cierra con codigo 0 al pulsar una tecla | APROBADO
 RW-09c | Sellos de las cuatro sesiones | CORRECTO con Verificar-Sellos.bat y con verificar_sellos.sh, y el mismo hash final que se vio en pantalla | APROBADO
 RW-09f | Copia de una de esas sesiones con un byte cambiado, sin indicar el cambio de ruta y con el original en su sitio | Antes del arreglo, CORRECTO. Despues, el cambio se detecta en los cuatro sellos y el original sigue CORRECTO | APROBADO tras arreglarlo
+#
+# 31/12/2026, v3.1.5: los dos fallos del diario. Consola propia, SIN elevar. Cinco archivos y un VMDK de 8 MiB inventados.
+#   RW-11a y RW-11c, tambien con la v3.1.4. La de RW-11a con esa version se corto antes de salir, con las dos adquisiciones terminadas.
+#   RW-11c: el modulo exige administrador; en las dos copias de prueba se simulo esa comprobacion y kape.exe era un programa inofensivo.
+#   No se ejecuto KAPE ni se repitieron RAM, imagen de disco, Linux (WSL no arranca en el equipo) ni sellos cruzados.
+# ID | Objetivo | Resultado medido | Veredicto
+RW-11a | Convertir un VMDK y, en la misma sesion, una copia logica | v3.1.4: los eventos de la copia, en EV-DISCO\Derivados\Forensic_Journal.log. v3.1.5: ninguno ahi; estan en EV-DISCO\Windows\AdquisicionLogica\Forensic_Journal.log, y Forensic_Commands.log apunta esa carpeta como salida. 8 sellos | APROBADO
+RW-11b | Copia logica sola, del arranque a la salida | Diario propio y sellado; 5 sellos | APROBADO
+RW-11c | Triaje con destino en el disco de origen: se bloquea, se anota en EV-01\Forensic_Journal.log y se cancela | Una letra cambiada en ese diario, en una copia: v3.1.4, CORRECTO (no estaba en la lista de sellado); v3.1.5, 1 incidencia | APROBADO
+RW-11d | Sellos de RW-11a y RW-11b con Verificar-Sellos.bat y con verificar_sellos.sh en Git Bash | CORRECTO en los dos casos; en una copia de RW-11b con una letra cambiada en el diario nuevo, 5 incidencias | APROBADO

@@ -2015,6 +2015,48 @@ Remove-Item -LiteralPath "$su85\sub\x.dat"; $null = Ver85 'subcarpeta_original_f
 Report 'F-85' 'Verificar una copia comprueba la copia y no el original: alterada, con un archivo de menos, con un cambio de ruta que no sirve, con toda la estructura y con la cadena continuada tras moverla' ($script:m85.Count -eq 0) ("{0} casos; fallos: [{1}]" -f $script:n85, ($script:m85 -join ','))
 Remove-Item -LiteralPath $d85 -Recurse -Force -ErrorAction SilentlyContinue
 
+# ---- F-86 Cada asiento va al diario de su evidencia, y todo diario en el que se escribe queda sellado ----
+# :LOG_EVENT y :JOURNAL_SEAL son los literales, con el journal_seal.ps1 real. Como Invoke-Harness pone su propio
+# :LOG_EVENT, aqui el del programa se llama :RLE, tambien en las llamadas.
+$m86 = @(); $n86 = 0; $b86 = Join-Path $OutDir 'ev 86'; $lg86 = "$b86\CASO\Logs"; $an86 = "$b86\CASO\EV-DISCO\Derivados"; $sel86 = Join-Path $Root 'Sistema\lib\journal_seal.ps1'
+function Limpia86 { if (Test-Path -LiteralPath $b86) { Remove-Item -LiteralPath $b86 -Recurse -Force }; foreach ($d in $lg86, $an86, "$b86\CASO\EV-01") { New-Item -ItemType Directory -Force -Path $d | Out-Null }; [IO.File]::WriteAllText("$an86\Forensic_Journal.log", "anterior`r`n") }
+function Lee86([string]$f) { if (Test-Path -LiteralPath $f) { return [IO.File]::ReadAllText($f) } else { return '' } }
+$rle86 = @(((L83 ':LOG_EVENT' ':LOG_CTX') + (L83 ':JOURNAL_SEAL' ':CASE_REPO')) | ForEach-Object { $_ -replace '^:LOG_EVENT\s*$', ':RLE' -replace 'call :LOG_EVENT\b', 'call :RLE' }) + @(':UTCNOW', 'set "%~1=20261231_120000Z"', 'exit /b 0', ':LOG_INIT', ':LOG_CTX', ':HDR', ':TOOL_INVENTORY_ONCE', 'exit /b 0')
+$ini86 = @(('set "SYS_DIR=' + $b86 + '\x\Windows\Sistema"'), ('set "LOG_DIR=' + $lg86 + '"'), ('set "SEAL_PS1=' + $sel86 + '"'), 'set "PS_AVAILABLE=1"', 'set "LINE=-"')
+# Al entrar en cualquier menu, lo que se anote ya no es de la evidencia anterior. La lista sale del .bat: un menu nuevo tambien se prueba.
+$men86 = @($BatLines | Where-Object { $_ -match '^:(MENU_\w+|\w+_MENU_SHOW)\s*$' } | ForEach-Object { $_.Trim() })
+if ($men86.Count -lt 16) { $m86 += "menus_$($men86.Count)" }
+foreach ($l in $men86) {
+    $n86++; Limpia86; $i = [array]::IndexOf($BatLines, $l); $j = $i; while ($BatLines[$j] -notmatch '^(cls\s*$|if .*goto MP_|call :MP_|goto MP_)') { $j++ }
+    $null = Invoke-Harness 'h_86menu' ($ini86 + @(('set "DEST=' + $an86 + '"'), "goto $($l.Substring(1))")) (@($BatLines[$i..($j - 1)]) + @('call :RLE "asiento nuevo"', 'exit 0') + $rle86)
+    if ((Lee86 "$an86\Forensic_Journal.log") -ne "anterior`r`n" -or (Lee86 "$lg86\Forensic_Journal_Global.log") -notmatch 'asiento nuevo') { $m86 += $l.Substring(1) }
+}
+# La copia logica anota en su propia carpeta, tambien despues de otra adquisicion; lo previo a crearla, en el diario del caso.
+$n86++; Limpia86
+$o = Invoke-Harness 'h_86copia' ($ini86 + @(('set "DEFAULT_DEST=' + $b86 + '\CASO\EV-01"'), 'set "LOG_SRC=C:\origen"', 'set "LOG_SRC_TYPE=FOLDER"', 'set "DEST="', 'goto ADQ_LOG_DEST_ASK')) ((L83 ':ADQ_LOG_DEST_ASK' ':ADQ_LOG_NAME_ASK') + @('call :RLE "asiento de la copia"', 'echo SALIDA=[!DEST!]', 'call :JOURNAL_SEAL "prueba"', 'exit 0',
+    ':VALIDATE_DEST_DIR', 'set "_VD_OK=1"', 'exit /b 0', ':TRIM_DEST_SLASH', ':DEST_INSIDE_SRC', 'exit /b 0', ':WARN_DEST_SAME_VOLUME', 'set "_WDS_OK=1"', 'call :RLE "aviso previo"', 'exit /b 0') + $rle86) "`r`n"
+$cop86 = "$b86\CASO\EV-01\Windows\AdquisicionLogica\Forensic_Journal.log"
+if ((Lee86 $cop86) -notmatch 'asiento de la copia' -or (Lee86 $cop86) -match 'aviso previo' -or (Lee86 "$lg86\Forensic_Journal_Global.log") -notmatch 'aviso previo' -or (Lee86 "$an86\Forensic_Journal.log") -ne "anterior`r`n") { $m86 += 'copia_logica' }
+if (-not (Lee86 "$lg86\Forensic_Seals.jsonl").Contains('AdquisicionLogica\\Forensic_Journal.log')) { $m86 += 'copia_sin_sello' }
+# DEST es tambien la "Salida" que :ACQUIRE apunta en Forensic_Commands.log: tiene que ser la de la copia.
+if (-not $o.Contains("SALIDA=[$b86\CASO\EV-01\Windows\AdquisicionLogica]")) { $m86 += 'salida_ajena' }
+# RAM y KAPE avisan antes de crear su carpeta: ese diario tambien se sella aunque DEST ya apunte a otra.
+$n86++; Limpia86
+$null = Invoke-Harness 'h_86sello' ($ini86 + @(('set "DEST=' + $b86 + '\CASO\EV-01"'), 'call :RLE "aviso previo"', ('set "DEST=' + $an86 + '"'), 'call :RLE "volcado"', 'call :RLE "otro" "RAM" "EXITO"', 'set "DEST="', 'call :JOURNAL_SEAL "prueba"')) $rle86
+$j86 = Lee86 "$lg86\Forensic_Seals.jsonl"
+if (-not $j86.Contains('EV-01\\Forensic_Journal.log') -or -not $j86.Contains('Derivados\\Forensic_Journal.log')) { $m86 += 'diario_sin_sello' }
+if ((Lee86 "$lg86\Forensic_Seal_Files.lst") -match '[ \t]\r?\n') { $m86 += 'lista_con_espacios' }
+$v86 = Seal-Verify $lg86; if ($v86.rc -ne 0) { $m86 += "verifica_$($v86.rc)" }
+$n86++; if (Test-Path -LiteralPath "$b86\CASO\EV-01\Forensic_Journal.log") { [IO.File]::WriteAllText("$b86\CASO\EV-01\Forensic_Journal.log", (Lee86 "$b86\CASO\EV-01\Forensic_Journal.log").Replace('aviso', 'Aviso')) }
+$v86 = Seal-Verify $lg86; if ($v86.rc -ne 1) { $m86 += "alterado_$($v86.rc)" }
+# La opcion 8 sigue diciendo cual fue el ultimo diario de evidencia, aunque DEST ya este vacio.
+foreach ($c in @($true, 'EV-DISCO\Derivados\Forensic_Journal.log'), @($false, 'dentro de cada carpeta de destino')) {
+    $n86++; Limpia86; [IO.File]::WriteAllText("$lg86\Forensic_Commands.log", "x`r`n"); $pre = @(); if ($c[0]) { $pre = @(('set "DEST=' + $an86 + '"'), 'call :RLE "asiento"', 'set "DEST="') }
+    $o = Invoke-Harness 'h_86ver' ($ini86 + $pre + @('goto VER_COMANDOS')) ((L83 ':VER_COMANDOS' ':MENU_VOLCADO') + @(':MENU_PRINCIPAL', 'exit 0') + $rle86)
+    if (-not $o.Contains($c[1])) { $m86 += "opcion8_$($c[0])" }
+}
+Report 'F-86' 'Cada asiento va al diario de su evidencia: ningun menu hereda la carpeta anterior, la copia logica tiene diario propio y todo diario escrito se sella' ($m86.Count -eq 0) ("{0} casos; fallos: [{1}]" -f $n86, ($m86 -join ','))
+
 # ---- F-17 el proyecto no fue modificado por las pruebas ----------------------
 $after = (Get-FileHash $Bat -Algorithm SHA256).Hash
 Report 'F-17' 'Las pruebas no modifican el orquestador del proyecto (hash al inicio = hash al final)' ($after -eq $BatHashInicial) ("inicio={0} fin={1}" -f $BatHashInicial.Substring(0,16), $after.Substring(0,16))

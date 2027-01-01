@@ -2,7 +2,7 @@
 
 Fechas: 15/11/2026; cuarto lote, 23/11/2026. Entorno: Windows 11 Pro build 26300, PowerShell 5.1,
 sin permisos de administrador y sin VMware/VirtualBox/Hyper-V/Docker/adb instalados al principio
-(desde el 13/12/2026 sí lo estaban, apartados 5.3 a 5.8). Las pruebas de
+(desde el 13/12/2026 sí lo estaban, apartados 5.3 a 5.9). Las pruebas de
 los apartados 1 a 4 no ejecutan ninguna herramienta de adquisición, no piden administrador ni tocan
 ningún disco: todo pasa en una carpeta temporal aparte. Las adquisiciones reales (RAM, USB, discos
 virtuales), hechas como administrador, están en el apartado 5.
@@ -13,7 +13,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Estatico.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Test-Funcional.ps1 [-OutDir <carpeta>]
 powershell -NoProfile -ExecutionPolicy Bypass -File Pruebas\Verificar-Herramientas.ps1
 ```
-Los resultados de la última campaña están en `Pruebas\resultados\`: `RESULTADOS_funcional_v31.txt` (Windows, 85 funcionales, 26/12/2026) y `RESULTADOS_linux_v31.txt` (Linux en WSL: las 24 distribuciones del 29/11/2026, la repetición del 22/12/2026 en cinco y las del 26/12/2026, en dos y luego dos veces en cinco). Las rutas temporales y el nombre del equipo están anonimizados. Las estáticas y el manifiesto no guardan archivo: se repiten en segundos con los comandos de arriba (7/7 el 26/12/2026 y 2584/0 el 21/12/2026).
+Los resultados de la última campaña están en `Pruebas\resultados\`: `RESULTADOS_funcional_v31.txt` (Windows, 86 funcionales, 31/12/2026) y `RESULTADOS_linux_v31.txt` (Linux en WSL: las 24 distribuciones del 29/11/2026, la repetición del 22/12/2026 en cinco y las del 26/12/2026, en dos y luego dos veces en cinco). Las rutas temporales y el nombre del equipo están anonimizados. Las estáticas y el manifiesto no guardan archivo: se repiten en segundos con los comandos de arriba (7/7 el 31/12/2026 y 2584/0 el 21/12/2026).
 
 ## 1. Pruebas automáticas
 
@@ -111,6 +111,7 @@ detecta el fallo. "—" quiere decir que eso no existía en la v3.0.
 | F-83 | Salida, menú de VMs y partición sin administrador | Rutinas literales en los dos idiomas: 14 casos | Pausa después del último sello; la opción 5 lleva a la revisión de cifrado; la partición avisa, pregunta y deja la decisión en el diario | APROBADO | — |
 | F-84 | Cifrado de un disco virtual | `qemu-img` real y discos sintéticos con cabecera de LUKS, de BitLocker o NTFS sin cifrar, en RAW, VMDK, QCOW2, VHDX y VDI: 7 casos | Detecta los dos cifrados, no da falsos positivos y el disco no cambia | APROBADO | — |
 | F-85 | Verificar los sellos de una copia | `Verificar-Sellos.bat` real, con los originales en su sitio, desde cmd y desde PowerShell: 23 casos | Se comprueba la copia: detecta un registro alterado o que falta, acepta la copia íntegra y avisa de lo que está fuera o de un cambio de ruta que no sirve; si está mal escrito, código 2 | APROBADO | — |
+| F-86 | Cada asiento en el diario de su evidencia | Rutinas literales y sellos reales: la entrada de todos los menús, una copia lógica después de otra evidencia, un diario escrito antes de crear la carpeta del módulo y la opción 8: 21 casos | Ningún menú hereda la carpeta anterior; la copia lógica tiene su diario; todo diario escrito queda sellado y un cambio en él se detecta | APROBADO | — |
 | F-17 | Las pruebas no modifican el proyecto | Hash del .bat al inicio y al final | Iguales | APROBADO | APROBADO |
 | H-01 | Manifiesto de herramientas | `Verificar-Herramientas.ps1` | 2 584 coinciden, 0 incidencias | APROBADO | — |
 
@@ -139,6 +140,9 @@ Con la v3.1.4, también del 26/12/2026: **7/7 estáticas y 82 de 85 funcionales*
 **85 de 85** en la copia con las herramientas. F-27, F-76 y F-84 necesitan `qemu-img`. P-02 cuenta 739 etiquetas.
 F-83, F-84 y F-85 son nuevas y F-75 tiene cuatro casos más. Con el código de la v3.1.3 fallan F-83 y esos cuatro casos;
 con su verificador de sellos falla F-85.
+
+Con la v3.1.5, el 31/12/2026: **7/7 estáticas y 83 de 86 funcionales** en el repositorio, 0 fallidas, y **86 de 86** en
+la copia con las herramientas. P-02 cuenta 739 etiquetas. F-86 es nueva y con el código de la v3.1.4 falla.
 
 ## 2. Pruebas de la primera auditoría (código v3.0)
 
@@ -404,9 +408,30 @@ animación y la captura de los informes del README. Las pruebas automáticas de 
 | ID | Qué se probó | Resultado medido | Veredicto |
 |---|---|---|---|
 | RW-10a | Copia lógica de cinco archivos, desde el arranque hasta la salida | 5 de 5 iguales en SHA-256 y tamaño; cinco sellos. El caso no tiene `Forensic_Journal.log` de la evidencia: los eventos están en el diario del caso | APROBADO |
-| RW-10b | Convertir un VMDK de 8 MiB con qemu-img y, en la misma sesión, una copia lógica con otra evidencia | Las dos salen bien, pero los eventos de la copia se escriben en el `Forensic_Journal.log` de la conversión | **FALLIDO**, sin corregir ([LIMITACIONES](LIMITACIONES.md#hashes-registros-y-custodia)) |
+| RW-10b | Convertir un VMDK de 8 MiB con qemu-img y, en la misma sesión, una copia lógica con otra evidencia | Las dos salen bien, pero los eventos de la copia se escriben en el `Forensic_Journal.log` de la conversión | **FALLIDO**, corregido en la v3.1.5 (apartado 5.9) |
 
 Linux no se repitió: ese día WSL no arrancaba en el equipo.
+
+### 5.9 Los cambios de la v3.1.5 (31/12/2026)
+
+Sesiones en su propia consola, desde el arranque hasta la salida, sin administrador y con archivos y un disco virtual
+inventados. RW-11a y RW-11c se hicieron también con la v3.1.4, para comparar; la de RW-11a con esa versión se cortó antes
+de salir, con la conversión y la copia ya terminadas.
+
+| ID | Qué se probó | Resultado medido | Veredicto |
+|---|---|---|---|
+| RW-11a | Lo mismo que RW-10b: convertir un VMDK de 8 MiB y, en la misma sesión, una copia lógica | Con la v3.1.4, los eventos de la copia salen en el diario de la conversión. Con la v3.1.5, cada una tiene el suyo, y el registro de comandos apunta la carpeta de la copia como salida; ocho sellos | APROBADO |
+| RW-11b | Copia lógica sola, desde el arranque hasta la salida | Tiene su `Forensic_Journal.log`, sellado; cinco sellos | APROBADO |
+| RW-11c | Triaje con KAPE y destino en el disco de origen: el programa lo bloquea, lo anota en el diario de `EV-01` y se cancela ahí | Con la v3.1.4 ese diario queda sin sellar y, al cambiarle una letra en una copia, el verificador responde CORRECTO. Con la v3.1.5 detecta el cambio | APROBADO |
+| RW-11d | Sellos de RW-11a y RW-11b con `Verificar-Sellos.bat` y con `verificar_sellos.sh`, y una copia de RW-11b con una letra cambiada en el diario nuevo | Los dos dan CORRECTO en los casos y cinco incidencias en la copia | APROBADO |
+
+En RW-11c no se ejecutó KAPE. El módulo exige administrador, así que en las dos copias de prueba se simuló esa
+comprobación y se puso un programa inofensivo en lugar de `kape.exe`. En RW-11d, `verificar_sellos.sh` corrió en Git Bash
+sobre Windows, que no equivale a probarlo en Linux.
+
+No se repitieron las pruebas de Linux ni las de sellos cruzados, porque WSL sigue sin arrancar; la v3.1.5 no cambia el
+código de Linux. Tampoco se hizo un volcado de RAM, una imagen de disco ni un triaje completo: en esos módulos el cambio
+solo está cubierto por F-86.
 
 ## 6. Versión para Linux (29/11/2026)
 

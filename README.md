@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/versión-3.1.4-b06a12?style=flat-square&labelColor=120d07" alt="Versión 3.1.4"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/versión-3.1.5-b06a12?style=flat-square&labelColor=120d07" alt="Versión 3.1.5"></a>
   <a href="docs/REQUISITOS.md"><img src="https://img.shields.io/badge/Windows_11-PowerShell_5.1-b06a12?style=flat-square&labelColor=120d07" alt="Windows 11 con PowerShell 5.1"></a>
   <a href="docs/LINUX.md"><img src="https://img.shields.io/badge/Linux-Bash_4+-b06a12?style=flat-square&labelColor=120d07" alt="Linux con Bash 4 o posterior"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-b06a12?style=flat-square&labelColor=120d07" alt="Licencia MIT"></a>
@@ -143,11 +143,11 @@ Cualquiera de los dos verificadores sirve para los dos sistemas.
 
 | Tecnología | Líneas | Para qué se usa |
 |---|---:|---|
-| Batch | 19&nbsp;740 | El menú y los módulos de Windows |
+| Batch | 19&nbsp;766 | El menú y los módulos de Windows |
 | PowerShell | 5&nbsp;348 | Ejecutar las herramientas sin que CTRL+C las corte, sellar, comparar con el origen, leer datos de las VMs y buscar cifrado |
 | Bash | 2&nbsp;752 | La versión de Linux entera |
 
-Las pruebas son otras 2&nbsp;983 líneas. El código propio no usa bibliotecas de terceros.
+Las pruebas son otras 3&nbsp;025 líneas. El código propio no usa bibliotecas de terceros.
 
 ```
 AMBARDFIR/
@@ -231,16 +231,16 @@ prueba. El programa muestra «v3.1» en toda la serie. Pulsa una para verla a ta
 
 Son pruebas mías, no una auditoría independiente.
 
-**Automáticas**, con la v3.1.4:
+**Automáticas**, con la v3.1.5 en Windows y la v3.1.4 en Linux, cuyo código es el mismo:
 
 | | Windows 11 | Linux en WSL 2 |
 |---|---|---|
 | Estáticas | 7 de 7 | 8 de 8 en Debian; 7 de 7 en las otras cuatro, sin shellcheck |
-| Funcionales | 85 de 85 | 71 de 71 en cada distribución |
+| Funcionales | 86 de 86 | 71 de 71 en cada distribución |
 | CTRL+C desde un terminal | Hecho aparte, con robocopy y Docker | 5 de 5 en cada distribución |
 
-Las distribuciones son Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch. Tres de las 85 pruebas de
-Windows necesitan `qemu-img`, que no viene en el repositorio: sin él se ejecutan 82 y las otras tres constan como
+Las distribuciones son Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch. Tres de las 86 pruebas de
+Windows necesitan `qemu-img`, que no viene en el repositorio: sin él se ejecutan 83 y las otras tres constan como
 no ejecutadas. La verificación de sellos entre los dos sistemas pasa 10 de 10. Muchas de estas pruebas simulan la
 herramienta externa.
 

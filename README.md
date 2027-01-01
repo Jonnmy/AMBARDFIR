@@ -140,18 +140,19 @@ La versión de Windows y la de Linux son código distinto. Coinciden en lo que d
 tienen el mismo formato.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420, "nodeSpacing": 30, "rankSpacing": 32, "subGraphTitleMargin": {"top": 4, "bottom": 14}}}}%%
 flowchart TB
-    subgraph W["Windows"]
-        W1["<b>AMBARDFIR.bat</b><br/>menú y módulos"] --> W2["<b>Sistema/lib y Utilidades</b><br/>11 scripts de PowerShell:<br/>ejecución, hash, sellos, VMs, cifrado"]
-    end
     subgraph L["Linux"]
-        L1["<b>ambardfir.sh</b><br/>menú y sesión"] --> L2["<b>modulos/</b><br/>uno por cada opción"] --> L3["<b>lib/</b><br/>ejecución, hash, sellos"]
+        L1["<b>ambardfir.sh</b><br/>menú y sesión"] --> L2["<b>modulos/</b><br/>uno por cada opción"] --> L3["<b>lib/</b><br/>ejecución, hash y sellos"]
     end
-    W2 --> T["<b>Herramientas externas</b><br/>DumpIt, KAPE, dc3dd, AVML, UAC, qemu-img, docker, adb…"]
+    subgraph W["Windows"]
+        W1["<b>AMBARDFIR.bat</b><br/>menú y módulos"] --> W2["<b>Sistema/lib y Utilidades</b><br/>11 scripts de PowerShell: ejecución,<br/>hash, sellos, VMs y cifrado"]
+    end
+    W2 --> T["<b>Herramientas externas</b><br/>DumpIt, KAPE, dc3dd, AVML,<br/>UAC, qemu-img, docker, adb…"]
     L3 --> T
     T --> C["<b>Evidencias/CASO-01/</b><br/>evidencia, hashes, diario, comandos y sellos"]
-    C --> VW["<b>Verificar-Sellos.bat</b>"]
     C --> VL["<b>verificar_sellos.sh</b>"]
+    C --> VW["<b>Verificar-Sellos.bat</b>"]
 
     classDef propio fill:#2a1c0c,stroke:#f5a623,color:#f7ead4
     classDef externo fill:#1c1a17,stroke:#8a7f70,color:#f7ead4,stroke-dasharray:5 4
@@ -185,6 +186,7 @@ AMBARDFIR/
 ## Flujo de una adquisición
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 420, "nodeSpacing": 30, "rankSpacing": 32, "subGraphTitleMargin": {"top": 4, "bottom": 14}}}}%%
 flowchart LR
     subgraph P["Preparar"]
         direction TB

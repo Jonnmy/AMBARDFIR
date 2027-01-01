@@ -154,3 +154,11 @@ RW-11a | Convertir un VMDK y, en la misma sesion, una copia logica | v3.1.4: los
 RW-11b | Copia logica sola, del arranque a la salida | Diario propio y sellado; 5 sellos | APROBADO
 RW-11c | Triaje con destino en el disco de origen: se bloquea, se anota en EV-01\Forensic_Journal.log y se cancela | Una letra cambiada en ese diario, en una copia: v3.1.4, CORRECTO (no estaba en la lista de sellado); v3.1.5, 1 incidencia | APROBADO
 RW-11d | Sellos de RW-11a y RW-11b con Verificar-Sellos.bat y con verificar_sellos.sh en Git Bash | CORRECTO en los dos casos; en una copia de RW-11b con una letra cambiada en el diario nuevo, 5 incidencias | APROBADO
+#
+# 01/01/2027, v3.1.6: solo cambian comentarios. Consola propia, SIN elevar. Cinco archivos y un VMDK de 8 MiB inventados.
+#   AMBARDFIR.bat SHA-256 93C9BCFACAF93FA813128EE7B253E1AA58B3CDCC30C12EFB9510C7E902FBD1F1
+#   No se repitieron RAM, imagen de disco, triaje, VMs, Docker, Android, Linux (WSL no arranca en el equipo) ni sellos cruzados.
+# ID | Objetivo | Resultado medido | Veredicto
+RW-12a | Convertir un VMDK y, en la misma sesion, una copia logica | prueba.raw con el SHA-256 del original (53e00121...203b); 5 de 5 archivos iguales; un diario por adquisicion; 8 sellos | APROBADO
+RW-12b | Copia logica con el programa en ingles, contestando Y | COMPLETA; 5 de 5 archivos iguales; 5 sellos | APROBADO
+RW-12c | Sellos de RW-12a y RW-12b con Verificar-Sellos.bat y con verificar_sellos.sh en Git Bash | CORRECTO en los dos casos; en una copia de RW-12b con un byte cambiado en el diario, Verificar-Sellos.bat lo detecta | APROBADO

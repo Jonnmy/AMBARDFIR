@@ -1,14 +1,13 @@
 # Documentación de AMBARDFIR
 
 Para conocer el proyecto, empieza por la [visión general](PROJECT_OVERVIEW.md). Para usarlo en Windows, el orden es
-requisitos, instalación, herramientas y uso. En Linux está todo en una sola guía.
+instalación, herramientas y uso. En Linux está todo en una sola guía.
 
 ## Para usarlo
 
 | Documento | Qué hay |
 |---|---|
-| [REQUISITOS](REQUISITOS.md) | Versiones de Windows, permisos y componentes que hacen falta |
-| [INSTALACION](INSTALACION.md) | Preparar el disco externo, colocar las herramientas y comprobar que funciona |
+| [INSTALACION](INSTALACION.md) | Requisitos de Windows, preparar el disco externo, colocar las herramientas y comprobar que funciona |
 | [HERRAMIENTAS_TERCEROS](HERRAMIENTAS_TERCEROS.md) | De dónde se descarga cada herramienta de Windows, su licencia y su carpeta |
 | [USO](USO.md) | El menú y los módulos de Windows, los registros y los sellos |
 | [LINUX](LINUX.md) | Requisitos, instalación, uso, pruebas y limitaciones de la versión de Linux |
@@ -20,7 +19,6 @@ requisitos, instalación, herramientas y uso. En Linux está todo en una sola gu
 | Documento | Qué hay |
 |---|---|
 | [PROJECT_OVERVIEW](PROJECT_OVERVIEW.md) | Contexto, objetivos, arquitectura, decisiones, sellos y aprendizajes |
-| [INFORME_FINAL](INFORME_FINAL.md) | Componentes y cambios desde la v3.0 hasta la v3.1.5 |
 | [REFERENCIAS](REFERENCIAS.md) | Guías y normas consultadas, y cuáles no se han contrastado |
 | [CHANGELOG](../CHANGELOG.md) | Cambios de cada versión |
 
@@ -54,7 +52,7 @@ usuario sustituidos.
 
 | Archivo | Clase | Código probado | Fecha |
 |---|---|---|---|
-| [funcional_v31](../Pruebas/resultados/RESULTADOS_funcional_v31.txt) | Automáticas de Windows | v3.1.5 | 31/12/2026 |
+| [funcional_v31](../Pruebas/resultados/RESULTADOS_funcional_v31.txt) | Automáticas de Windows | v3.1.6 | 01/01/2027 |
 | [linux_v31](../Pruebas/resultados/RESULTADOS_linux_v31.txt) | Automáticas de Linux, sellos cruzados y reales en WSL 2 | De la v3.1 a la v3.1.4, por tandas | 29/11 a 26/12/2026 |
 | [windows_VM_20261213](../Pruebas/resultados/RESULTADOS_windows_VM_20261213.txt) | Reales: VMs, Docker, ADB y CTRL+C | v3.1 | 13/12/2026 |
 | [windows_reales_20261220](../Pruebas/resultados/RESULTADOS_windows_reales_20261220.txt) | Reales, sin administrador | v3.1 con los arreglos de diciembre | 20/12/2026 |

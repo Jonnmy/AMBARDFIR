@@ -6,7 +6,7 @@ está construido, por qué se hizo así y qué enseñaron las pruebas. Para usar
 
 | Autor | Euclides Junior Ángeles Alcántara |
 |---|---|
-| Versión | 3.1.5, del 31 de diciembre de 2026 |
+| Versión | 3.1.6, del 1 de enero de 2027 |
 | Alcance | Adquisición, comprobación, registro y sellado. No analiza la evidencia |
 | Sistemas | Windows 11 con PowerShell 5.1 y Linux con bash 4 o posterior |
 | Lenguajes | Batch, PowerShell y Bash |
@@ -32,6 +32,7 @@ El proyecto empezó llamándose ForensicScript y fue creciendo:
 | v3.1.1 a v3.1.3 | diciembre de 2026 | SHA-256 siempre, copia lógica comparada con el origen y fallos vistos en pruebas reales |
 | v3.1.4 | 26/12/2026 | Fallos que salieron al contrastar la documentación con el código |
 | v3.1.5 | 31/12/2026 | Diarios de Windows escritos en la carpeta de otra evidencia o sin sellar |
+| v3.1.6 | 01/01/2027 | Comentarios del código y documentación; el programa no cambia |
 
 El detalle está en el [CHANGELOG](../CHANGELOG.md).
 
@@ -56,6 +57,7 @@ sellos. El [README](../README.md#arquitectura) tiene el esquema general.
 | Capa | Windows | Linux |
 |---|---|---|
 | Menú, sesión y datos del caso | `AMBARDFIR.bat` | `ambardfir.sh` |
+| Letra y tamaño de la consola | `console_font.ps1` | Los del terminal |
 | Módulos | Dentro del `.bat` | `modulos/`: `ram.sh`, `triaje.sh`, `discos.sh`, `vm.sh`, `docker.sh`, `adb.sh`, `bloqueo.sh` |
 | Ejecución y CTRL+C | `launch_noctrlc.ps1`, `forensic_wrapper.ps1` | `acquire()` en `lib/adquirir.sh` |
 | Destino y carpeta del caso | `dest_volume.ps1`, `case_folder.ps1` | `lib/comun.sh` |
@@ -200,7 +202,7 @@ Un sello prueba que el registro no cambió desde ese momento. No prueba quién l
 
 ## Pruebas y resultados
 
-Las pruebas automáticas de la v3.1.5 pasan en Windows 11 (7 estáticas y 86 funcionales). Las de Linux son de la v3.1.4,
+Las pruebas automáticas de la v3.1.6 pasan en Windows 11 (7 estáticas y 86 funcionales). Las de Linux son de la v3.1.4,
 con el mismo código, y pasan en cinco distribuciones sobre WSL 2 (71 funcionales en cada una). Los sellos hechos en un
 sistema se verifican en el otro. La tabla por sistema está en el [README](../README.md#pruebas).
 

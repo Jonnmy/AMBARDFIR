@@ -161,6 +161,8 @@ con su verificador de sellos falla F-85.
 Con la v3.1.5, el 31/12/2026: **7/7 estáticas y 83 de 86 funcionales** en el repositorio, 0 fallidas, y **86 de 86** en
 la copia con las herramientas. P-02 cuenta 739 etiquetas. F-86 es nueva y con el código de la v3.1.4 falla.
 
+Con la v3.1.6, el 01/01/2027, el resultado es el mismo en las dos copias. Solo cambian los comentarios.
+
 ## 2. Pruebas de la primera auditoría (código v3.0)
 
 | ID | Objetivo | Estado | Observación |
@@ -449,6 +451,20 @@ sobre Windows, que no equivale a probarlo en Linux.
 No se repitieron las pruebas de Linux ni las de sellos cruzados, porque WSL sigue sin arrancar; la v3.1.5 no cambia el
 código de Linux. Tampoco se hizo un volcado de RAM, una imagen de disco ni un triaje completo: en esos módulos el cambio
 solo está cubierto por F-86.
+
+### 5.10 Los comentarios de la v3.1.6 (01/01/2027)
+
+La v3.1.6 solo cambia comentarios. Se compararon las 15 039 líneas de `AMBARDFIR.bat` que no lo son con las de la v3.1.5,
+y son las mismas en el mismo orden. Aun así, `cmd.exe` se mueve por el archivo según la posición en bytes, que sí
+cambia, y por eso se repitieron las pruebas automáticas y dos sesiones completas, sin administrador y con datos inventados.
+
+| ID | Qué se probó | Resultado medido | Veredicto |
+|---|---|---|---|
+| RW-12a | Lo mismo que RW-11a: convertir un VMDK de 8 MiB y, en la misma sesión, una copia lógica | El disco convertido tiene el mismo SHA-256 que el original y los cinco archivos son iguales. Cada adquisición tiene su diario; ocho sellos | APROBADO |
+| RW-12b | Copia lógica con el programa en inglés, contestando `Y` a las confirmaciones | COMPLETA, cinco archivos iguales; cinco sellos | APROBADO |
+| RW-12c | Sellos de las dos sesiones con `Verificar-Sellos.bat` y con `verificar_sellos.sh` en Git Bash, y una copia de la segunda con un byte cambiado | CORRECTO en las dos con los dos verificadores. El de Windows detecta el cambio en la copia | APROBADO |
+
+No se repitieron la RAM, la imagen de disco, el triaje, las VMs, Docker, Android, Linux ni los sellos cruzados.
 
 ## 6. Versión para Linux (29/11/2026)
 

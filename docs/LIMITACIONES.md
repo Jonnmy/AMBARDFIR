@@ -1,6 +1,6 @@
 # Limitaciones
 
-Lo que AMBARDFIR no hace, no garantiza o no se ha probado, con el código de la v3.1.5. Entre paréntesis, el
+Lo que AMBARDFIR no hace, no garantiza o no se ha probado, con el código de la v3.1.6. Entre paréntesis, el
 código del hallazgo relacionado: los F, S y W se explican en los [anexos](anexos/) de la auditoría y los RR, en el
 [CHANGELOG](../CHANGELOG.md). Salvo que se diga otra cosa, se refiere
 a la versión de Windows; lo propio de la de Linux está en [LINUX.md](LINUX.md#5-limitaciones).

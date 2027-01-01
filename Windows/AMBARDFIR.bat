@@ -98,9 +98,8 @@ set "C_RESET=!ESC![0m"
 :: lo primero que veia un operador de XP o de un Vista sin WMF era el error crudo
 :: "'powershell' no se reconoce" antes de que existiera interfaz alguna.
 :: Las dos cosas -agrandar la letra y maximizar- las hace console_font.ps1 en UNA
-:: sola invocacion. Antes se maximizaba con un Add-Type escrito en esta misma linea:
-:: Add-Type COMPILA C# en tiempo de ejecucion y eso costaba 571 ms medidos, de modo
-:: que dos llamadas separadas pagarian la compilacion dos veces. El script sube la
+:: sola invocacion: Add-Type COMPILA C# en tiempo de ejecucion (571 ms medidos) y dos
+:: llamadas separadas pagarian la compilacion dos veces. El script sube la
 :: letra a 22 px porque la de serie -16 px- es ilegible en proyector, y comprueba que
 :: con ese cuerpo siguen cabiendo las 74 columnas del lienzo antes de dejarlo puesto.
 :: Ambas cosas son ESTETICAS: si fallan, sale con codigo 0 y el arranque continua.
@@ -113,13 +112,10 @@ if not defined FORENSIC_READY (
 )
 
 :: --- Geometria de la interfaz ---------------------------------------------
-:: El lienzo tiene ancho FIJO. Antes la regla se estiraba a todo el ancho de
-:: la consola (LINE_LEN = W_COLS - 1): al maximizar la ventana pasaba de 74 a
-:: mas de 200 caracteres mientras los menus seguian pegados al margen
-:: izquierdo, de modo que el rotulo quedaba centrado sobre una línea enorme y
-:: medio vacia. La pantalla de arranque ya usaba 74 columnas fijas, así que se
-:: adopta ese ancho para todo el framework y desaparece la doble regla
-:: LINE / BLINE.
+:: El lienzo tiene ancho FIJO, el mismo que la pantalla de arranque. Si la regla
+:: siguiera el ancho de la consola, al maximizar pasaria de 200 caracteres con los
+:: menus pegados al margen izquierdo, y el rotulo quedaria centrado sobre una linea
+:: enorme y medio vacia.
 set "PANEL_W=74"
 
 set "LINE="
@@ -138,13 +134,9 @@ for /l %%i in (1,1,60) do set "SUBLINE=!SUBLINE!-"
 set "PIPE=|"
 
 :: --- Centrado de rotulos dentro del lienzo ---
-:: Ya NO hay constantes de relleno. Antes habia SEIS (PAD_STR_MAIN, _VOL, _TRI,
-:: _ART, _LIST y _VM), cada una calculada para UN ancho de rotulo concreto, y se
-:: reutilizaban en mas de veinte rotulos de longitudes muy distintas. Medido:
-:: "SOURCE BROWSER" (14) con el relleno de 21 quedaba 21/39 y "ADQUISICIÓN LÓGICA
-:: - Archivos/Carpetas (Copia Forense)" (53) con ese mismo relleno sumaba 75 y
-:: rompia el marco de 74 columnas. El centrado lo calcula ahora :HDR con la
-:: longitud REAL del rotulo que se va a imprimir.
+:: No hay constantes de relleno: el centrado lo calcula :HDR con la longitud REAL de
+:: cada rotulo. Un relleno fijo solo vale para un ancho, y hay rotulos de 14 y de 53
+:: caracteres en un marco de 74 columnas.
 
 :: =============================================================================
 :: SCRIPT FORENSE MODULAR - PROYECTO FINAL (Optimizacion KAPE)
@@ -210,11 +202,9 @@ if not defined _ADM (
 set "SYS_DIR=%~dp0Sistema"
 set "BASE_PATH=!SYS_DIR!\herramientas"
 set "KAPE=!BASE_PATH!\Triaje\kape\kape.exe"
-:: OpenConsole (terminal moderno, opcional). Se acepta tanto la ruta simple que
-:: documenta setup-tools.bat como el subdirectorio versionado que crea el zip
-:: oficial de Windows Terminal. Antes se fijaba una version concreta en la ruta,
-:: asi que cualquier otra version quedaba ignorada en silencio: el operador
-:: colocaba el binario donde dice la guia y el framework no lo encontraba nunca.
+:: OpenConsole (terminal moderno, opcional). Se acepta OpenConsole.exe suelto en
+:: Terminal\ y tambien dentro del subdirectorio con version que crea el zip oficial
+:: de Windows Terminal, sea cual sea esa version.
 set "OPENCONSOLE=!BASE_PATH!\Terminal\OpenConsole.exe"
 if not exist "!OPENCONSOLE!" set "OPENCONSOLE="
 if not defined OPENCONSOLE for /d %%D in ("!BASE_PATH!\Terminal\terminal-*") do if exist "%%D\OpenConsole.exe" set "OPENCONSOLE=%%D\OpenConsole.exe"
@@ -551,10 +541,8 @@ exit /b 0
 :: HDR - Imprime un rotulo CENTRADO en el lienzo de !PANEL_W! columnas.
 ::   %1 = TITLE ^| ACCENT ^| DIM   (color del rotulo)
 ::   %2 = texto en ingles         %3 = texto en espanol
-:: Sustituye a las seis constantes de relleno fijas que habia antes: cada una
-:: estaba calculada para un ancho de rotulo y se usaba en rotulos de todas las
-:: longitudes, asi que casi ninguno quedaba centrado y el mas largo desbordaba
-:: el marco. Aqui el relleno se deriva de la longitud del rotulo concreto.
+:: El relleno se deriva de la longitud del rotulo concreto: con uno fijo casi ninguno
+:: queda centrado y el mas largo desborda el marco.
 :: La longitud la mide :HDRLEN por busqueda binaria, y NO con set /a sobre nada
 :: sacado de la cadena: set /a leeria 010 como octal.
 :: Si el rotulo no cabe se imprime SIN relleno, pegado al margen izquierdo:
@@ -627,9 +615,9 @@ echo 8. Ver Registro de Comandos Ejecutados
 echo 9. Idioma / Language
 echo 0. Salir!C_RESET!
 echo !C_BORDER!!LINE!!C_RESET!
-:: RFC 3227 aparecia UNA vez en todo el framework, dentro de un informe. El orden
-:: numerico del menu no explica nada por si mismo, y el Write Blocker es la opcion 7
-:: -despues de Adquisicion (3)- cuando debe aplicarse ANTES. Se enuncia aqui.
+:: El orden numerico del menu no es el orden de volatilidad (RFC 3227), y el Write
+:: Blocker es la opcion 7 -despues de Adquisicion (3)- cuando debe aplicarse ANTES.
+:: Por eso se enuncia aqui.
 echo !C_DIM!  Orden de volatilidad: primero RAM (1), luego triaje en vivo (2),!C_RESET!
 echo !C_DIM!  después discos (3). Bloquee la escritura (7) ANTES de imagenar un disco.!C_RESET!
 echo !C_BORDER!!LINE!!C_RESET!
@@ -782,7 +770,8 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Se marcara el disco !wb_num! 
 set "wb_cf="
 if /i "!FORENSIC_LANG!"=="EN" set /p wb_cf="!C_PROMPT!Confirm blocking? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p wb_cf="!C_PROMPT!¿Confirmar el bloqueo? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
+:: En ingles las confirmaciones ofrecen [Y/N]: la Y se convierte en S, que es lo que
+:: compara el codigo. Se hace igual detras de cada pregunta de este tipo.
 if /i "!wb_cf!"=="Y" set "wb_cf=S"
 if /I not "!wb_cf!"=="S" goto MENU_WRITEBLOCK
 powershell -NoProfile -Command "try{Set-Disk -Number !wb_num! -IsReadOnly $true -ErrorAction Stop; exit 0}catch{Write-Host $_.Exception.Message; exit 1}"
@@ -833,7 +822,6 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Se habilitara la escritura en
 set "wb_cf="
 if /i "!FORENSIC_LANG!"=="EN" set /p wb_cf="!C_PROMPT!Confirm unlock? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p wb_cf="!C_PROMPT!¿Confirmar el desbloqueo? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!wb_cf!"=="Y" set "wb_cf=S"
 if /I not "!wb_cf!"=="S" goto MENU_WRITEBLOCK
 powershell -NoProfile -Command "try{Set-Disk -Number !wb_num! -IsReadOnly $false -ErrorAction Stop; exit 0}catch{Write-Host $_.Exception.Message; exit 1}"
@@ -1039,9 +1027,8 @@ if "!DEST!"=="" set "DEST=!DEFAULT_DEST!"
 call :VALIDATE_DEST_DIR "!DEST!" DEST
 if not "!_VD_OK!"=="1" goto CONFIG_VOLCADO_ASK
 call :TRIM_DEST_SLASH DEST
-:: [v3.1 - FUSION repo] El repositorio del autor anadia aqui :RAM_DEST_SYSDRIVE (aviso si el
-:: volcado va a la unidad del sistema). Lo cubre el aviso de abajo, que ademas detecta un UNC
-:: al propio equipo; con los dos se preguntaba dos veces lo mismo.
+:: [v3.1 - FUSION repo] El aviso de abajo cubre tambien un volcado a la unidad del
+:: sistema y detecta un UNC al propio equipo: otra pregunta aparte seria repetirla.
 
 :: [v3.1 - AUD W-01/F-03] Aviso de destino en el volumen del sistema analizado.
 :: El volcado de RAM se toma del sistema VIVO: escribir varios GB en su propio
@@ -1139,8 +1126,8 @@ if "!RAM_TOOL!"=="DumpIt" (
     rem Se fuerza sin comprimir para que /TYPE RAW signifique lo que dice.
     rem
     rem /NOJSON NO se pasa a proposito: ese sidecar es la metadata de procedencia que este
-    rem modulo conserva a continuacion y que ISO/IEC 27041 pide para reproducir el
-    rem procedimiento. Suprimirlo seria perder expediente, no ganar limpieza.
+    rem modulo conserva a continuacion y que sirve para reproducir el procedimiento.
+    rem Suprimirlo seria perder expediente, no ganar limpieza.
     >"!ACQ_CMD!" echo "!RAM_EXE!" /Q /NOLYTICS /NOCOMPRESS /O "!DEST!\!MEM_NAME!" /TYPE RAW
     set "ACQ_TOOL_VER=DumpIt - no interrogada: carga un driver de kernel al arrancar; identificacion por SHA-256 en Herramientas_SHA256.txt"
     call :ACQUIRE "DumpIt - Volcado RAM RAW" "!ACQ_CMD!"
@@ -1148,9 +1135,8 @@ if "!RAM_TOOL!"=="DumpIt" (
     for %%F in ("!MEM_NAME!") do set "BASE_NAME=%%~nF"
     rem El sidecar .json que emite DumpIt es metadata de PROCEDENCIA de la
     rem adquisicion: version de la herramienta, marcas de tiempo, rangos de
-    rem memoria fisica y parametros del volcado. Es exactamente el material que
-    rem ISO/IEC 27041 recomienda para reproducir el procedimiento, asi que NO se
-    rem destruye por consistencia estetica: se conserva junto al volcado.
+    rem memoria fisica y parametros del volcado. Sirve para reproducir el procedimiento,
+    rem asi que NO se destruye por consistencia estetica: se conserva junto al volcado.
     if exist "!DEST!\!BASE_NAME!.json" move /Y "!DEST!\!BASE_NAME!.json" "!DEST!\!MEM_NAME!_DumpIt_metadata.json" >nul 2>nul
     if exist "!DEST!\!MEM_NAME!_DumpIt_metadata.json" call :LOG_EVENT "Metadata de procedencia de DumpIt preservada (version de la herramienta, rangos de memoria y parametros del volcado): !DEST!\!MEM_NAME!_DumpIt_metadata.json"
     rem DumpIt fuerza la extension .bin. El renombrado se REGISTRA: el nombre del
@@ -1272,7 +1258,6 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Se conserva y puede hashearse
 call :LOG_EVENT "VOLCADO DE RAM CON ERROR: la herramienta termino con codigo !RAM_EL! y dejo !_ram_filesize! bytes en !DEST!\!MEM_NAME!. Se conserva como posiblemente INCOMPLETO; no se declara completado."
 :RAMCHK_HASH
 
-:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 set "_ram_out=!DEST!\!MEM_NAME!"
 if defined _ram_hm call :MARK_PARTIAL "!_ram_out!" "Volcado de RAM"
 if defined _ram_hm if defined _MP_NEW set "_ram_out=!_MP_NEW!"
@@ -1479,8 +1464,7 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Current path: !LOG_SRC!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!Ruta actual: !LOG_SRC!!C_RESET!
 echo.
 rem La pista de que hacer con cada lista va EN LA CABECERA de la lista, igual que
-rem en los navegadores de Docker y de ADB. Antes estaba abajo, en una frase de 89
-rem columnas que desbordaba el lienzo de 74 y quedaba lejos de lo que explicaba.
+rem en los navegadores de Docker y de ADB: debajo quedaria lejos de lo que explica.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!  [Folders]   - type the name to ENTER!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!  [Carpetas]  - escribe el nombre para ENTRAR!C_RESET!
 set "_nav_has_dirs=0"
@@ -1647,13 +1631,12 @@ echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE! --- Custody Metadata ---!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE! --- Metadatos de Custodia ---!C_RESET!
 :: Enter deja el valor por defecto (set /p conserva el valor previo).
-rem Los valores por defecto salen de la identificacion declarada al arrancar, no de
-rem cero: pedirlos de nuevo en blanco invitaba a dejar "SIN_CASO" dentro del propio
-rem contenedor E01 aunque la sesion si tuviera un caso identificado.
+rem Los valores por defecto salen de la identificacion declarada al arrancar: pedirlos
+rem de nuevo en blanco invita a dejar "SIN_CASO" dentro del propio contenedor E01.
 rem Los tres prompts se desdoblan por idioma: son la entrada de la cadena de
-rem custodia y se quedaban en espanol tambien para el operador en ingles. El valor
-rem se pre-asigna en su propia linea porque set /p conserva el valor previo cuando
-rem el operador pulsa Enter, y la rama que no corresponde al idioma no debe tocarlo.
+rem custodia. El valor se pre-asigna en su propia linea porque set /p conserva el valor
+rem previo cuando el operador pulsa Enter, y la rama que no corresponde al idioma no
+rem debe tocarlo.
 set "fcase=!FORENSIC_CASE!"
 if /i "!FORENSIC_LANG!"=="EN" set /p fcase="!C_PROMPT!Case # [!FORENSIC_CASE!]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p fcase="!C_PROMPT!Caso # [!FORENSIC_CASE!]: !C_RESET!"
@@ -1844,7 +1827,6 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    Destino : !LOG_COPY_DEST!!C_R
 echo !C_TEXT!    Log     : !RBC_LOG!!C_RESET!
 call :LOG_EVENT "Copia logica terminada. RobocopyExit:!RBC_ERR! Estado: !RBC_STATE! (comparacion SHA-256 origen-copia: !RBC_CMP!). Destino:!LOG_COPY_DEST!"
 
-:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 set "HMF_REPORT=!LOG_DEST!\!LOG_NAME!_hashes.txt"
 call :HASH_EVIDENCE FOLDER "!LOG_COPY_DEST!" "*" "!HMF_REPORT!" "Adquisicion_Logica" "!_rbc_hm!"
 pause
@@ -2244,9 +2226,9 @@ if defined real_idx (
 
 :ADQ_SIZE_DEST
 set "DEST_DRIVE=!DEST:~0,1!"
-:: [v3.1 - PRUEBA REAL RR-07] VACIO = dato no obtenido. Antes se usaba 0 y un destino
+:: [v3.1 - PRUEBA REAL RR-07] VACIO = dato no obtenido. No se usa 0 porque un destino
 :: LLENO de verdad (0 bytes libres, medido en un disco virtual de prueba) se
-:: anunciaba como "NO se pudo comprobar" en vez de "no cabe". Autorizado por el autor.
+:: anunciaria como "NO se pudo comprobar" en vez de "no cabe".
 set "FREE_SPACE="
 if defined HAS_WMIC (
     for /f "tokens=2 delims==" %%a in ('wmic logicaldisk where "DeviceID='!DEST_DRIVE!:'" get FreeSpace /value ^| findstr /I "FreeSpace"') do (
@@ -2300,7 +2282,6 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![-] Si usas formato crudo [.dd] l
 set "cont_spc="
 if /i "!FORENSIC_LANG!"=="EN" set /p cont_spc="!C_PROMPT!Continue at your own risk? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p cont_spc="!C_PROMPT!¿Desea continuar bajo su propio riesgo? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!cont_spc!"=="Y" set "cont_spc=S"
 if /I "!cont_spc!"=="S" goto ADQ_SPACE_ACCEPTED
 call :LOG_EVENT "Adquisicion cancelada por el usuario (Falta de espacio en destino)."
@@ -2546,10 +2527,7 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE! --- Metadatos EWF ---!C_RESET!
 :: evidencia sin identificacion del caso dentro de si mismo. La via FTK si los pedia y
 :: esta no, aunque ewfacquire acepta exactamente los mismos campos. Enter deja el valor
 :: por defecto, que sale de la identificacion declarada al arrancar la sesion.
-rem Los tres prompts se desdoblan por idioma: son la entrada de la cadena de
-rem custodia y se quedaban en espanol tambien para el operador en ingles. El valor
-rem se pre-asigna en su propia linea porque set /p conserva el valor previo cuando
-rem el operador pulsa Enter, y la rama que no corresponde al idioma no debe tocarlo.
+rem Mismo desdoble por idioma que en :ADQ_LOG_NAME_ASK.
 set "ecase=!FORENSIC_CASE!"
 if /i "!FORENSIC_LANG!"=="EN" set /p ecase="!C_PROMPT!Case # [!FORENSIC_CASE!]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p ecase="!C_PROMPT!Caso # [!FORENSIC_CASE!]: !C_RESET!"
@@ -2681,13 +2659,7 @@ echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE! --- FTK Metadata ---!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE! --- Metadatos FTK ---!C_RESET!
 :: Enter deja el valor por defecto (set /p conserva el valor previo).
-rem Los valores por defecto salen de la identificacion declarada al arrancar, no de
-rem cero: pedirlos de nuevo en blanco invitaba a dejar "SIN_CASO" dentro del propio
-rem contenedor E01 aunque la sesion si tuviera un caso identificado.
-rem Los tres prompts se desdoblan por idioma: son la entrada de la cadena de
-rem custodia y se quedaban en espanol tambien para el operador en ingles. El valor
-rem se pre-asigna en su propia linea porque set /p conserva el valor previo cuando
-rem el operador pulsa Enter, y la rama que no corresponde al idioma no debe tocarlo.
+rem Mismos valores por defecto y mismo desdoble por idioma que en :ADQ_LOG_NAME_ASK.
 set "fcase=!FORENSIC_CASE!"
 if /i "!FORENSIC_LANG!"=="EN" set /p fcase="!C_PROMPT!Case # [!FORENSIC_CASE!]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p fcase="!C_PROMPT!Caso # [!FORENSIC_CASE!]: !C_RESET!"
@@ -3039,7 +3011,7 @@ exit /b 0
 :: renombra ni se toca la imagen: solo se crea <nombre>_PARCIAL_<fechaUTC>.txt con
 :: la lista de archivos y sus tamanos en ese momento. Lleva fecha porque tras el
 :: fallo el menu vuelve a la seleccion de herramienta y se puede reintentar en la
-:: misma carpeta. Autorizado por el autor. Subrutina PLANA.
+:: misma carpeta. Subrutina PLANA.
 :: ---------------------------------------------------------------------------
 :ADQ_MARK_PARTIAL
 set "_amp_any="
@@ -3309,10 +3281,9 @@ exit /b 0
 :: ---------------------------------------------------------------------------
 :: [v3.1 - PRUEBA REAL RR-05] EWF_SHA_COMPARE - en EWF1 el .E01 no guarda SHA-256
 :: (medido, RR-04): ewfacquire lo calcula al LEER EL ORIGEN y lo deja en su log;
-:: ewfverify lo recalcula al RELEER EL CONTENEDOR y lo deja en el suyo. Antes la
-:: comparacion la hacia el analista a mano. Esta rutina solo LEE los dos logs
-:: ("SHA256 hash calculated over data:") y compara; no toca la imagen. Autorizado
-:: por el autor el 28/11/2026. Entrada: EWF_LOG, _ewv_log. Subrutina PLANA.
+:: ewfverify lo recalcula al RELEER EL CONTENEDOR y lo deja en el suyo. Esta rutina
+:: solo LEE los dos logs ("SHA256 hash calculated over data:") y compara; no toca la
+:: imagen. Entrada: EWF_LOG, _ewv_log. Subrutina PLANA.
 :: ---------------------------------------------------------------------------
 :EWF_SHA_COMPARE
 set "_esc_a="
@@ -3625,10 +3596,10 @@ if "!_ha_opt!"=="1" goto HA_MD5
 if "!_ha_opt!"=="2" goto HA_SHA1
 call :MSG_INVALID
 goto HA_ASK
-rem [v3.1 - AUD F-09] SHA-256 se calcula SIEMPRE. MD5 y SHA-1 ya no sustituyen al
-rem SHA-256 ni existe la opcion de dejar el artefacto sin hash: los dos tienen
-rem colisiones practicas y un flujo heredado que solo entienda MD5 recibe su MD5
-rem como AÑADIDO, sin que la evidencia pierda el unico hash resistente a colisiones.
+rem [v3.1 - AUD F-09] SHA-256 se calcula SIEMPRE y no hay opcion de dejar el artefacto
+rem sin hash. MD5 y SHA-1 tienen colisiones practicas: un flujo heredado que solo
+rem entienda MD5 recibe su MD5 como AÑADIDO, sin que la evidencia pierda el unico hash
+rem resistente a colisiones.
 :HA_MD5
 set "_HA_MD5=1"
 set "_HA_TXT=SHA-256 + MD5"
@@ -3937,8 +3908,8 @@ if /i not "!FORENSIC_LANG!"=="EN" set /p "_he_yn=!C_PROMPT!Seleccione una opció
 :: la evidencia hasheada, y con el unico de los tres que sigue siendo resistente
 :: a colisiones. MD5 y SHA-1 estan porque hay flujos y herramientas heredadas que
 :: los exigen, no porque sean equivalentes.
-:: [v3.1 - AUD F-09] SHA-256 SIEMPRE; 1 y 2 le AÑADEN MD5 o SHA-1. La opcion 4
-:: (evidencia sin hash) ya no existe: un "4" es una opcion invalida mas.
+:: [v3.1 - AUD F-09] SHA-256 SIEMPRE; 1 y 2 le AÑADEN MD5 o SHA-1. No hay opcion de
+:: dejar la evidencia sin hash.
 if "!_he_yn!"=="" set "HE_MODO=SHA256"
 if "!_he_yn!"=="3" set "HE_MODO=SHA256"
 if "!_he_yn!"=="1" set "HE_MODO=SHA256_MD5"
@@ -4213,8 +4184,7 @@ exit /b 0
 :: [v3.1 - AUD F-09] HE_ALGOS - algoritmos de :HASH_EVIDENCE segun HE_MODO.
 :: SHA-256 se calcula SIEMPRE y es el primario (_he_lbl1: la completitud del informe
 :: se cuenta sobre el). MD5 o SHA-1 solo se AÑADEN por interoperabilidad
-:: (_he_alg2/_he_lbl2, que :HE_HMF_OK exige tambien en el informe). Ya no existe la
-:: renuncia al hash (antes :HE_SKIP) ni MD5/SHA-1 en solitario: un HE_MODO heredado
+:: (_he_alg2/_he_lbl2, que :HE_HMF_OK exige tambien en el informe). Un HE_MODO heredado
 :: (MD5, SHA1, NINGUNO) se trata como su equivalente con SHA-256. El diario registra
 :: los algoritmos en "Hash <algoritmos> calculado" y el informe en su cabecera.
 :: ---------------------------------------------------------------------------
@@ -5377,7 +5347,6 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] volátil primero. Considere e
 set "_vol_ok="
 if /i "!FORENSIC_LANG!"=="EN" set /p _vol_ok="!C_PROMPT!Continue with the disk image anyway? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p _vol_ok="!C_PROMPT!¿Continuar igualmente con la imagen de disco? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!_vol_ok!"=="Y" set "_vol_ok=S"
 if /I "!_vol_ok!"=="S" goto ASS_VOL_ACCEPTED
 set "ADQ_SRC_ABORT=1"
@@ -5560,7 +5529,6 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] destino NO está en el disco 
 set "_adq_cf="
 if /i "!FORENSIC_LANG!"=="EN" set /p _adq_cf="!C_PROMPT!Is the destination on a DIFFERENT physical disk? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p _adq_cf="!C_PROMPT!¿El destino está en un disco físico DISTINTO? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!_adq_cf!"=="Y" set "_adq_cf=S"
 if /I "!_adq_cf!"=="S" goto ADQ_DVS_UNKNOWN_OK
 set "_ADQ_DVS_OK=0"
@@ -6161,13 +6129,13 @@ exit /b 0
 
 :: ---------------------------------------------------------------------------
 :: [v3.1 - PRUEBA REAL RR-06] TRIM_DEST_SLASH <variable> - quita la(s) barra(s)
-:: final(es) de un destino YA validado. Medido en el equipo del autor: con el
+:: final(es) de un destino YA validado. Medido en una prueba real: con el
 :: destino "S:\" la ruta quedaba "S:\\Host\Adquisicion\..." y con doble barra cmd
 :: falla en dir, del y ren ("No se ha encontrado la ruta de acceso de la red"),
 :: de modo que la proteccion contra sobrescritura W-01 NO detectaba una imagen
 :: previa y el _test_write.tmp quedaba en la carpeta de la evidencia. Una raiz
 :: "X:\" queda "X:" y todos los llamadores le anaden "\subcarpeta". Los archivos
-:: se escriben en la misma carpeta que antes. Autorizado por el autor. PLANA.
+:: se escriben en la misma carpeta que antes. Subrutina PLANA.
 :: ---------------------------------------------------------------------------
 :TRIM_DEST_SLASH
 set "_tds_v=!%~1!"
@@ -6639,7 +6607,6 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] los artefactos. Tarda más y 
 set "_kape_vss="
 if /i "!FORENSIC_LANG!"=="EN" set /p _kape_vss="!C_PROMPT!Include shadow copies? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p _kape_vss="!C_PROMPT!¿Incluir copias de sombra? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!_kape_vss!"=="Y" set "_kape_vss=S"
 if /I not "!_kape_vss!"=="S" goto KAPE_VSS_DONE
 set "K_VSS=--vss"
@@ -6704,9 +6671,9 @@ if !_kape_el! equ 0 (
         call :LOG_EVENT "*"
     ) else (
         rem [v3.1 - PRUEBA REAL RR-05] Tampoco el contenedor prueba que se recogiera algo:
-        rem en el equipo del autor KAPE salio 0, copio 0 de 1319 archivos y dejo un zip
-        rem de 1 KB que se anunciaba como extraccion completada. El veredicto sale ahora
-        rem del recuento que KAPE escribe en su ConsoleLog. Autorizado por el autor.
+        rem en una prueba real KAPE salio 0, copio 0 de 1319 archivos y dejo un zip
+        rem de 1 KB que se anunciaba como extraccion completada. El veredicto sale
+        rem del recuento que KAPE escribe en su ConsoleLog.
         call :KAPE_COPY_VERDICT
         call :HASH_EVIDENCE FILE "!_kape_hash_file!" "*" "!_kape_hash_rep!" "KAPE_Triaje" !_kv_hashmode!
     )
@@ -6724,7 +6691,7 @@ goto MENU_PRINCIPAL
 :: ---------------------------------------------------------------------------
 :: [v3.1 - PRUEBA REAL RR-05] KAPE_COPY_VERDICT - veredicto del triaje a partir del
 :: recuento que KAPE escribe en su ConsoleLog ("Copied X out of Y files ... File
-:: copy errors: E"). Medido en el equipo del autor con KAPE 1.3.0.2: codigo 0,
+:: copy errors: E"). Medido en una prueba real con KAPE 1.3.0.2: codigo 0,
 :: "Copied 0 out of 1,319 files", zip de 1 151 bytes. Solo LEE el ConsoleLog; no
 :: cambia lo que KAPE recoge ni borra nada. Las cifras se limpian de separadores de
 :: miles. Entrada: DEST. Salida: _kv_hashmode (vacio, PARCIAL o NOVERIF) y diario.
@@ -6796,11 +6763,9 @@ exit /b 0
 :: temporal de 600 MB. Ese coste lo asume el perito a sabiendas, no la herramienta.
 :: ===========================================================================
 :: --- Requisitos comunes ---------------------------------------------------
-:: Antes habia aqui un menu intermedio que volvia a preguntar "del host o de un
-:: disco virtual". Sobraba: el contexto de entrada ya lo determina. Desde
-:: Adquisicion solo cabe un disco fisico o periferico; desde Maquinas Virtuales,
-:: solo un disco virtual. Un nivel de menu que repite la pregunta que el operador
-:: ya respondio al elegir el modulo es friccion, no informacion.
+:: No se pregunta si el disco es del host o virtual: el contexto de entrada ya lo
+:: determina. Desde Adquisicion solo cabe un disco fisico o periferico; desde Maquinas
+:: Virtuales, solo un disco virtual.
 :PREACQ_REQS
 set "_PA_REQ=0"
 if not exist "!PREACQ_PS1!" (
@@ -6926,7 +6891,7 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] not change after formatting. This
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] no cambian tras el formateo. Esto NO es adquisición y debe constar así.!C_RESET!
 echo.
 rem Enumeracion de los discos de las tres plataformas para elegir por numero.
-rem Antes habia que teclear la ruta completa a mano, que es donde mas se falla:
+rem Teclear la ruta completa a mano es donde mas se falla:
 rem un .vmdk de VMware vive en Documentos, un .vdi en el perfil y un .vhdx en el
 rem almacen de Hyper-V, y ademas hay que saber cual de la cadena es el que la VM
 rem usa de verdad. El listador es de SOLO LECTURA y no invoca VBoxManage, que
@@ -7057,12 +7022,9 @@ if not exist "!pd_disk!" (
     pause
     goto PREACQ_DISCO
 )
-rem El formato se deduce de la extension y ya NO se pide confirmar: qemu-img
-rem exige -f, pero la extension lo determina sin ambiguedad en todos los
-rem formatos que este modulo acepta, y preguntarlo solo anadia una pulsacion
-rem que el operador respondia siempre con Enter. Si la extension no es
-rem reconocible se pide la ruta de nuevo (mas abajo), que es el unico caso en
-rem que la respuesta del operador aportaba algo.
+rem El formato se deduce de la extension y no se pide confirmar: qemu-img exige
+rem -f, pero la extension lo determina sin ambiguedad en todos los formatos que
+rem este modulo acepta. Si no es reconocible se pide la ruta de nuevo, mas abajo.
 set "pd_fmt="
 for %%X in ("!pd_disk!") do set "_pd_ext=%%~xX"
 if /i "!_pd_ext!"==".vhdx" set "pd_fmt=vhdx"
@@ -7152,8 +7114,7 @@ echo !C_BORDER!!LINE!!C_RESET!
 :: Etiquetas de disponibilidad, mismo patron que las del menu principal. Cada
 :: linea lleva su propia condicion completa: con "set A & if ... set B" el "&" NO
 :: queda sujeto al if previo y la segunda asignacion se ejecutaria siempre,
-:: mezclando los idiomas. Antes estas tres solo existian en espanol, asi que el
-:: menu en ingles decia "VMware (no detectado)".
+:: mezclando los idiomas.
 set "_tgVM=!C_DIM! (no detectado)!C_RESET!"
 set "_tgVB=!C_DIM! (no detectado)!C_RESET!"
 set "_tgHV=!C_DIM! (no detectado)!C_RESET!"
@@ -7314,12 +7275,10 @@ goto MENU_VM_VBOX
 :: --- VIRTUALBOX: RESOLUCIÓN DE VBoxManage --------------------------------
 :: VBoxManage NO es portable. Salvo "--version", TODO subcomando instancia el
 :: servidor COM VBoxSVC/VBoxSDS, que tiene que estar INSTALADO y REGISTRADO en
-:: el host y ser de la MISMA version. Antes se probaba PRIMERO la copia del
-:: arbol empaquetado -que setup-tools.bat pide copiar "desde tu instalacion de
-:: VirtualBox"-: en cuanto el examinador la copiaba, esa copia ganaba a la
-:: instalacion real y el subsistema entero devolvia codigo 1 con la salida
-:: estandar VACIA, que el framework interpretaba como "no hay VMs".
-:: Medido en este equipo (VirtualBox 7.2.12 instalado): la copia empaquetada
+:: el host y ser de la MISMA version. Si se probara PRIMERO la copia del arbol
+:: empaquetado, ganaria a la instalacion real y el subsistema entero devolveria
+:: codigo 1 con la salida estandar VACIA, que se leeria como "no hay VMs".
+:: Medido con VirtualBox 7.2.12 instalado: la copia empaquetada
 :: falla con "Completely failed to instantiate CLSID_VirtualBox:
 :: ERROR_FILE_NOT_FOUND/0x80070002". Por eso el orden es: instalacion real
 :: (%VBOX_MSI_INSTALL_PATH% -> registro -> %ProgramFiles% -> PATH) y la copia
@@ -7349,7 +7308,7 @@ set "VBOX_VER_MAJOR="
 set "VBOX_CLONE_SUBCMD=clonemedium"
 if not defined VBOX_EXE exit /b 0
 rem "--version" es el UNICO subcomando que no inicializa COM: se lee incluso con
-rem VBoxSVC caido (medido en este equipo, codigo 0 mientras "list vms" da 1).
+rem VBoxSVC caido (medido: codigo 0 mientras "list vms" da 1).
 for /f "usebackq tokens=1 delims=r" %%V in (`""!VBOX_EXE!" --version 2^>nul"`) do if not defined VBOX_VER set "VBOX_VER=%%V"
 if defined VBOX_VER for /f "tokens=1 delims=." %%M in ("!VBOX_VER!") do set "VBOX_VER_MAJOR=%%M"
 rem "clonemedium" no existe antes de VirtualBox 5.0: entonces el subcomando se
@@ -7406,9 +7365,9 @@ call :LOG_EVENT "LIMITACION: se usa la copia empaquetada de VBoxManage (!VBOX_EX
 exit /b 0
 
 :: -----------------------------------------------------------------------
-:: VBOX_PROBE - Distingue los TRES casos que antes se confundian en uno.
+:: VBOX_PROBE - Distingue los TRES casos que es facil confundir en uno.
 :: "list vms" con el COM caido devuelve codigo 1 y CERO bytes en la salida
-:: estandar (medido en este equipo: 0 bytes en stdout, 315 en stderr), que es
+:: estandar (medido: 0 bytes en stdout, 315 en stderr), que es
 :: exactamente lo mismo que "hay cero VMs registradas". Todos los for /f del
 :: subsistema hacian "2>nul" y solo contaban lineas de stdout, asi que un
 :: fallo de servicio se le presentaba al operador como el hecho -falso- de que
@@ -7574,8 +7533,8 @@ exit /b 0
 :: -----------------------------------------------------------------------
 :: VMWARE_TOOLS_REPORT
 :: Imprime UNA vez, tras resolver, que herramientas hay y que se pierde sin
-:: ellas. Antes el operador no tenia forma de saber por que el subsistema se
-:: comportaba de otra manera: no habia ni un mensaje.
+:: ellas, para que el operador sepa por que el subsistema se comporta de otra
+:: manera.
 :: -----------------------------------------------------------------------
 :VMWARE_TOOLS_REPORT
 if defined VMRUN_EXE exit /b 0
@@ -7636,9 +7595,8 @@ exit /b 0
 :: -----------------------------------------------------------------------
 :: VBOX_STATE_LABEL
 :: %1 = literal de VMState. Deja en !_vb_state! la etiqueta coloreada y
-:: BILINGUE. Antes estas etiquetas estaban en español fijo y se imprimian
-:: igual con FORENSIC_LANG=EN, dentro del listado de seleccion de VM que ven
-:: los tres modulos de VirtualBox. Los estados que no tienen etiqueta propia
+:: BILINGUE, porque se imprime en el listado de seleccion de VM que ven los
+:: tres modulos de VirtualBox. Los estados que no tienen etiqueta propia
 :: se muestran con su LITERAL entre parentesis: no se puede maquillar como
 :: "Apagada" algo que el hipervisor no ha dicho que este apagado.
 :: -----------------------------------------------------------------------
@@ -8098,8 +8056,7 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Cloning disk of !VB_SEL_NAME!...
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Clonando disco de !VB_SEL_NAME!...!C_RESET!
 :: El VMState del origen es metadato esencial de cadena de custodia (ISO/IEC
 :: 27037): distinguir poweroff de saved o de aborted cambia por completo la
-:: interpretacion del disco. Antes se registraban snapshots, formato y modo,
-:: pero nunca el estado de la VM.
+:: interpretacion del disco. Por eso se registra.
 :: [fix 6] Huella del .vbox/.vbox-prev de la VM ORIGEN antes del primer VBoxManage que los puede reescribir.
 set "_vb_cfg0="
 for /f "tokens=1,* delims==" %%A in ('""!VBOX_EXE!" showvminfo "!VB_SEL_UUID!" --machinereadable 2^>nul"') do if /i "%%A"=="CfgFile" set "_vb_cfg0=%%B"
@@ -8233,7 +8190,6 @@ if "!VB_SNAP_MODE!"=="4" (
 
 :: [fix 6] Huella DESPUES de clonemedium/closemedium/clonevm: cualquier cambio se declara.
 call :VBOX_CFG_WATCH POST "!_vb_cfg0!" "la adquisicion del disco"
-:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 call :HASH_EVIDENCE FILE "!vb_dest!" "" "!DEST!\hashes.sha256" "VirtualBox_Disco"
 
 :: Preservar también el archivo de CONFIGURACIÓN .vbox (XML) - sin el,
@@ -8330,7 +8286,6 @@ if not exist "!QEMU_IMG!" goto VB_SKIP_QEMU
 set "vb_qemu_ask="
 if /i "!FORENSIC_LANG!"=="EN" set /p vb_qemu_ask="!C_PROMPT!Convert the disk to forensic RAW/IMG format (QEMU)? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p vb_qemu_ask="!C_PROMPT!¿Convertir el disco a formato RAW/IMG forense (QEMU)? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!vb_qemu_ask!"=="Y" set "vb_qemu_ask=S"
 if /I "!vb_qemu_ask!"=="S" (
     call :QEMU_CONVERT "!vb_dest!" "!DEST!" "!VB_FOLDER!_forense"
@@ -8583,7 +8538,6 @@ echo   hueco. Una conversion correcta exige respetar el mapa de segmentos
 echo   ^(direccion fisica de cada PT_LOAD^) y rellenar los huecos.
 ) > "!VBM_EVIDENCE!\Memory\FORMAT_NOTE.txt"
 
-:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 call :HASH_EVIDENCE FILE "!vb_mem_dest!" "" "!DEST!\hashes.sha256" "VirtualBox_Memoria"
 
 pause
@@ -8965,11 +8919,9 @@ if not "!_vbcx_inc!"=="0" set "_vbc_hmode=PARCIAL"
 if "!_vbcx_inc!"=="0" call :LOG_EVENT "Clon completo VirtualBox finalizado: !VBC_EVIDENCE!"
 call :HASH_EVIDENCE FOLDER "!VBC_EVIDENCE!\VM" "*" "!VBC_EVIDENCE!\hashes_copia_POSTcopia.sha256" "VirtualBox_Copia_ClonCompleto" "!_vbc_hmode!"
 
-:: El "despues" se tomaba sobre la COPIA y el ORIGEN no se volvia a hashear nunca,
-:: mientras la pantalla afirmaba "hash verificado antes y despues de la copia". Lo
-:: unico que acredita que el original no cambio es RE-HASHEAR EL ORIGEN al acabar.
-:: Se hace aqui y en un tercer archivo, para que la comparacion PRE/POST del origen
-:: sea posible con datos y no por afirmacion.
+:: Lo unico que acredita que el original no cambio es volver a hashear el ORIGEN al
+:: acabar: el hash de la copia no lo demuestra. Va en un tercer archivo, para que la
+:: comparacion PRE/POST del origen sea posible con datos y no por afirmacion.
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hashing the ORIGIN after the copy (PRE/POST of the source)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hasheando el ORIGEN después de la copia (PRE/POST del origen)...!C_RESET!
@@ -9002,13 +8954,10 @@ pause
 goto MENU_VM_VBOX
 
 :VM_VMWARE
-:: DEST se limpia al ENTRAR al modulo. :LOG_EVENT manda al diario GLOBAL de la
-:: sesion todo evento producido sin DEST, pero si el operador ya uso otro modulo
-:: en la misma sesion, DEST seguia apuntando a la evidencia ANTERIOR: los eventos
-:: de este modulo previos a fijar su propio DEST -eleccion de motor, recuento de
-:: snapshots, apagado de la VM, snapshot forense- quedaban escritos en el diario
-:: de OTRO caso. Vaciarlo los manda al diario global, que es donde pertenecen
-:: hasta que exista carpeta de evidencia propia.
+:: DEST se limpia al ENTRAR al modulo. Sin DEST, :LOG_EVENT escribe en el diario
+:: GLOBAL de la sesion. Con el de otro modulo usado antes, los eventos previos a
+:: fijar el propio -eleccion de motor, recuento de snapshots, apagado de la VM,
+:: snapshot forense- quedarian escritos en el diario de OTRO caso.
 set "DEST="
 set "VMW_CHAIN_RECONSTRUCT="
 set "_vmw_base_ok=0"
@@ -9434,7 +9383,6 @@ call :LOG_EVENT "Consolidacion de disco VMware completada exitosamente."
 echo.
 
 for %%X in ("!vmdk_dest!") do set "vmdk_out_name=%%~nxX"
-:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 call :HASH_EVIDENCE FOLDER "!DEST!" "!vmdk_out_name!" "!DEST!\!vmdk_out_name!_Hashes.txt" "VMware_Disco"
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Process fully completed.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Proceso terminado por completo.!C_RESET!
@@ -9553,7 +9501,6 @@ if not exist "!QEMU_IMG!" goto VMW_SKIP_QEMU
 set "vmw_qemu_ask="
 if /i "!FORENSIC_LANG!"=="EN" set /p vmw_qemu_ask="!C_PROMPT!Convert the disk to forensic RAW/IMG format (QEMU)? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p vmw_qemu_ask="!C_PROMPT!¿Convertir el disco a formato RAW/IMG forense (QEMU)? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!vmw_qemu_ask!"=="Y" set "vmw_qemu_ask=S"
 if /I "!vmw_qemu_ask!"=="S" (
     call :QEMU_CONVERT "!vmdk_dest!" "!DEST!" "!vmdk_src_name!_forense"
@@ -9578,13 +9525,7 @@ goto MENU_VM_VMWARE
 :: via valida, y suspender la VM sin poder copiar solo alteraria el origen.
 if not defined HAS_ROBOCOPY call :ROBOCOPY_MISSING "VMware - volcado de memoria (.vmem/.vmss/.vmsn)"
 if not defined HAS_ROBOCOPY goto MENU_VM_VMWARE
-:: DEST se limpia al ENTRAR al modulo. :LOG_EVENT manda al diario GLOBAL de la
-:: sesion todo evento producido sin DEST, pero si el operador ya uso otro modulo
-:: en la misma sesion, DEST seguia apuntando a la evidencia ANTERIOR: los eventos
-:: de este modulo previos a fijar su propio DEST -eleccion de motor, recuento de
-:: snapshots, apagado de la VM, snapshot forense- quedaban escritos en el diario
-:: de OTRO caso. Vaciarlo los manda al diario global, que es donde pertenecen
-:: hasta que exista carpeta de evidencia propia.
+:: DEST se limpia al ENTRAR, por el mismo motivo que en :VM_VMWARE.
 set "DEST="
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] VMware Memory Extraction!C_RESET!
@@ -9881,7 +9822,6 @@ echo.
 call :VMWM_VALIDATE_AND_REPORT
 echo.
 
-:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 :: La memoria se copia a !DEST!\Memory, no a !DEST!: apuntar el hash a la
 :: carpeta padre con profundidad 0 no encontraba ningun archivo y la evidencia
 :: quedaba sin huella. Comprobado: el mismo patron sobre \Memory si la calcula.
@@ -10107,13 +10047,7 @@ exit /b 0
 :: sin esa copia nunca se opera sobre el original, asi que no hay via valida.
 if not defined HAS_ROBOCOPY call :ROBOCOPY_MISSING "VMware - reconstruccion de snapshots"
 if not defined HAS_ROBOCOPY goto MENU_VM_VMWARE
-:: DEST se limpia al ENTRAR al modulo. :LOG_EVENT manda al diario GLOBAL de la
-:: sesion todo evento producido sin DEST, pero si el operador ya uso otro modulo
-:: en la misma sesion, DEST seguia apuntando a la evidencia ANTERIOR: los eventos
-:: de este modulo previos a fijar su propio DEST -eleccion de motor, recuento de
-:: snapshots, apagado de la VM, snapshot forense- quedaban escritos en el diario
-:: de OTRO caso. Vaciarlo los manda al diario global, que es donde pertenecen
-:: hasta que exista carpeta de evidencia propia.
+:: DEST se limpia al ENTRAR, por el mismo motivo que en :VM_VMWARE.
 set "DEST="
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Snapshot Reconstruction as a Full Disk!C_RESET!
@@ -10486,7 +10420,6 @@ if not exist "!QEMU_IMG!" goto VMWR_SKIP_QEMU
 set "vmwr_qemu_ask="
 if /i "!FORENSIC_LANG!"=="EN" set /p vmwr_qemu_ask="!C_PROMPT!Convert the rebuilt disk to forensic RAW/IMG format (QEMU)? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p vmwr_qemu_ask="!C_PROMPT!¿Convertir el disco reconstruido a RAW/IMG forense (QEMU)? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!vmwr_qemu_ask!"=="Y" set "vmwr_qemu_ask=S"
 if /I "!vmwr_qemu_ask!"=="S" (
     call :QEMU_CONVERT "!vmw_recon_out!" "!VMWR_OUT_DIR!" "!vmw_recon_base!_forense"
@@ -10527,13 +10460,7 @@ exit /b 0
 :: El clon completo ES una copia de la carpeta de la VM.
 if not defined HAS_ROBOCOPY call :ROBOCOPY_MISSING "VMware - clon completo de la VM"
 if not defined HAS_ROBOCOPY goto MENU_VM_VMWARE
-:: DEST se limpia al ENTRAR al modulo. :LOG_EVENT manda al diario GLOBAL de la
-:: sesion todo evento producido sin DEST, pero si el operador ya uso otro modulo
-:: en la misma sesion, DEST seguia apuntando a la evidencia ANTERIOR: los eventos
-:: de este modulo previos a fijar su propio DEST -eleccion de motor, recuento de
-:: snapshots, apagado de la VM, snapshot forense- quedaban escritos en el diario
-:: de OTRO caso. Vaciarlo los manda al diario global, que es donde pertenecen
-:: hasta que exista carpeta de evidencia propia.
+:: DEST se limpia al ENTRAR, por el mismo motivo que en :VM_VMWARE.
 set "DEST="
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Clone Full VM to Open/Resume in VMware!C_RESET!
@@ -10780,10 +10707,8 @@ if not "!VMW_ORIG_HASHED!"=="1" call :LOG_EVENT "ADVERTENCIA: la fuente estaba E
 call :HASH_EVIDENCE FOLDER "!VMWC_EVIDENCE!\VM" "*" "!VMWC_EVIDENCE!\hashes_copia_POSTcopia.sha256" "VMware_Copia_ClonCompleto" "!_vmwc_hmode!"
 if exist "!VMWC_EVIDENCE!\Discos_Externos\" call :HASH_EVIDENCE FOLDER "!VMWC_EVIDENCE!\Discos_Externos" "*" "!VMWC_EVIDENCE!\hashes_discos_externos.sha256" "VMware_Externos_ClonCompleto" "!_vmwc_hmode!"
 
-:: El "despues" se tomaba sobre la COPIA. El ORIGEN no se volvia a hashear nunca,
-:: y aun asi la pantalla afirmaba "hash verificado antes y despues de la copia".
-:: Se re-hashea el ORIGEN al terminar, en un tercer archivo, para que la
-:: comparacion PRE/POST del origen exista como dato y no como afirmacion.
+:: Se vuelve a hashear el ORIGEN al terminar, en un tercer archivo: el hash de la copia
+:: no demuestra que el original no cambiara.
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hashing the ORIGIN after the copy (PRE/POST of the source)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hasheando el ORIGEN después de la copia (PRE/POST del origen)...!C_RESET!
@@ -10853,7 +10778,6 @@ echo.
 set "_vmwr_stop_ask="
 if /i "!FORENSIC_LANG!"=="EN" set /p _vmwr_stop_ask="!C_PROMPT!Shut it down now the NORMAL way ^(guest OS shutdown, NOT forced^)? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p _vmwr_stop_ask="!C_PROMPT!¿Apagarla ahora de forma NORMAL ^(apagado del SO invitado, NO forzado^)? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!_vmwr_stop_ask!"=="Y" set "_vmwr_stop_ask=S"
 if /I not "!_vmwr_stop_ask!"=="S" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Acquisition aborted: the VM must be powered off.!C_RESET!
@@ -11083,7 +11007,7 @@ if not "!_vwl_opt!"=="2" (
     goto VWL_ASK
 )
 
-:: --- Opcion 2: apagado (se conserva, pero ya no es la unica salida) -------
+:: --- Opcion 2: apagado ----------------------------------------------------
 if not exist "!VMRUN_EXE!" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] vmrun.exe was not found to power off automatically.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_ERR![-] No se encontró vmrun.exe para apagar automáticamente.!C_RESET!
@@ -11205,8 +11129,7 @@ if "!_vwl_quiesced!"=="1" (
 )
 
 echo.
-rem Es una PRECAUCION, no un fallo: C_WARN, no C_ERR. Y la rama inglesa llevaba
-rem la etiqueta espanola "[AVISO]". El framework usa un solo par: [CAUTION]/[ATENCIÓN].
+rem Es una PRECAUCION, no un fallo: C_WARN con [CAUTION]/[ATENCIÓN], y no C_ERR.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![CAUTION] DO NOT delete this snapshot in VMware.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ATENCIÓN] NO elimine este snapshot en VMware.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    Deleting it consolidates the differential disk INTO the base, which!C_RESET!
@@ -11888,13 +11811,8 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Freezing the disk with a snapsho
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Congelando el disco con un snapshot ^(la VM sigue corriendo^)...!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Snapshot name: !_vhs_name!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_DIM!    Nombre del snapshot: !_vhs_name!!C_RESET!
-rem AVISO OBLIGATORIO ANTES DE LLAMAR: "vmrun snapshot" es SINCRONICO y no
-rem retorna cuando el disco queda congelado -eso ocurre en segundos- sino cuando
-rem VMware termina de volcar toda la RAM del invitado a disco, en un solo hilo.
-rem Con 2 GB de RAM eso son minutos. La consola queda sin salida y sin cursor:
-rem sin avisarlo, el operador cree que se colgo y pulsa CTRL+C. Esta llamada es
-rem DIRECTA, no pasa por :ACQUIRE, asi que un CTRL+C aqui mata el batch dejando
-rem la carpeta de la VM mutada a medias.
+rem AVISO OBLIGATORIO ANTES DE LLAMAR, por lo mismo que en :VWL_SNAPSHOT: tarda minutos,
+rem no muestra salida y un CTRL+C aqui deja la carpeta de la VM mutada a medias.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] This may take SEVERAL MINUTES and shows no output. Do NOT press CTRL+C.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] Esto puede tardar VARIOS MINUTOS y no muestra salida. NO pulse CTRL+C.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_DIM!    The disk freezes within seconds, but vmrun does not return until VMware!C_RESET!
@@ -11930,8 +11848,7 @@ if "!_vhs_quiesced!"=="1" (
 )
 
 echo.
-rem Es una PRECAUCION, no un fallo: C_WARN, no C_ERR. Y la rama inglesa llevaba
-rem la etiqueta espanola "[AVISO]". El framework usa un solo par: [CAUTION]/[ATENCIÓN].
+rem Es una PRECAUCION, no un fallo: C_WARN con [CAUTION]/[ATENCIÓN], y no C_ERR.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![CAUTION] DO NOT delete this snapshot in VMware.!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ATENCIÓN] NO elimine este snapshot en VMware.!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    Deleting it consolidates the differential disk INTO the base, which!C_RESET!
@@ -12565,21 +12482,17 @@ exit /b 0
 :: %1 = ruta del .vmx de la VM.
 :: Enumera TODOS los discos virtuales declarados en el .vmx con su MODO, leyendo
 :: las claves oficiales "<bus><N>:<M>.fileName" y "<bus><N>:<M>.mode".
-:: POR QUE existe: nada en el modulo leia el .vmx, y de ahi tres huecos reales:
+:: POR QUE existe: sin leer el .vmx quedan tres huecos:
 ::   (a) un disco "independent-persistent" queda FUERA de cualquier snapshot, de
 ::       modo que congelar con snapshot NO lo congela: declarar el conjunto
 ::       quiescente seria falso mientras ese disco sigue mutando;
 ::   (b) "independent-nonpersistent" DESCARTA las escrituras al apagar la VM, asi
 ::       que la via en frio destruye datos que la via en caliente si veria;
-::   (c) una VM con dos o mas discos se adquiria de uno en uno sin decir nunca
-::       "este es 1 de N", y un disco entero podia quedarse fuera sin aviso.
+::   (c) una VM con dos o mas discos se adquiere de uno en uno: sin decir "este es
+::       1 de N", un disco entero podria quedarse fuera sin aviso.
 :: Solo informa: no cambia ninguna decision por su cuenta.
-:: NO TIENE SALIDAS. Antes exportaba VMW_DISK_COUNT, VMW_INDEP_COUNT y
-:: VMW_NONPERSIST_COUNT con un "endlocal & set", y la cabecera las anunciaba como
-:: salidas, pero NINGUN llamador las leia: eran tres variables muertas y una
-:: cabecera que prometia una interfaz inexistente. Lo que esta rutina entrega son
-:: los avisos en pantalla y el asiento en el diario, y con eso el operador decide.
-:: Si algun dia hace falta el recuento en el codigo, se exporta entonces, no antes.
+:: NO TIENE SALIDAS: lo que entrega son los avisos en pantalla y el asiento en el
+:: diario, y con eso el operador decide.
 :: -----------------------------------------------------------------------
 :VMWARE_LIST_VMX_DISKS
 setlocal enabledelayedexpansion
@@ -12895,7 +12808,7 @@ if not exist "!_fm_vmsd!" goto FM_DONE
 :: con el .vmdk buscado, y extraer su prefijo "snapshotN".
 :: LA CLAVE REAL es "snapshotN.diskM.fileName". Antes se buscaba la subcadena
 :: "disklist", que NO aparece en los .vmsd generados por Workstation (verificado
-:: sobre un .vmsd real de esta maquina: snapshot0.disk0.fileName): no habia
+:: sobre un .vmsd real: snapshot0.disk0.fileName): no habia
 :: coincidencia NUNCA, asi que _VMSN_NAME y _VMSN_DISPLAYNAME salian siempre
 :: vacios y el modulo declaraba "no hay estado de memoria" con el .vmsn y el
 :: .vmem delante. Se acepta tambien "disklistM" por compatibilidad con otras
@@ -12958,8 +12871,8 @@ echo.
 :: El chequeo anterior solo contaba cmdlets con Get-Command SIN cualificar modulo,
 :: y eso pasaba en dos situaciones en las que el modulo NO sirve:
 ::   - sin privilegios: Get-Command no los necesita y salia 0, pero Get-VM falla.
-::   - con VMware PowerCLI instalado: exporta Get-VM/Start-VM/Stop-VM y en este
-::     equipo PSModulePath pone Documents\...\Modules y Program Files\Windows
+::   - con VMware PowerCLI instalado: exporta Get-VM/Start-VM/Stop-VM, y
+::     PSModulePath puede poner Documents\...\Modules y Program Files\Windows
 ::     PowerShell\Modules ANTES de System32, asi que "Get-VM" podia resolver a
 ::     PowerCLI. El conteo seguia siendo 3 y todo el modulo "Hyper-V" habria
 ::     operado contra PowerCLI.
@@ -13161,11 +13074,9 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Shutting down the VM normally ^(
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Apagando la VM de forma normal ^(Stop-VM, sin -Force^)...!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Uses Integration Services to ask the guest OS to shut down,!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Usa Integration Services para pedirle al SO invitado que se apague,!C_RESET!
-rem Antes decia "igual que ... o ACPI power button (VirtualBox)", lo que sugeria
-rem que el modulo de VirtualBox lo usa. No lo usa: alli se explica a proposito
-rem por que NO se intenta el apagado automatico (la senal ACPI puede quedar a la
-rem espera de una confirmacion manual dentro del invitado). Se cita solo VMware,
-rem que es donde el framework si tiene equivalente.
+rem Se cita solo VMware. En el modulo de VirtualBox NO se intenta el apagado
+rem automatico (la senal ACPI puede quedar a la espera de una confirmacion manual
+rem dentro del invitado), y alli se explica por que.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    same as "vmrun stop soft" ^(VMware^).!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    igual que "vmrun stop soft" ^(VMware^).!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    Requires the Integration Services to be installed and active.!C_RESET!
@@ -13925,11 +13836,9 @@ set "hv_disk_dest=!HV_EVIDENCE!\Disks"
 if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Disks copied successfully to: !hv_disk_dest!!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Discos copiados exitosamente a: !hv_disk_dest!!C_RESET!
 
-:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09).
 :: El comodin incluye .avhd y .vhds: en una VM Gen1 con base .vhd (host 8.1/
-:: 2012R2, dentro del objetivo de compatibilidad) los diferenciales son .avhd y
-:: quedaban FUERA del hash aunque la pantalla anunciara "verificación de
-:: integridad" sobre la carpeta entera.
+:: 2012R2, dentro del objetivo de compatibilidad) los diferenciales son .avhd, y sin
+:: esas mascaras quedarian FUERA del hash de la carpeta.
 set "hv_hash_dest=!HV_EVIDENCE!\hashes.txt"
 call :HASH_EVIDENCE FOLDER "!HV_EVIDENCE!\Disks" "*.vhdx,*.vhd,*.avhdx,*.avhd,*.vhds" "!hv_hash_dest!" "HyperV_Discos"
 call :LOG_EVENT "Adquisicion de discos Hyper-V finalizada: !HV_VMNAME! (!hv_copy_done! de !hv_disk_count! discos)"
@@ -13937,7 +13846,7 @@ call :LOG_EVENT "Adquisicion de discos Hyper-V finalizada: !HV_VMNAME! (!hv_copy
 :: leerse como una verificacion origen-contra-copia que este flujo NO hace: los
 :: discos ORIGEN nunca se hashean aqui (estan en el host, pueden ser enormes y
 :: hasta cientos de GB), asi que estos hashes acreditan QUE SON ESTOS ARCHIVOS,
-:: no que sean identicos al origen. ISO/IEC 27042: no afirmar mas de lo medido.
+:: no que sean identicos al origen. No se afirma mas de lo medido.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] SCOPE: these hashes are of the COPIES. The source disks were not hashed,!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] ALCANCE: estos hashes son de las COPIAS. Los discos ORIGEN no se hashearon,!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    so they do NOT prove copy == source. They prove these files have not!C_RESET!
@@ -14006,7 +13915,6 @@ echo.
 set "hv_cons_ask="
 if /i "!FORENSIC_LANG!"=="EN" set /p hv_cons_ask="!C_PROMPT!Consolidate the checkpoint chain (.avhdx)? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p hv_cons_ask="!C_PROMPT!¿Consolidar la cadena de checkpoints (.avhdx)? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!hv_cons_ask!"=="Y" set "hv_cons_ask=S"
 if /I "!hv_cons_ask!"=="S" goto HV_CONS_FROM_DISK
 
@@ -14031,7 +13939,6 @@ if !hv_qb_count! gtr 1 goto HV_QEMU_MULTI
 set "hv_qemu_disk="
 if /i "!FORENSIC_LANG!"=="EN" set /p hv_qemu_disk="!C_PROMPT!Convert the disk to forensic RAW/IMG format (QEMU)? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p hv_qemu_disk="!C_PROMPT!¿Convertir el disco a formato RAW/IMG forense (QEMU)? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!hv_qemu_disk!"=="Y" set "hv_qemu_disk=S"
 if /I "!hv_qemu_disk!"=="S" (
     for %%F in ("!hv_qemu_src!") do set "hv_qemu_base=%%~nF"
@@ -14244,9 +14151,8 @@ if "!HVM_HAS_SAVED!"=="1" (
 
 :: VM en ejecucion (o pausada): la captura se hace SIEMPRE con Save-VM.
 ::
-:: LA VIA DE CHECKPOINT SE RETIRO A PROPOSITO. Antes habia un menu que ofrecia
-:: tambien "checkpoint estandar", presentado como recomendado porque la VM no se
-:: detiene. Se descarto por lo que ese metodo obliga a hacerle al HOST y a la VM:
+:: NO SE OFRECE LA VIA DE CHECKPOINT, aunque con ella la VM no se detiene, por lo que
+:: ese metodo obliga a hacerle al HOST y a la VM:
 ::
 ::   1. Crea archivos nuevos en el almacen de Hyper-V del host -un disco
 ::      diferencial .avhdx y el estado del checkpoint-, es decir escribe en el
@@ -14266,14 +14172,14 @@ if "!HVM_HAS_SAVED!"=="1" (
 :: y reversible antes que escribir en el medio bajo analisis (ISO/IEC 27037).
 goto HVM_METHOD_SAVE
 
-:: --- MÉTODO B: SAVE-VM ---
+:: --- SAVE-VM ---
 :HVM_METHOD_SAVE
 set "HVM_METHOD=SAVE"
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![CAUTION] Save-VM WILL STOP the VM ^(it will remain in Saved^).!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![ATENCIÓN] Save-VM DETENDRÁ la ejecución de la VM ^(quedará en Saved^).!C_RESET!
-rem Igual que en el metodo A: la escritura de la RAM ocurre en el medio del HOST y
-rem eso hay que decirlo ANTES de que el operador decida, no solo dejarlo en el log.
+rem La escritura de la RAM ocurre en el medio del HOST y eso hay que decirlo ANTES
+rem de que el operador decida, no solo dejarlo en el log.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] The guest RAM is written to the HOST volume that stores the VM: several GB!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![i] La RAM del invitado se escribe en el volumen del HOST que aloja la VM: se!C_RESET!
 if /i "!FORENSIC_LANG!"=="EN" echo !C_WARN!    of that medium's unallocated space are consumed, and that medium may itself!C_RESET!
@@ -14312,7 +14218,6 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] ESTÁNDAR DFIR: alteración c
 set "hvm_confirm="
 if /i "!FORENSIC_LANG!"=="EN" set /p hvm_confirm="!C_PROMPT!Do you want to continue? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p hvm_confirm="!C_PROMPT!¿Desea continuar? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!hvm_confirm!"=="Y" set "hvm_confirm=S"
 if /I not "!hvm_confirm!"=="S" (
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Operation aborted by the user.!C_RESET!
@@ -14457,8 +14362,7 @@ if not "!hvm_has_ram!"=="1" (
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] El .vsv lleva estado de dispositivos y el .vmgs el estado de invitado Gen2:!C_RESET!
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    A .bin without its .vsv is not usable either.!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    ninguno contiene memoria. Un .bin sin su .vsv tampoco es utilizable.!C_RESET!
-    rem El texto anterior recomendaba "el metodo 1 ^(checkpoint estandar^)", una via
-    rem que el modulo ya no ofrece. Solo quedan Save-VM y el volcado dentro del guest.
+    rem Solo quedan Save-VM y el volcado dentro del guest: no hay via de checkpoint.
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Check the files by hand. Retry with the VM running ^(Save-VM^),!C_RESET!
     if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] Revise los archivos a mano. Reintente con la VM en marcha ^(Save-VM^),!C_RESET!
     if /i "!FORENSIC_LANG!"=="EN" echo !C_TEXT!    or dump the RAM inside the guest with DumpIt/winpmem.!C_RESET!
@@ -14546,13 +14450,12 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_WARN![FORMATO] Los archivos de estado 
 set "hvm_conv="
 if /i "!FORENSIC_LANG!"=="EN" set /p hvm_conv="!C_PROMPT!Convert now to RAW memory analyzable by Volatility 3? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p hvm_conv="!C_PROMPT!¿Convertir ahora a memoria RAW analizable por Volatility 3? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!hvm_conv!"=="Y" set "hvm_conv=S"
 if /I "!hvm_conv!"=="S" call :HVM_CONVERT_RAW
 :HVM_SKIP_CONV
 
-:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09). Incluye el .raw
-:: generado (si la conversión se realizo) ademas de los archivos de estado.
+:: El hash incluye el .raw generado (si la conversión se realizo) ademas de los
+:: archivos de estado.
 set "_hvm_hmode="
 if !hvm_copy_fail! gtr 0 set "_hvm_hmode=PARCIAL"
 if not "!hvm_has_ram!"=="1" set "_hvm_hmode=PARCIAL"
@@ -14597,7 +14500,6 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] El estado ya está copiado: l
 set "hvm_resume="
 if /i "!FORENSIC_LANG!"=="EN" set /p hvm_resume="!C_PROMPT!Resume the virtual machine now? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p hvm_resume="!C_PROMPT!¿Reanudar la máquina virtual ahora? [S/N]: !C_RESET!"
-rem El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!hvm_resume!"=="Y" set "hvm_resume=S"
 if /I not "!hvm_resume!"=="S" goto HVM_RESUME_NO
 goto HVM_RESUME_YA
@@ -15170,7 +15072,6 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Consolidación completada: !hvc
 for /L %%i in (1,1,!hvc_cons_count!) do call :HVC_SHOW_CONS %%i
 call :LOG_EVENT "Consolidacion completada para !HV_VMNAME!: !hvc_cons_count! disco/s consolidado/s en !HV_CONS_DIR!. Cada cadena se fundio de la hoja a su raiz con Merge-VHD -DestinationPath y se verifico que la hoja desaparecio y que la raiz ya no declara padre."
 
-:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 set "hvc_hash_path=!HV_CONS_DIR!\hashes.txt"
 call :HASH_EVIDENCE FOLDER "!HV_CONS_DIR!" "!hvc_cons_prefix!*.*" "!hvc_hash_path!" "HyperV_Consolidado"
 call :LOG_EVENT "Consolidacion finalizada: !HV_VMNAME!"
@@ -15199,7 +15100,6 @@ if !hvc_cons_count! gtr 1 (
 set "hv_qemu_cons="
 if /i "!FORENSIC_LANG!"=="EN" set /p hv_qemu_cons="!C_PROMPT!Convert the consolidated disk to forensic RAW/IMG format (QEMU)? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p hv_qemu_cons="!C_PROMPT!¿Convertir el disco consolidado a RAW/IMG forense (QEMU)? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!hv_qemu_cons!"=="Y" set "hv_qemu_cons=S"
 if /I "!hv_qemu_cons!"=="S" (
     if exist "!hvc_final_path!" (
@@ -15593,10 +15493,8 @@ call :HASH_EVIDENCE FOLDER "!HVC_EVIDENCE!" "*.vhdx,*.vhd,*.vhds,*.avhdx,*.avhd,
 
 :HVC_AFTER_COPY
 
-:: El "despues" se tomaba sobre la COPIA y el ORIGEN no se volvia a hashear nunca,
-:: mientras la pantalla afirmaba "hash verificado antes y despues de la copia". Se
-:: re-hashea el ORIGEN al terminar en un tercer archivo: es lo unico que permite
-:: sostener despues que la configuracion y los discos originales no cambiaron.
+:: Se vuelve a hashear el ORIGEN al terminar, en un tercer archivo: es lo unico que
+:: permite sostener despues que la configuracion y los discos originales no cambiaron.
 echo.
 if /i "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hashing the ORIGIN after the copy (PRE/POST of the source)...!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_TITLE![*] Re-hasheando el ORIGEN después de la copia (PRE/POST del origen)...!C_RESET!
@@ -15975,7 +15873,6 @@ if /i "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Size: !dk_tar_size! bytes!C_RESET!
 if /i not "!FORENSIC_LANG!"=="EN" echo !C_OK![+] Tamaño: !dk_tar_size! bytes!C_RESET!
 call :LOG_EVENT "Docker export completado: !dk_tar_path! (!dk_tar_size! bytes)"
 
-:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 set "dk_hash_file=!DK_EVIDENCE!\hashes.txt"
 call :HASH_EVIDENCE FILE "!dk_tar_path!" "" "!dk_hash_file!" "Docker_Filesystem"
 call :DK_INSPECT_HASH
@@ -16107,7 +16004,6 @@ if defined dk_vol_abort (
     pause
     goto DK_MENU_SHOW
 )
-:: Hash de lo adquirido: SHA-256 siempre, MD5 o SHA-1 solo como extra (F-09)
 set "_dkv_hm="
 if not "!dk_vol_skip!"=="0" set "_dkv_hm=PARCIAL"
 call :HASH_EVIDENCE FOLDER "!DK_EVIDENCE!\Volumes" "*" "!dk_hash_file!" "Docker_Volumenes" "!_dkv_hm!"
@@ -16604,7 +16500,6 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] irreversible si el contenedor
 set "_dkzip_rm="
 if /i "!FORENSIC_LANG!"=="EN" set /p _dkzip_rm="!C_PROMPT!Remove the extracted tree, keeping only the .7z? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p _dkzip_rm="!C_PROMPT!¿Retirar el árbol extraído y dejar sólo el .7z? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!_dkzip_rm!"=="Y" set "_dkzip_rm=S"
 if /I not "!_dkzip_rm!"=="S" goto DK_ZIP_KEEPTREE
 if exist "!dk_acq_dest!\" rmdir /s /q "!dk_acq_dest!" >nul 2>&1
@@ -16645,7 +16540,6 @@ if not exist "!dk_acq_dest!\" if exist "!dk_acq_dest!" call :HASH_EVIDENCE FILE 
 set "dk_more="
 if /i "!FORENSIC_LANG!"=="EN" set /p dk_more="!C_PROMPT!Acquire another artifact? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p dk_more="!C_PROMPT!¿Adquirir otro artefacto? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!dk_more!"=="Y" set "dk_more=S"
 if /I "!dk_more!"=="S" goto DK_NAV_BROWSE
 goto DK_ART_FINISH
@@ -17292,7 +17186,6 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_TEXT![i] irreversible: 'adb pull' sobr
 set "_adbz_rm="
 if /i "!FORENSIC_LANG!"=="EN" set /p _adbz_rm="!C_PROMPT!Remove the extracted tree, keeping only the .7z? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p _adbz_rm="!C_PROMPT!¿Retirar el árbol extraído y dejar sólo el .7z? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!_adbz_rm!"=="Y" set "_adbz_rm=S"
 if /I not "!_adbz_rm!"=="S" goto ADB_ZIP_KEEPTREE
 if exist "!adb_acq_dest!\" rmdir /s /q "!adb_acq_dest!" >nul 2>&1
@@ -17330,7 +17223,6 @@ if not exist "!adb_acq_dest!\" if exist "!adb_acq_dest!" call :HASH_EVIDENCE FIL
 set "adb_more="
 if /i "!FORENSIC_LANG!"=="EN" set /p adb_more="!C_PROMPT!Acquire another artifact? [Y/N]: !C_RESET!"
 if /i not "!FORENSIC_LANG!"=="EN" set /p adb_more="!C_PROMPT!¿Adquirir otro artefacto? [S/N]: !C_RESET!"
-:: El prompt en ingles ofrece [Y/N]; se acepta Y como S.
 if /i "!adb_more!"=="Y" set "adb_more=S"
 if /I "!adb_more!"=="S" goto ADB_NAV_BROWSE
 goto ADB_ART_FINISH
@@ -18030,7 +17922,7 @@ rem script con "was unexpected at this time"). Se pasa vía variable + centinela
 :: ACQ_TOOL_VER lo fija el modulo que sabe QUE herramienta va a lanzar, y viaja al
 :: octavo parametro de :LOG_CMD. Sin version no hay reproducibilidad: dos builds de la
 :: misma herramienta pueden comportarse distinto y el expediente no podria atribuir el
-:: resultado a ninguna en concreto (ISO/IEC 27037, ISO/IEC 27042, NIST SP 800-86).
+:: resultado a ninguna en concreto.
 :: Se limpia despues de usarla para que la siguiente adquisicion no herede una version
 :: que no es la de su herramienta.
 rem [fix O-1] :LOG_CMD consume LOG_CMD_RAWRC; el asiento del diario y el modulo lo leen de aqui.
@@ -18258,10 +18150,9 @@ if /i not "!FORENSIC_LANG!"=="EN" echo !C_ACCENT!  [ Herramientas forenses ]!C_R
 
 :: VERSION DE POWERSHELL Y SECURE BOOT, LEIDOS DEL REGISTRO.
 ::
-:: Antes esto lanzaba un proceso de PowerShell para preguntarle su propia version
-:: y Confirm-SecureBootUEFI. Medido en este equipo: 1.140 ms, el 9,5% de todo el
-:: arranque, para obtener dos datos que el registro ya publica. Las mismas dos
-:: lecturas por "reg query" cuestan 32 ms cada una: 22 veces mas rapido.
+:: Los dos datos se leen del registro con "reg query", 32 ms cada uno. Preguntarlos a
+:: PowerShell -su version y Confirm-SecureBootUEFI- costaba 1.140 ms, el 9,5% de todo
+:: el arranque.
 ::
 :: Las claves son las que la propia documentacion de Microsoft define:
 ::   HKLM\SOFTWARE\Microsoft\PowerShell\<N>\PowerShellEngine\PowerShellVersion
@@ -18283,8 +18174,8 @@ if defined PS_AVAILABLE (
     if not defined _psreg for /f "tokens=3" %%a in ('reg query "HKLM\SOFTWARE\Microsoft\PowerShell\1\PowerShellEngine" /v PowerShellVersion 2^>nul') do set "_psreg=%%a"
     if defined _psreg for /f "tokens=1 delims=." %%m in ("!_psreg!") do set "PS_VER=%%m"
     rem Respaldo: si el registro no publica la version pero el binario existe, se
-    rem pregunta a PowerShell. Cuesta lo que costaba antes, pero solo en el equipo
-    rem raro donde el registro no lo diga, en vez de en todos.
+    rem pregunta a PowerShell. Lanzar el proceso cuesta, pero solo en el equipo raro
+    rem donde el registro no lo diga.
     if "!PS_VER!"=="0" for /f "usebackq delims=" %%v in (`powershell -NoProfile -Command "$PSVersionTable.PSVersion.Major" 2^>nul`) do set "PS_VER=%%v"
 )
 set "_sbreg="
@@ -18440,12 +18331,9 @@ if defined HAS_HYPERV if /i not "!HV_VMMS_STATE!"=="RUNNING" (
 if not defined HAS_HYPERV if not defined HV_ROLE call :BOOT_ROW SKIP "Hyper-V" "No habilitado|Not enabled"
 
 set "HAS_VMWARE="
-:: Mismo problema que se corrigio en HAS_VBOX y por la misma razon: esta deteccion
-:: solo miraba el arbol empaquetado y el PATH, mientras :RESOLVE_VMWARE mira
-:: ademas %ProgramFiles%\VMware\VMware Workstation y ...\VMware Player. Con
-:: Workstation instalado y FUERA del PATH -que es la instalacion por defecto- el
-:: arranque y el menu decian "VMware: No detectado" mientras el subsistema
-:: funcionaba entero. Ahora las dos derivan de la MISMA cascada.
+:: La deteccion usa la MISMA cascada que el subsistema. Mirar solo el arbol
+:: empaquetado y el PATH no basta: Workstation se instala por defecto FUERA del PATH,
+:: y el menu diria "VMware: No detectado" con el subsistema funcionando entero.
 :: :RESOLVE_VMWARE no imprime nada, no falla nunca y es idempotente.
 call :RESOLVE_VMWARE
 if defined VMRUN_EXE set "HAS_VMWARE=1"
@@ -18457,13 +18345,11 @@ if defined HAS_VMWARE (
 )
 
 set "HAS_VBOX="
-:: Antes esta deteccion solo miraba el arbol empaquetado y el PATH, mientras
-:: :RESOLVE_VBOX miraba ademas %ProgramFiles%: las dos podian discrepar. Medido
-:: en este equipo (VirtualBox 7.2.12 instalado y FUERA del PATH): el arranque y
-:: el menu decian "VirtualBox: No detectado" mientras el modulo funcionaba. Y al
-:: contrario, bastaba una copia empaquetada inservible para decir "Detectado".
-:: Ahora las dos derivan de la MISMA rutina, que ademas consulta
-:: %VBOX_MSI_INSTALL_PATH% y el registro.
+:: Igual que en VMware: la deteccion sale de la MISMA rutina que usa el modulo, que
+:: consulta tambien %ProgramFiles%, %VBOX_MSI_INSTALL_PATH% y el registro. Mirar solo
+:: el arbol empaquetado y el PATH falla en los dos sentidos: no ve un VirtualBox
+:: instalado fuera del PATH (medido con 7.2.12) y da por bueno un VBoxManage
+:: empaquetado inservible.
 call :VBOX_RESOLVE_CORE
 if defined VBOX_EXE set "HAS_VBOX=1"
 if defined HAS_VBOX (
@@ -18571,14 +18457,12 @@ call :CASE_REPO
 call :LOG_EVENT "SESION INICIADA. Caso: !FORENSIC_CASE! / Evidencia: !FORENSIC_EVID! / Examinador declarado: !FORENSIC_EXAMINER! / Cuenta del sistema: !USERNAME! en !COMPUTERNAME! (!WIN_NAME! !WIN_ARCH!). AMBARDFIR v!SCRIPT_VERSION!."
 
 :: Inventario de herramientas: version y SHA-256 de cada binario de adquisicion.
-:: YA NO SE CALCULA AQUI. Se midio que costaba 4.540 ms -el 38% de un arranque de
-:: 11.940 ms- interrogando y hasheando 19 binarios que en la mayoria de sesiones
-:: no se llegan a usar. Ahora lo genera :TOOL_INVENTORY_ONCE la primera vez que
-:: :LOG_CMD va a escribir un asiento, es decir JUSTO ANTES de que exista la
-:: primera evidencia. El valor forense es identico: el inventario sigue estando
-:: completo y fechado antes de cualquier adquisicion, y sigue referenciado desde
-:: cada entrada del diario de comandos. Lo unico que cambia es que no se paga su
-:: coste en sesiones donde no se adquiere nada.
+:: NO SE CALCULA AQUI: interrogar y hashear 19 binarios costaba 4.540 ms -el 38% de un
+:: arranque de 11.940 ms- y en la mayoria de sesiones no se llegan a usar. Lo genera
+:: :TOOL_INVENTORY_ONCE antes de la primera ejecucion de la sesion (:ACQUIRE) o al
+:: entrar en los modulos que actuan directamente (VMs, Docker y ADB), es decir ANTES de
+:: que exista la primera evidencia. Queda referenciado desde cada entrada del diario de
+:: comandos.
 set "TI_DONE="
 
 :: LIMITACION DE REGISTRO DECLARADA UNA VEZ POR SESION. Sin PowerShell ni WMIC,
@@ -18646,8 +18530,7 @@ for /f "tokens=1 delims=|" %%a in ("!_br_l!") do set "_br_l=%%a"
 for /f "tokens=1 delims=|" %%a in ("!_br_d!") do set "_br_d=%%a"
 :BR_PAD
 :: 34 = la etiqueta mas larga que existe ("Console in UTF-8 (code page 65001)"),
-:: asi que ninguna se trunca. Antes el relleno era 42 y sobraban 8 columnas que
-:: solo servian para empujar el detalle fuera del lienzo.
+:: asi que ninguna se trunca y el detalle no se sale del lienzo.
 set "_br_lbl=!_br_l!                                              "
 set "_br_lbl=!_br_lbl:~0,34!"
 set "_br_ic=!C_OK![ OK ]!C_RESET!"
@@ -18715,15 +18598,12 @@ exit /b
 :: ===========================================================================
 :: UTCNOW - marca de tiempo para la cadena de custodia.
 ::
-:: POR QUE YA NO SE PREGUNTA EL RELOJ EN CADA LLAMADA
-:: Cada invocacion lanzaba un proceso de PowerShell solo para leer la hora.
-:: Medido en este equipo: 650 ms por llamada, 6 llamadas en el arranque, 3.900 ms
-:: -el 32,7% de los 11.940 ms que tardaba en abrir-. Y el coste no era solo del
-:: arranque: :LOG_EVENT llama aqui en CADA asiento del diario, asi que toda la
-:: sesion pagaba 650 ms por linea registrada.
+:: NO SE PREGUNTA EL RELOJ EN CADA LLAMADA. Cada consulta lanza un proceso de
+:: PowerShell solo para leer la hora, 650 ms medidos, y :LOG_EVENT llama aqui en CADA
+:: asiento del diario.
 ::
-:: Ahora se establece UNA base autoritativa por sesion -con la misma cascada de
-:: siempre: PowerShell, luego WMIC, luego hora local- y las marcas siguientes se
+:: Se establece UNA base autoritativa por sesion -PowerShell, luego WMIC, luego hora
+:: local- y las marcas siguientes se
 :: derivan sumando el tiempo transcurrido segun el reloj local. El transcurrido
 :: es el mismo en cualquier huso, asi que sumarlo a una base UTC da UTC.
 ::
@@ -18957,9 +18837,8 @@ exit /b 0
 :: Convierte CASO y EVIDENCIA en la jerarquia real del repositorio:
 ::     Evidencias\<CASO>\Logs\            diario y comandos del caso
 ::     Evidencias\<CASO>\<EVIDENCIA>\     adquisiciones de ese item
-:: Antes los tres datos solo viajaban como texto dentro del mensaje del diario:
-:: la evidencia de dos casos distintos caia en las MISMAS carpetas y solo el
-:: timestamp las separaba, y Logs\ era global, comun a todos los casos.
+:: Asi la evidencia de dos casos nunca cae en las MISMAS carpetas y cada caso tiene su
+:: propio Logs\.
 ::
 :: EL EXAMINADOR NO ES UN NIVEL DE CARPETA, y es deliberado. Es metadato de
 :: custodia, no contenedor: si un segundo perito verifica el mismo item, un nivel
@@ -19241,11 +19120,9 @@ exit /b
 :: Escribe una entrada legible en Logs\Forensic_Commands.log (texto plano).
 :: ===========================================================================
 :LOG_CMD
-rem El inventario de herramientas se genera aqui, PEREZOSAMENTE, la primera vez
-rem que se va a escribir un asiento de comando. Antes se hacia en el arranque y
-rem costaba 4.540 ms medidos a TODA sesion, se adquiriera algo o no. Este es el
-rem punto correcto: no hay ninguna entrada del diario de comandos que pueda
-rem referenciar el inventario sin que este exista ya.
+rem Normalmente el inventario ya existe: lo generan antes :ACQUIRE o la entrada a los
+rem modulos de VMs, Docker y ADB. Se repite aqui, donde no hace nada si ya se hizo, para
+rem que ninguna entrada del diario de comandos lo referencie sin que exista.
 call :TOOL_INVENTORY_ONCE
 set "_lc_module=%~1"
 set "_lc_cmd=%~2"
@@ -19347,8 +19224,7 @@ exit /b
 :: TOOL_VERSION <var_destino> <ruta_exe> <flag>
 :: Devuelve en <var_destino> la primera linea util de la version de la herramienta.
 :: Sin version no hay reproducibilidad: una build distinta puede comportarse de otro
-:: modo y el informe no podria atribuir el resultado a nada concreto (ISO/IEC 27041
-:: 6 y 7; NIST CFTT recomienda identificar herramienta, version y build).
+:: modo y el informe no podria atribuir el resultado a nada concreto.
 :: Se EVITA el pipe a findstr: con la ruta del ejecutable entre comillas dentro de un
 :: for /f, cmd.exe pierde el pareo de comillas (trampa ya documentada en este
 :: proyecto). Se toma la primera linea no vacia y se corta a algo manejable.
@@ -19387,10 +19263,9 @@ exit /b 0
 :: ===========================================================================
 :: ACQ_VER <var_cache> <ruta_exe> <flag> [etiqueta]
 :: Deja en ACQ_TOOL_VER la version que :ACQUIRE entrega a :LOG_CMD. Se llama justo
-:: antes de cada "call :ACQUIRE": el campo Version del asiento es obligatorio en este
-:: framework -ISO/IEC 27037, ISO/IEC 27042, NIST SP 800-86 y NIST CFTT recomiendan
-:: identificar herramienta, version y build- y solo el modulo sabe QUE herramienta va
-:: a lanzar.
+:: antes de cada "call :ACQUIRE": el campo Version del asiento es obligatorio en
+:: AMBARDFIR, para saber con que se hizo cada adquisicion, y solo el modulo sabe QUE
+:: herramienta va a lanzar.
 :: NO todas se pueden interrogar, y las que no, llevan en su modulo una cadena literal
 :: que dice POR QUE y remite al inventario: DumpIt y WinPmem cargan un driver de kernel
 :: al arrancar, kape.exe sin elevacion solo imprime que le faltan privilegios y

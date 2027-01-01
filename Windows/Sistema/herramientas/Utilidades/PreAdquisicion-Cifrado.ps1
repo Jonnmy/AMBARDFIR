@@ -220,10 +220,9 @@ function Find-Ascii {
 
 function Invoke-ModoHost {
 
-    # Aqui se consultaba la politica NTFS de ultimo acceso con "fsutil behavior
-    # query disableLastAccess" y se declaraba en el informe. Retirado por decision
-    # del autor: el dato es correcto pero es ruido para el lector del expediente.
-    # Se conserva la declaracion POR OPERACION en el modo Disco, que dice si esa
+    # La politica NTFS de ultimo acceso ("fsutil behavior query disableLastAccess") no
+    # se declara en el informe: el dato es correcto, pero es ruido para quien lo lee.
+    # La declaracion va POR OPERACION en el modo Disco, que dice si esa
     # lectura concreta movio el sello, que es el hecho observado y no una
     # configuracion del sistema.
 

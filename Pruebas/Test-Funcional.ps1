@@ -558,7 +558,7 @@ $tf = Join-Path $rd37 'img_PARCIAL_20261128_204349Z.txt'; $tt = ''; if (Test-Pat
 $ok37 = $tt.Contains('img.dd - 200 bytes') -and $tt.Contains('img.log') -and $tt.Contains('codigo de salida: 1') -and ((Get-FileHash -LiteralPath (Join-Path $rd37 'img.dd')).Hash -eq $h0) -and (Test-Path -LiteralPath (Join-Path $rd37 'img.dd')) -and (@(Get-ChildItem -LiteralPath $rd37 -Filter 'nada_PARCIAL*').Count -eq 0)
 Remove-Item -LiteralPath $rd37 -Recurse -Force -ErrorAction SilentlyContinue
 Report 'F-37' 'Imagen de disco incompleta: testigo con archivos y tamanos, la imagen no se renombra ni cambia; sin archivos no hay testigo (RR-08)' $ok37 ($tt -replace "`r?`n", ' | ')
-# ---- F-38 KAPE no escribe en el volumen que lee (cambio del autor, fusion v3.1) ----
+# ---- F-38 KAPE no escribe en el volumen que lee (fusion v3.1) ----
 # Lineas LITERALES del modulo KAPE (desde el guardado de DRV_LETTER hasta el goto) y
 # la rutina :ADQ_CHECK_DEST_NOT_SOURCE completa (hasta :DEST_VS_VM incluida).
 $ks = [array]::IndexOf($BatLines, 'set "_k_sv_dl=!DRV_LETTER!"'); $ke = $ks; while ($BatLines[$ke] -notmatch '^if "!_ADQ_DVS_OK!"=="0" goto KAPE_DEST_ASK') { $ke++ }
@@ -569,7 +569,7 @@ foreach ($c in @(@('MISMO', 'C:\Casos\kape'), @('OTRO', 'E:\Casos\kape'), @('RED
 $o = Invoke-Harness 'h_kdns' $body @($BatLines[$cs..$ce]) "S`r`n"
 $ok38 = ($o -match 'MISMO=\[1\] DL=\[Q\] DP=\[Q:\]') -and ($o -match 'OTRO=\[0\] DL=\[Q\]') -and ($o -match 'RED=\[0\] DL=\[Q\]')
 Report 'F-38' 'KAPE: destino en el volumen de origen bloqueado; otro volumen o red permitidos; el estado del modulo de discos se restaura' $ok38 ((($o -split "`r?`n") | Where-Object { $_ -match '^(MISMO|OTRO|RED)=' }) -join ' ')
-# ---- F-39 ConsoleLog de KAPE junto a la evidencia (cambio del autor, fusion v3.1) --
+# ---- F-39 ConsoleLog de KAPE junto a la evidencia (fusion v3.1) --
 # Solo el ConsoleLog NUEVO de esta ejecucion se mueve al destino; los anteriores de la
 # carpeta de KAPE no se tocan. :ACQUIRE se sustituye por un stub que crea el log.
 $ls = [array]::IndexOf($BatLines, 'set "_kape_dir=!BASE_PATH!\Triaje\kape"'); $le = $ls; while ($BatLines[$le] -notmatch '^if exist "!DEST!\\\*_ConsoleLog.txt"') { $le++ }

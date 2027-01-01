@@ -33,12 +33,9 @@ algoritmos criptográficos), NIST CFTT, SWGDE y la *ACPO Good Practice Guide for
 De **ISO/IEC 27041:2015** (*Guidance on assuring suitability and adequacy of incident investigative method*, 1.ª edición,
 junio de 2015) se comprobaron el título y el índice en la
 [vista previa oficial](https://www.vde-verlag.de/iec-normen/preview-pdf/info_isoiec27041{ed1.0}en.pdf) el 01/01/2027, no
-el texto completo. Tres comentarios de `AMBARDFIR.bat` le atribuyen que pida o recomiende conservar la versión y los
-metadatos de la herramienta, y uno cita los apartados 6 y 7. Eso no se ha podido comprobar: según el índice, el 6 trata
-de modelos de aseguramiento y el 7, de las evidencias para ese aseguramiento. Registrar la versión de cada herramienta es
-una decisión de AMBARDFIR, para saber con qué se hizo cada adquisición. Los tres comentarios están pendientes de
-corregir. El programa también nombra la norma, sin apartados, entre las referencias del inventario de herramientas y del
-informe de memoria de VMware.
+el texto completo. El programa la nombra, sin apartados, entre las referencias del inventario de herramientas y del
+informe de memoria de VMware. Registrar la versión de cada herramienta es una decisión de AMBARDFIR, para saber con qué se
+hizo cada adquisición, y no se atribuye a esa norma.
 
 Los informes originales de la auditoría ([anexos](anexos/)) mencionan cláusulas de ISO/IEC 27037, 27041 y 27042, sin
 contrastar. Los apartados 3.1.1, 3.1.2 y 4.2.2

@@ -3,8 +3,8 @@
 </h1>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/versión-3.1.5-b06a12?style=flat-square&labelColor=120d07" alt="Versión 3.1.5"></a>
-  <a href="docs/REQUISITOS.md"><img src="https://img.shields.io/badge/Windows_11-PowerShell_5.1-b06a12?style=flat-square&labelColor=120d07" alt="Windows 11 con PowerShell 5.1"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/versión-3.1.6-b06a12?style=flat-square&labelColor=120d07" alt="Versión 3.1.6"></a>
+  <a href="docs/INSTALACION.md#1-requisitos"><img src="https://img.shields.io/badge/Windows_11-PowerShell_5.1-b06a12?style=flat-square&labelColor=120d07" alt="Windows 11 con PowerShell 5.1"></a>
   <a href="docs/LINUX.md"><img src="https://img.shields.io/badge/Linux-Bash_4+-b06a12?style=flat-square&labelColor=120d07" alt="Linux con Bash 4 o posterior"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-MIT-b06a12?style=flat-square&labelColor=120d07" alt="Licencia MIT"></a>
 </p>
@@ -232,16 +232,16 @@ Se hicieron en mi equipo y no son una auditoría independiente. Las hay de dos c
 **Las automáticas** comprueban el código de AMBARDFIR en una carpeta temporal, sin tocar discos. En muchas, la
 herramienta externa está simulada, así que no dicen si una adquisición de verdad sale bien.
 
-| | Windows 11, v3.1.5 | Linux en WSL 2, v3.1.4 |
+| | Windows 11, v3.1.6 | Linux en WSL 2, v3.1.4 |
 |---|---|---|
 | Estáticas | 7 de 7 | 8 de 8 en Debian; 7 de 7 en las otras cuatro, sin shellcheck |
 | Funcionales | 86 de 86 | 71 de 71 en cada distribución |
 | CTRL+C desde un terminal | Hecho aparte, con robocopy y Docker | 5 de 5 en cada distribución |
 
-La v3.1.5 no cambió el código de Linux. Las distribuciones son Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y
-Arch. Tres de las 86 pruebas de Windows necesitan `qemu-img`, que no viene en el repositorio: sin él se ejecutan 83 y
-las otras tres constan como no ejecutadas. La verificación de sellos entre los dos sistemas pasa 10 de 10 y se hizo con
-la v3.1.4.
+Desde la v3.1.4 el código de Linux no ha cambiado. Las distribuciones son Debian 13, Ubuntu 24.04, Oracle Linux 7.9,
+Fedora 45 y Arch. Tres de las 86 pruebas de Windows necesitan `qemu-img`, que no viene en el repositorio: sin él se
+ejecutan 83 y las otras tres constan como no ejecutadas. La verificación de sellos entre los dos sistemas pasa 10 de 10
+y se hizo con la v3.1.4.
 
 <p align="center">
   <a href="docs/img/pruebas-estaticas.png"><img src="docs/img/recortes/pruebas-estaticas.png" alt="Las siete pruebas estáticas de Windows aprobadas, con la v3.1.4" width="820"></a>
@@ -315,7 +315,7 @@ sus textos oficiales. La lista completa está en [LIMITACIONES](docs/LIMITACIONE
 | Windows 11 con PowerShell 5.1 | Probado |
 | Linux con bash 4 o posterior, util-linux y utilidades GNU | Probado en WSL. BusyBox no basta |
 | Windows 10 | Usado con la v3.0; la v3.1 no se ha probado ahí |
-| Otros Windows y ARM64 | Sin probar. El detalle está en [REQUISITOS](docs/REQUISITOS.md) |
+| Otros Windows y ARM64 | Sin probar. El detalle está en los [requisitos](docs/INSTALACION.md#1-requisitos) |
 
 **1. Copia la carpeta a un disco externo**, en una ruta corta y sin `!`, `%` ni `^`. AMBARDFIR no se instala, y no hay
 que copiarlo al equipo que se va a analizar.
@@ -353,9 +353,9 @@ bash Linux/verificar_sellos.sh /media/usb/AMBARDFIR/Evidencias/CASO-01/Logs
 
 | Para | Documentos |
 |---|---|
-| Usarlo en Windows | [Requisitos](docs/REQUISITOS.md), [instalación](docs/INSTALACION.md), [uso](docs/USO.md) y [herramientas](docs/HERRAMIENTAS_TERCEROS.md) |
+| Usarlo en Windows | [Requisitos e instalación](docs/INSTALACION.md), [uso](docs/USO.md) y [herramientas](docs/HERRAMIENTAS_TERCEROS.md) |
 | Usarlo en Linux | [Guía de Linux](docs/LINUX.md) y [herramientas](Linux/herramientas/README.md) |
-| Entender el proyecto | [Visión general](docs/PROJECT_OVERVIEW.md) e [informe final](docs/INFORME_FINAL.md) |
+| Entender el proyecto | [Visión general](docs/PROJECT_OVERVIEW.md) y [referencias](docs/REFERENCIAS.md) |
 | Comprobar las pruebas | [Informe de pruebas](docs/INFORME_PRUEBAS.md) y [resultados guardados](Pruebas/resultados) |
 | Ver qué falló y qué falta | [Auditoría](docs/INFORME_AUDITORIA.md), [limitaciones](docs/LIMITACIONES.md) y [cambios de cada versión](CHANGELOG.md) |
 

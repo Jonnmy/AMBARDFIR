@@ -1,9 +1,10 @@
 # Cambios
 
-La versión actual es la **v3.1.5**.
+La versión actual es la **v3.1.6**.
 
 | Versión | Fecha | Qué trae |
 |---|---|---|
+| [v3.1.6](#v316-01012027) | 01/01/2027 | Comentarios del código de Windows y documentación; el programa no cambia |
 | [v3.1.5](#v315-31122026) | 31/12/2026 | Dos fallos del diario de eventos en Windows |
 | [v3.1.4](#v314-26122026) | 26/12/2026 | Ocho fallos que salieron al contrastar la documentación con el código |
 | [v3.1.3](#v313-26122026) | 26/12/2026 | Seis fallos de VMs, Docker y ADB en Windows, vistos en pruebas reales |
@@ -18,6 +19,37 @@ Los códigos (W-01, S-20, RR-05…) identifican hallazgos y los usan también lo
 RR se explican en los arreglos del 28/11/2026; los principales de los demás, en
 [docs/INFORME_AUDITORIA.md](docs/INFORME_AUDITORIA.md). Los que van detrás de «Prueba» o «Pruebas» (F-36, P-05…) son de
 pruebas y llevan otra numeración: el hallazgo F-10 no tiene relación con la prueba F-10.
+
+## v3.1.6 (01/01/2027)
+
+Comentarios y documentación. El programa hace lo mismo que la v3.1.5: sin contar los comentarios, `AMBARDFIR.bat` es
+igual línea a línea. Cambia su SHA-256, y por eso lleva otra versión. El código de Linux es el de la v3.1.4.
+
+### Código de Windows
+
+- Varios comentarios contaban cómo era el código antes sin que eso ayudara a entenderlo. Ahora explican cómo funciona y
+  por qué. Los que describen un fallo que puede volver se quedan como estaban.
+- Los que se repetían palabra por palabra, como el de las respuestas `Y` y `S` (veinte veces), se explican una sola vez.
+- Tres atribuían a la ISO/IEC 27041 algo que no se ha contrastado, y otros tres citaban esa clase de normas como motivo
+  de una decisión del proyecto. Se quitan las citas.
+- Se corrigen los que nombraban un `setup-tools.bat` que no existe y los que decían que el inventario de herramientas se
+  genera al anotar el primer comando. Desde la v3.1 se genera antes de ejecutarlo.
+
+`AMBARDFIR.bat` pasa de 19 739 a 19 614 líneas.
+
+### Documentación
+
+- Los requisitos de Windows están ahora en [docs/INSTALACION.md](docs/INSTALACION.md).
+- Se retira el informe final, que repetía la visión general, la auditoría y el informe de pruebas. Sigue en la etiqueta
+  de la v3.1.5.
+- La documentación tiene un [índice](docs/README.md) y explica las dos numeraciones, la de hallazgos y la de pruebas.
+
+### Pruebas
+
+- Windows: 7/7 estáticas y 83 de 86 funcionales (86 de 86 con `qemu-img`).
+- En real, sin administrador y con datos inventados: una conversión de disco seguida de una copia lógica, y una copia
+  lógica con el programa en inglés. Detalle en [docs/INFORME_PRUEBAS.md](docs/INFORME_PRUEBAS.md), apartado 5.10.
+- No se repitieron las de Linux ni las de sellos cruzados, porque WSL no arranca en el equipo.
 
 ## v3.1.5 (31/12/2026)
 

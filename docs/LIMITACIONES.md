@@ -1,16 +1,18 @@
 # Limitaciones
 
 Lo que AMBARDFIR no hace, no garantiza o no se ha probado, con el código de la v3.1.6. Entre paréntesis, el
-código del hallazgo relacionado: los F, S y W se explican en los [anexos](anexos/) de la auditoría y los RR, en el
-[CHANGELOG](../CHANGELOG.md). Salvo que se diga otra cosa, se refiere
-a la versión de Windows; lo propio de la de Linux está en [LINUX.md](LINUX.md#5-limitaciones).
+código del hallazgo relacionado: los RR se explican en el [CHANGELOG](../CHANGELOG.md) y los demás, en
+[INFORME_AUDITORIA](INFORME_AUDITORIA.md). Salvo que se diga otra cosa, se refiere a la versión de Windows; lo propio de
+la de Linux está en [LINUX.md](LINUX.md#5-limitaciones).
 
 ## Sin probar
 
 - Un teléfono Android físico. Los módulos de Android se probaron con el emulador.
 - Un disco físico conectado a una VM de Hyper-V.
 - Linux instalado en un equipo físico, y discos físicos en Linux. Todo se hizo en WSL.
-- VBoxManage en Linux.
+- En Linux: VBoxManage, un teléfono con root y un destino dentro de un LUKS abierto.
+- CTRL+C a mitad de una copia real en Linux. La prueba automática lo pulsa desde un terminal, pero con una herramienta
+  simulada.
 - Los cambios de la v3.1.2, la v3.1.3 y la v3.1.4 en 19 de las 24 distribuciones de Linux en las que se probó la v3.1. Se
   probaron en Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch. En Oracle Linux 9.5 solo se pasaron las
   pruebas automáticas de la v3.1.2, en WSL 1.
@@ -29,10 +31,10 @@ herramienta y versión.
 - **Qué prueba el hash.** Que el contenido no cambió desde que se calculó. Que coincide con el origen solo se
   acredita donde se compara con él: relectura del origen en las imágenes de disco, hash que dc3dd y ewfacquire
   calculan al leer, y comparación archivo por archivo en la copia lógica.
-- **Sellos.** Son puntos de control, no una firma por línea. Detectan cambios en lo ya sellado y la falta de un
-  sello intermedio. No detectan que se borren los últimos sellos ni que se rehaga la cadena entera: por eso el
-  hash del último sello se anota fuera del equipo. Lo escrito después del último sello no está protegido y
-  `Caso.txt` no se sella. La hora es la del equipo; no hay sellado de tiempo independiente.
+- **Sellos.** No detectan que se borren los últimos sellos ni que se rehaga la cadena entera: por eso el hash del
+  último se anota fuera del equipo. Lo escrito después del último sello no está protegido y `Caso.txt` no se sella. La
+  hora es la del equipo; no hay sellado de tiempo independiente. Lo que sí detectan está en la
+  [visión general](PROJECT_OVERVIEW.md#sellos-de-los-registros).
 - **Verificar una copia.** Se comprueban los archivos de la carpeta indicada. Lo que se selló fuera del caso y no se
   copió con la misma estructura, como el diario de la raíz, se comprueba en su ruta original, y sale una nota. Si ya no
   está ahí, cuenta como incidencia aunque el resto coincida.
@@ -59,7 +61,7 @@ herramienta y versión.
 - **Destino.** No se comprueba si está en el equipo analizado, sino si comparte volumen o disco con el origen. Con la RAM
   (unidad del sistema) y la copia lógica se avisa; en la imagen de disco y en KAPE se bloquea, igual que un destino
   dentro de la carpeta o de la VM que se copia. En Docker, Android, la conversión con qemu-img y la memoria de
-  VirtualBox no se comprueba. Se siguen `subst`, las uniones NTFS, los
+  VirtualBox no se comprueba. (S-10) Se siguen `subst`, las uniones NTFS, los
   recursos compartidos del propio equipo y los discos virtuales montados, con estas excepciones:
   - los Espacios de almacenamiento y los discos virtuales montados por otros programas no se siguen;
   - si no se puede saber si un servidor es este mismo equipo, lo confirma el operador y queda registrado;
@@ -97,8 +99,8 @@ herramienta y versión.
   permisos, y queda registrado. (F-05, F-06)
 - **Log de robocopy.** Usa la página de códigos de la consola y puede mostrar mal la `ñ` y las tildes. Las listas
   SHA-256 conservan los nombres.
-- **KAPE.** Es triaje, no una adquisición completa. KAPE 1.3.0.2 copió 0 de 1 319 archivos en Windows 11 build
-  26300 («Solicitud no compatible») y salió con código 0; AMBARDFIR lo declara FALLIDO. No se han probado otras
+- **KAPE.** Es triaje, no una adquisición completa. En la prueba real, KAPE 1.3.0.2 no copió ningún archivo en Windows 11
+  build 26300 («Solicitud no compatible»), y AMBARDFIR lo declara FALLIDO. No se han probado otras
   versiones. El veredicto se lee de la línea «Copied X out of Y files»: si KAPE cambia ese formato, el resultado es
   «no verificado». No se registra la versión de `kape.exe` (se identifica por su SHA-256 en el inventario) ni el
   hash de los `.tkape`, y solo se calcula el de un contenedor. (F-14, RR-05)
@@ -142,5 +144,5 @@ herramienta y versión.
 
 ## Normas
 
-AMBARDFIR no declara cumplir ninguna norma ISO ni UNE. Aplica algunos principios de las guías que cita, pero
-esas referencias no se han contrastado con los textos oficiales de ISO y UNE, que son de pago. (F-18, R-F16)
+AMBARDFIR no declara cumplir ninguna norma ISO ni UNE. Las guías consultadas, y lo que no se ha contrastado con el texto
+oficial, están en [REFERENCIAS](REFERENCIAS.md). (F-18, R-F16)

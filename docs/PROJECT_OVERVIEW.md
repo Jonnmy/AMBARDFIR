@@ -1,21 +1,7 @@
 # Visión general del proyecto
 
-AMBARDFIR es mi proyecto final del Tecnólogo en Informática Forense del ITLA. Este documento explica de dónde sale, cómo
-está construido, por qué se hizo así y qué enseñaron las pruebas. Para usarlo están las guías de
-[Windows](USO.md) y [Linux](LINUX.md).
-
-| Autor | Euclides Junior Ángeles Alcántara |
-|---|---|
-| Versión | 3.1.6, del 1 de enero de 2027 |
-| Alcance | Adquisición, comprobación, registro y sellado. No analiza la evidencia |
-| Sistemas | Windows 11 con PowerShell 5.1 y Linux con bash 4 o posterior |
-| Lenguajes | Batch, PowerShell y Bash |
-| Licencia | MIT. Las herramientas que lanza tienen las suyas |
-
-[Contexto](#contexto) | [Objetivos](#objetivos) | [Arquitectura](#arquitectura) |
-[Decisiones técnicas](#decisiones-técnicas) | [Procedimiento](#procedimiento-forense) |
-[Sellos](#sellos-de-los-registros) | [Pruebas](#pruebas-y-resultados) | [Limitaciones](#limitaciones) |
-[Aprendizajes](#aprendizajes)
+De dónde sale AMBARDFIR, cómo está construido, por qué lo hice así y qué enseñaron las pruebas. Para usarlo están las
+guías de [Windows](USO.md) y [Linux](LINUX.md).
 
 ## Contexto
 
@@ -23,18 +9,8 @@ Una adquisición puede pasar por cinco o seis herramientas distintas. Cada una t
 de decir que ha terminado, y quien examina tiene que unir todo eso después para explicar qué hizo. Si falta un comando,
 una hora o un hash, la evidencia puede estar bien copiada y ser difícil de defender.
 
-El proyecto empezó llamándose ForensicScript y fue creciendo:
-
-| Versión | Fecha | Qué cambió |
-|---|---|---|
-| v3.0 | agosto de 2026 | Primera versión completa. Solo para Windows, sin manuales ni pruebas repetibles |
-| v3.1 | 29/11/2026 | Versión para Linux, sellos encadenados y arreglos de la auditoría del código |
-| v3.1.1 a v3.1.3 | diciembre de 2026 | SHA-256 siempre, copia lógica comparada con el origen y fallos vistos en pruebas reales |
-| v3.1.4 | 26/12/2026 | Fallos que salieron al contrastar la documentación con el código |
-| v3.1.5 | 31/12/2026 | Diarios de Windows escritos en la carpeta de otra evidencia o sin sellar |
-| v3.1.6 | 01/01/2027 | Comentarios del código y documentación; el programa no cambia |
-
-El detalle está en el [CHANGELOG](../CHANGELOG.md).
+El proyecto empezó llamándose ForensicScript. La v3.0, de agosto de 2026, era solo para Windows; la versión para Linux
+y los sellos llegaron con la v3.1, en noviembre. Lo que cambió en cada una está en el [CHANGELOG](../CHANGELOG.md).
 
 ## Objetivos
 
@@ -106,11 +82,11 @@ arrancar.
 | Decisión | Motivo o consecuencia |
 |---|---|
 | Batch y PowerShell en Windows, Bash en Linux | Ya están en el sistema: no hay que instalar nada en el equipo que se analiza |
-| Las herramientas de terceros no van en el repositorio | Varias no se pueden redistribuir. A cambio, cada sesión guarda el SHA-256 de las que usa |
+| Cada sesión guarda el SHA-256 de las herramientas que usa | No van en el repositorio, así que hace falta saber con cuáles se trabajó |
 | La herramienta se ejecuta aislada de CTRL+C | Una pulsación por error no deja una imagen a medias |
 | El SHA-256 no se puede desactivar | MD5 y SHA-1 solo se añaden para comparar con otras herramientas |
-| Sellos por puntos de control y no por línea | Se sella tras cada adquisición y al salir. Lo escrito después del último sello queda sin proteger |
-| El último hash se apunta a mano | Quien pueda escribir en todos los archivos podría rehacer la cadena. El formulario en papel queda fuera de su alcance |
+| Sellos por puntos de control y no por línea | Se sella tras cada adquisición y al salir |
+| El último hash se apunta a mano | El formulario en papel queda fuera del alcance de quien pueda escribir en los archivos |
 | Bloquear o avisar según el caso | La imagen de un disco en el mismo disco se bloquea. En la RAM se avisa, porque a veces no hay otro medio |
 | Declarar lo que altera el equipo | El driver de la RAM, suspender una VM o usar `docker exec` cambian el origen. Se pide confirmación o se anota |
 
@@ -202,9 +178,7 @@ Un sello prueba que el registro no cambió desde ese momento. No prueba quién l
 
 ## Pruebas y resultados
 
-Las pruebas automáticas de la v3.1.6 pasan en Windows 11 (7 estáticas y 86 funcionales). Las de Linux son de la v3.1.4,
-con el mismo código, y pasan en cinco distribuciones sobre WSL 2 (71 funcionales en cada una). Los sellos hechos en un
-sistema se verifican en el otro. La tabla por sistema está en el [README](../README.md#pruebas).
+Las cifras de las pruebas automáticas, por sistema y versión, están en el [README](../README.md#pruebas).
 
 Las adquisiciones reales se hicieron sobre objetivos de prueba: la RAM de mi equipo, un USB, discos virtuales, VMs,
 contenedores y el emulador de Android. No se repitieron todas en cada versión. Algunos resultados medidos:
@@ -215,26 +189,14 @@ contenedores y el emulador de Android. No se repitieron todas en cada versión. 
 | Imagen de un USB con dc3dd | Igual a una lectura del disco hecha aparte, y a otra de cuatro días después | L-03, v3.1 |
 | Imagen RAW de una VM de VMware | Mismo SHA-256 que una conversión independiente | RW-08b, v3.1.3 |
 | Discos de prueba en cinco distribuciones de Linux | Entre 8 y 13 comprobaciones en cada una, todas correctas | R3-01 de Linux, v3.1.2 |
-| Triaje con KAPE | Fallido: copió 0 de 1 319 archivos y salió con código 0 | L-13, v3.1 |
+| Triaje con KAPE | Fallido: no copió ningún archivo. Lo cuento en el [README](../README.md) | L-13, v3.1 |
 
 Todas las pruebas, con las que fallaron, están en el [informe](INFORME_PRUEBAS.md) y sus
-[resultados guardados](../Pruebas/resultados). Son pruebas propias en un solo equipo: no validan el programa para
-cualquier entorno.
-
-## Limitaciones
-
-- El bloqueo de escritura es por software.
-- Copiar la RAM modifica el equipo, y el volcado no corresponde a un único instante.
-- No se ha probado con un teléfono físico ni con Linux instalado en un equipo físico.
-- La v3.1 solo se ha ejecutado en Windows 11.
-- No lleva la cadena de custodia completa ni declara cumplir ninguna norma.
-
-La lista entera está en [LIMITACIONES](LIMITACIONES.md).
+[resultados guardados](../Pruebas/resultados). Lo que queda sin probar está en
+[LIMITACIONES](LIMITACIONES.md#sin-probar).
 
 ## Aprendizajes
 
-- KAPE terminó con código 0 sin haber copiado ningún archivo, y AMBARDFIR lo daba por completado. Desde entonces el
-  resultado sale de contar lo copiado, no del código de salida (RR-05).
 - Varios fallos no aparecieron en las pruebas simuladas. La protección contra sobrescritura, por ejemplo, fallaba con un
   destino en la raíz de una unidad, y eso solo salió en las pruebas reales (RR-06).
 - Una corrección de la v3.1 impedía arrancar desde una ruta con paréntesis (hallazgo R-01). Se vio en la segunda
@@ -247,8 +209,3 @@ La lista entera está en [LIMITACIONES](LIMITACIONES.md).
   (F-86).
 - Hizo falta separar cuatro resultados (correcto, parcial, fallido y sin verificar), porque con «bien» y «mal» no se
   podía decir lo que no se había comprobado.
-
-## Lo que falta
-
-Probar con un teléfono físico, con Linux en un equipo físico y con un disco físico conectado a una VM de Hyper-V, y
-corregir lo que queda [pendiente de la auditoría](INFORME_AUDITORIA.md#pendiente).

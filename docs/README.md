@@ -18,7 +18,7 @@ instalación, herramientas y uso. En Linux está todo en una sola guía.
 
 | Documento | Qué hay |
 |---|---|
-| [PROJECT_OVERVIEW](PROJECT_OVERVIEW.md) | Contexto, objetivos, arquitectura, decisiones, sellos y aprendizajes |
+| [PROJECT_OVERVIEW](PROJECT_OVERVIEW.md) | Objetivos, arquitectura, decisiones, sellos y aprendizajes |
 | [REFERENCIAS](REFERENCIAS.md) | Guías y normas consultadas, y cuáles no se han contrastado |
 | [CHANGELOG](../CHANGELOG.md) | Cambios de cada versión |
 
@@ -29,21 +29,9 @@ instalación, herramientas y uso. En Linux está todo en una sola guía.
 | [INFORME_PRUEBAS](INFORME_PRUEBAS.md) | Todas las pruebas, automáticas y reales, con las que fallaron |
 | [LIMITACIONES](LIMITACIONES.md) | Lo que no hace, no garantiza o no se ha probado |
 | [INFORME_AUDITORIA](INFORME_AUDITORIA.md) | Qué encontraron las revisiones del código y cómo se arregló |
-| [MANIFIESTO_HERRAMIENTAS_SHA256](../MANIFIESTO_HERRAMIENTAS_SHA256.txt) | Hashes de las herramientas usadas en las pruebas de Windows |
 
-### Informes originales de las revisiones
-
-Son revisiones internas del proyecto, de noviembre de 2026. No son una auditoría independiente, aunque A4 y A6 usen esa
-palabra. Se conservan como se escribieron, con los números de línea del código de aquel momento.
-
-| Anexo | Revisión |
-|---|---|
-| [A1](anexos/A1_auditoria1_windows.md) | Primera auditoría, sobre la v3.0: Batch y PowerShell |
-| [A2](anexos/A2_auditoria1_forense.md) | Primera auditoría: parte forense |
-| [A3](anexos/A3_auditoria1_seguridad_qa.md) | Primera auditoría: seguridad y control de calidad |
-| [A4](anexos/A4_auditoria2_windows_seguridad.md) | Segunda auditoría: Windows y seguridad |
-| [A5](anexos/A5_auditoria2_forense.md) | Segunda auditoría: parte forense |
-| [A6](anexos/A6_revision3_lote_adquisicion.md) | Tercera revisión: arreglos de adquisición de la v3.1 |
+Los seis informes originales de las revisiones, de noviembre de 2026, ya no están en esta rama. Siguen en la
+[etiqueta v3.1.6](https://github.com/Jonnmy/AMBARDFIR/tree/v3.1.6/docs/anexos).
 
 ### Resultados guardados
 
@@ -61,7 +49,7 @@ usuario sustituidos.
 ## Capturas
 
 Son pantallas reales con archivos, casos y nombres de equipo de prueba. El programa muestra «v3.1» en toda la serie, así
-que la versión exacta se indica aquí. Las del README son recortes de estas, con un marco.
+que la versión exacta se indica aquí. La del README es un recorte, con un marco.
 
 | Imagen | Qué se ve | Sistema | Versión |
 |---|---|---|---|

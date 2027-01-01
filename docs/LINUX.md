@@ -196,10 +196,8 @@ comentarios de los propios scripts.
 8. **Imágenes mínimas.** Algunas imágenes de WSL no traen utilidades básicas: Fedora 44/45 no trae `awk` (AMBARDFIR
    no arranca hasta instalar `gawk`), openSUSE Leap 16.1, Tumbleweed y SLES 16.1 no traen `lsblk` ni `findmnt`
    (paquete `util-linux-systemd`), y varias no traen `hostname`, en cuyo caso se usa `uname -n`.
-9. **Sin probar.** VBoxManage, un teléfono Android físico, un dispositivo con root y un destino dentro de un LUKS
-   abierto. KVM, Docker, Podman y adb se probaron en WSL con una VM, contenedores y un emulador de prueba. Los
-   cambios de la v3.1.2 a la v3.1.4 se probaron en Debian 13, Ubuntu 24.04, Oracle Linux 7.9, Fedora 45 y Arch, no
-   en las otras 19 distribuciones, y con ellos no se repitieron la RAM (AVML y LiME) ni el triaje (UAC).
+9. **Sin probar.** La lista está en [LIMITACIONES.md](LIMITACIONES.md#sin-probar). KVM, Docker, Podman y adb se probaron
+   en WSL con una VM, contenedores y un emulador de prueba.
 10. **LiME y MODVERSIONS.** El `.ko` tiene que llevar las CRC de símbolos del kernel exacto. Compilado con las
     cabeceras de la distribución funciona. En WSL, cuyo kernel no trae `Module.symvers` y se compiló con GCC 13,
     hubo que tomar las CRC del kernel en ejecución (véase

@@ -37,9 +37,9 @@ el texto completo. El programa la nombra, sin apartados, entre las referencias d
 informe de memoria de VMware. Registrar la versión de cada herramienta es una decisión de AMBARDFIR, para saber con qué se
 hizo cada adquisición, y no se atribuye a esa norma.
 
-Los informes originales de la auditoría ([anexos](anexos/)) mencionan cláusulas de ISO/IEC 27037, 27041 y 27042, sin
-contrastar. Los apartados 3.1.1, 3.1.2 y 4.2.2
-de NIST SP 800-86 que citan esos anexos se comprobaron en el índice del documento oficial.
+Los [informes originales de la auditoría](https://github.com/Jonnmy/AMBARDFIR/tree/v3.1.6/docs/anexos), que siguen en la
+etiqueta v3.1.6, mencionan cláusulas de ISO/IEC 27037, 27041 y 27042, sin contrastar. Los apartados 3.1.1, 3.1.2 y 4.2.2
+de NIST SP 800-86 que citan se comprobaron en el índice del documento oficial.
 
 ## Documentación de herramientas
 

@@ -190,7 +190,7 @@ AMBARDFIR/
 flowchart LR
     subgraph P["Preparar"]
         direction TB
-        A["Revisar equipo, permisos<br/>y herramientas"] --> B["Caso, evidencia<br/>y examinador"]
+        A["Revisar equipo,<br/>permisos y<br/>herramientas"] --> B["Caso, evidencia<br/>y examinador"]
         B --> C["Módulo, origen<br/>y destino"]
         C --> D{"¿Destino<br/>permitido?"}
         D -- "No" --> C
@@ -198,12 +198,12 @@ flowchart LR
     subgraph Q["Adquirir"]
         direction TB
         E["Ejecutar la herramienta"] --> F{"¿Resultado<br/>completo?"}
-        F -- "Sí" --> H["SHA-256 y, donde se puede,<br/>comparar con el origen"]
+        F -- "Sí" --> H["Calcular SHA-256<br/>y, si se puede,<br/>comparar con<br/>el origen"]
         F -- "No" --> G["Marcarlo como<br/>fallido o parcial"]
     end
     subgraph R["Cerrar"]
         direction TB
-        I["Anotar y sellar<br/>los registros"] --> J["Al salir, sello de cierre:<br/>su hash va al formulario<br/>de custodia"]
+        I["Anotar y sellar<br/>los registros"] --> J["Al salir, sello<br/>de cierre"]
     end
     P --> Q --> R
 
@@ -221,8 +221,9 @@ flowchart LR
 En una misma sesión se pueden hacer varias adquisiciones, y los registros se sellan después de cada una. En los discos
 y en la copia lógica, lo parcial también lleva su hash: acredita esos archivos, no una copia completa.
 
-El programa avisa si se salta la RAM, pero el orden de volatilidad lo decide quien examina. Lo que no queda en los
-registros se apunta en el [formulario de cadena de custodia](docs/FORMULARIO_CADENA_CUSTODIA.md).
+El programa avisa si se salta la RAM, pero el orden de volatilidad lo decide quien examina. El hash del sello de cierre
+se apunta a mano en el [formulario de cadena de custodia](docs/FORMULARIO_CADENA_CUSTODIA.md), con lo que no queda en
+los registros.
 
 ## Pruebas
 
